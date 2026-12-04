@@ -192,6 +192,8 @@ class TerminalManager extends BaseComponent {
     // the same button would otherwise each build their own console.
     this._typeConsolePending = new Map();
     this._lastPasteTime = 0;
+    // Wrapper -> AbortController for its terminal's input listeners (_bindTerminalInput).
+    this._terminalInputBindings = new WeakMap();
     this._lastArrowTime = 0;
     this._draggedTab = null;
     this._dragPlaceholder = null;
@@ -721,7 +723,33 @@ class TerminalManager extends BaseComponent {
     this._api.terminal.input({ id: this._ptyTarget(terminalId), data: isWindows ? '\x1bv' : '\x16' });
   }
 
-  _setupClipboardShortcuts(wrapper, terminal, terminalId, inputChannel = 'terminal-input') {
+  /**
+   * Route a tab's paste, clipboard chords and right-click to its terminal.
+   *
+   * These listeners sit on the tab's wrapper, and the wrapper outlives the
+   * terminal: switching the tab to chat empties it and mounts the chat view in
+   * the same element. Left in place, they caught every paste, right-click and
+   * Ctrl+Shift+V aimed at the chat input, cancelled it and sent it to the PTY
+   * the switch had just killed, so pasting into the input did nothing. They are
+   * held per wrapper so _unbindTerminalInput() can take them off with the
+   * terminal.
+   */
+  _bindTerminalInput(wrapper, terminal, id) {
+    this._unbindTerminalInput(wrapper);
+    const controller = new AbortController();
+    this._terminalInputBindings.set(wrapper, controller);
+    const { signal } = controller;
+    this._setupPasteHandler(wrapper, id, 'terminal-input', signal);
+    this._setupClipboardShortcuts(wrapper, terminal, id, 'terminal-input', signal);
+    this._setupRightClickHandler(wrapper, terminal, id, 'terminal-input', signal);
+  }
+
+  _unbindTerminalInput(wrapper) {
+    this._terminalInputBindings.get(wrapper)?.abort();
+    this._terminalInputBindings.delete(wrapper);
+  }
+
+  _setupClipboardShortcuts(wrapper, terminal, terminalId, inputChannel = 'terminal-input', signal) {
     const self = this;
     wrapper.addEventListener('keydown', (e) => {
       if (!e.ctrlKey || !e.shiftKey) return;
@@ -741,19 +769,19 @@ class TerminalManager extends BaseComponent {
           terminal.clearSelection();
         }
       }
-    }, true);
+    }, { capture: true, signal });
   }
 
-  _setupPasteHandler(wrapper, terminalId, inputChannel = 'terminal-input') {
+  _setupPasteHandler(wrapper, terminalId, inputChannel = 'terminal-input', signal) {
     const self = this;
     wrapper.addEventListener('paste', (e) => {
       e.preventDefault();
       e.stopPropagation();
       self._performPaste(terminalId, inputChannel);
-    }, true);
+    }, { capture: true, signal });
   }
 
-  _setupRightClickHandler(wrapper, terminal, terminalId, inputChannel = 'terminal-input') {
+  _setupRightClickHandler(wrapper, terminal, terminalId, inputChannel = 'terminal-input', signal) {
     const self = this;
     wrapper.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -809,7 +837,7 @@ class TerminalManager extends BaseComponent {
           ]
         });
       }
-    });
+    }, { signal });
   }
 
   // ── Key handler ──
@@ -2120,9 +2148,7 @@ class TerminalManager extends BaseComponent {
     // shows up in the bar, its status dot and attention flag do the talking.
     if (!background) this.setActiveTerminal(id);
 
-    this._setupPasteHandler(wrapper, id, 'terminal-input');
-    this._setupClipboardShortcuts(wrapper, terminal, id, 'terminal-input');
-    this._setupRightClickHandler(wrapper, terminal, id, 'terminal-input');
+    this._bindTerminalInput(wrapper, terminal, id);
 
     terminal.attachCustomKeyEventHandler(this._createTerminalKeyHandler(terminal, id, 'terminal-input'));
 
@@ -3653,9 +3679,7 @@ class TerminalManager extends BaseComponent {
     }, 100);
     this.setActiveTerminal(id);
 
-    this._setupPasteHandler(wrapper, id, 'terminal-input');
-    this._setupClipboardShortcuts(wrapper, terminal, id, 'terminal-input');
-    this._setupRightClickHandler(wrapper, terminal, id, 'terminal-input');
+    this._bindTerminalInput(wrapper, terminal, id);
 
     terminal.attachCustomKeyEventHandler(this._createTerminalKeyHandler(terminal, id, 'terminal-input'));
 
@@ -3820,9 +3844,7 @@ class TerminalManager extends BaseComponent {
     }, 100);
     this.setActiveTerminal(id);
 
-    this._setupPasteHandler(wrapper, id, 'terminal-input');
-    this._setupClipboardShortcuts(wrapper, terminal, id, 'terminal-input');
-    this._setupRightClickHandler(wrapper, terminal, id, 'terminal-input');
+    this._bindTerminalInput(wrapper, terminal, id);
 
     terminal.attachCustomKeyEventHandler(this._createTerminalKeyHandler(terminal, id, 'terminal-input'));
 
@@ -4674,6 +4696,8 @@ class TerminalManager extends BaseComponent {
     if (currentMode === 'terminal') {
       this._api.terminal.kill({ id: ptyIdOf(termData, id) });
       this._cleanupTerminalResources(termData);
+      // The wrapper stays for the chat view: its paste must reach the input.
+      this._unbindTerminalInput(wrapper);
       clearOutputSilenceTimer(id);
       this._cancelScheduledReady(id);
       // The outgoing terminal may still hold a 30s overlay-dismissal timer; it
@@ -4837,9 +4861,7 @@ class TerminalManager extends BaseComponent {
       // is what preserves bracketed paste) and translate to the PTY themselves.
       // Handing them the raw ptyId made every lookup miss, so a switched tab
       // pasted multi-line text as a run of Enters.
-      this._setupPasteHandler(wrapper, id, 'terminal-input');
-      this._setupClipboardShortcuts(wrapper, terminal, id, 'terminal-input');
-      this._setupRightClickHandler(wrapper, terminal, id, 'terminal-input');
+      this._bindTerminalInput(wrapper, terminal, id);
       terminal.attachCustomKeyEventHandler(this._createTerminalKeyHandler(terminal, id, 'terminal-input'));
 
       this._attachProgramStatus(id, terminal, title => self._handleClaudeTitleChange(id, title));
