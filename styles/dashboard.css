@@ -3793,16 +3793,18 @@
   fill: var(--companion-face);
 }
 
-.companion .cp-gear {
-  fill: var(--text-secondary);
-}
-
-/* Each template's gear (companion.js GEAR): goggles, cap, vest, stripes, wand. */
-.companion .cp-lens { fill: var(--topic-cyan); }
-.companion .cp-cap { fill: var(--topic-blue); }
+/* Each template's gear (companion.js GEAR). `body` is an arm or a hand, in the mascot's colour. */
+.companion .cp-cap,
+.companion .cp-shirt { fill: var(--text-primary); }
+.companion .cp-navy { fill: var(--companion-navy); }
+.companion .cp-gold { fill: var(--topic-yellow); }
+.companion .cp-hardhat { fill: var(--topic-yellow); }
+.companion .cp-ridge { fill: var(--companion-ridge); }
+.companion .cp-steel { fill: var(--text-secondary); }
+.companion .cp-screw { fill: var(--text-muted); }
 .companion .cp-vest { fill: var(--topic-yellow); }
 .companion .cp-stripe { fill: var(--text-primary); }
-.companion .cp-wand { fill: var(--topic-red); }
+.companion .cp-wand { fill: var(--topic-orange); }
 
 .companion .cp-z {
   fill: var(--text-muted);

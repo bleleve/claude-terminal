@@ -82,9 +82,10 @@ describe('companions', () => {
   const rectsOf = (svg, cls) => [...new DOMParser().parseFromString(svg, 'image/svg+xml').querySelectorAll(`rect.${cls}`)];
 
   test("a template wears its role; a custom agent is the plain mascot in a colour that stays its own", () => {
-    expect(rectsOf(companionSvg({ template: 'navigator' }), 'cp-gear').length).toBeGreaterThan(0);
+    expect(rectsOf(companionSvg({ template: 'navigator' }), 'cp-gold').length).toBeGreaterThan(0);
     const custom = companionSvg({ id: 'custom-abc' });
-    expect(rectsOf(custom, 'cp-gear')).toHaveLength(0);
+    expect(rectsOf(custom, 'cp-gold')).toHaveLength(0);
+    expect(rectsOf(custom, 'cp-body')).toHaveLength(6); // the mascot alone
     expect(custom).toContain(`data-topic-color="${colorFor('custom-abc')}"`);
     expect(colorFor('custom-abc')).toBe(colorFor('custom-abc'));
   });
@@ -92,10 +93,17 @@ describe('companions', () => {
   test('the aviation gear: each role its own parts, and none ever covers the eyes', () => {
     const { GEAR } = require('../../src/renderer/ui/components/companion');
     expect(Object.keys(GEAR)).toEqual(['navigator', 'mechanic', 'ground-crew']);
-    expect(rectsOf(companionSvg({ template: 'navigator' }), 'cp-lens').length).toBe(2);
-    expect(rectsOf(companionSvg({ template: 'mechanic' }), 'cp-cap').length).toBeGreaterThan(0);
+    // The captain's cap, and a uniform with a gold-edged board on each shoulder,
+    // under the face: level with the eyes the boards read as hair.
+    expect(rectsOf(companionSvg({ template: 'navigator' }), 'cp-cap').length).toBe(1);
+    expect(rectsOf(companionSvg({ template: 'navigator' }), 'cp-shirt').length).toBe(1);
+    const boards = GEAR.navigator.filter(([, , , , part]) => part === 'gold').slice(1);
+    expect(boards.map(([x, y]) => [x, y])).toEqual([[0, 10], [11, 10]]);
+    // The hard hat and the adjustable wrench with its screw.
+    expect(rectsOf(companionSvg({ template: 'mechanic' }), 'cp-hardhat').length).toBeGreaterThan(0);
+    expect(rectsOf(companionSvg({ template: 'mechanic' }), 'cp-screw').length).toBe(1);
     expect(rectsOf(companionSvg({ template: 'ground-crew' }), 'cp-vest').length).toBe(2);
-    expect(rectsOf(companionSvg({ template: 'ground-crew' }), 'cp-wand').length).toBe(1);
+    expect(rectsOf(companionSvg({ template: 'ground-crew' }), 'cp-wand').length).toBe(2);
     // Eye pixels, awake (rows 5-6) and thinking (rows 4-5), columns 4-5 and 8-9.
     const eyes = [];
     for (const y of [4, 5, 6]) for (const x of [4, 5, 8, 9]) eyes.push([x, y]);

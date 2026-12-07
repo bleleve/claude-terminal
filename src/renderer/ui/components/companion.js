@@ -4,9 +4,10 @@
  * one per agent.
  *
  * A template agent wears its role, aviation like the Autopilot it belongs to:
- * the Navigator a pilot's headset and goggles, the Mechanic a cap and a
- * wrench, the Ground crew a safety vest and a marshalling wand. A custom
- * agent is the plain mascot in a colour of its own, picked from the topics'
+ * the Navigator a captain's cap and a uniform with gold shoulder boards,
+ * the Mechanic a hard hat and an adjustable wrench, the Ground crew a safety
+ * vest and a marshalling wand in each raised hand. A custom agent is the
+ * plain mascot in a colour of its own, picked from the topics'
  * palette by its id so it keeps it. The face says the state at a glance:
  *
  *   awake     on duty, nothing on its plate
@@ -40,25 +41,32 @@ const SLEEP_Z = [[-2, -3, 4, 1], [0, -2, 1, 1], [-1, -1, 1, 1], [-2, 0, 4, 1]];
 
 /**
  * What each template wears, as [x, y, w, h, part]: the part names the colour
- * (base.css and the companion rules in dashboard.css). Drawn over the face,
- * so nothing covers the eyes in any state (awake rows 5-6, thinking 4-5).
+ * (the companion rules in dashboard.css). One big prop per role, so the
+ * silhouette alone says it at 40 px, and nothing covers the eyes in any state
+ * (awake rows 5-6, thinking 4-5).
  */
 const GEAR = {
-  // Pilot's goggles pushed up on the forehead, a headset and its mic.
+  // A captain's cap (white crown, dark peak, gold badge), and a uniform
+  // jacket under the chin with a white shirt and gold-edged shoulder boards
+  // that stand out of the body. Level with the eyes, the boards read as hair.
   navigator: [
-    [3, 2, 3, 2, 'lens'], [8, 2, 3, 2, 'lens'], [6, 2, 2, 1, 'gear'],
-    [2, 0, 10, 1, 'gear'], [1, 1, 1, 2, 'gear'], [12, 1, 1, 2, 'gear'],
-    [1, 3, 1, 3, 'gear'], [12, 3, 1, 3, 'gear'], [1, 6, 1, 2, 'gear'], [2, 8, 1, 1, 'gear'],
+    [2, -1, 10, 3, 'cap'], [1, 2, 12, 1, 'navy'], [6, -1, 2, 2, 'gold'],
+    [2, 10, 10, 2, 'navy'], [6, 10, 2, 2, 'shirt'],
+    [0, 10, 3, 2, 'navy'], [0, 10, 3, 1, 'gold'], [11, 10, 3, 2, 'navy'], [11, 10, 3, 1, 'gold'],
   ],
-  // A cap with its brim, and a wrench held at the side.
+  // A hard hat, and an adjustable wrench in hand: the jaw, the adjusting
+  // screw under it, a thick handle.
   mechanic: [
-    [4, 0, 6, 2, 'cap'], [8, 2, 5, 1, 'cap'],
-    [12, 3, 1, 3, 'gear'], [14, 3, 1, 3, 'gear'], [13, 4, 1, 2, 'gear'], [13, 6, 1, 6, 'gear'],
+    [3, -1, 8, 1, 'hardhat'], [2, 0, 10, 2, 'hardhat'], [1, 2, 12, 1, 'hardhat'], [6, -1, 2, 3, 'ridge'],
+    // The head opens sideways like a C: a U opening upwards reads as a fork.
+    [13, 2, 3, 1, 'steel'], [13, 3, 1, 1, 'steel'], [13, 4, 3, 1, 'steel'], [14, 5, 2, 1, 'screw'],
+    [13, 5, 1, 1, 'steel'], [13, 6, 2, 6, 'steel'], [12, 9, 1, 2, 'body'],
   ],
-  // A high-visibility vest with reflective stripes, and a marshalling wand raised.
+  // A high-visibility vest, arms up, a marshalling wand in each hand.
   'ground-crew': [
     [2, 7, 3, 5, 'vest'], [9, 7, 3, 5, 'vest'], [2, 9, 3, 1, 'stripe'], [9, 9, 3, 1, 'stripe'],
-    [13, 1, 1, 5, 'wand'], [12, 6, 2, 1, 'gear'],
+    [0, 6, 2, 1, 'body'], [12, 6, 2, 1, 'body'],
+    [-1, 1, 1, 5, 'wand'], [14, 1, 1, 5, 'wand'],
   ],
 };
 

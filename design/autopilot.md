@@ -20,11 +20,12 @@ blocked on.
 - **Templates**: agents shipped with the app, named after an airfield's crew
   since they fly the Autopilot: **Navigator**, **Mechanic**, **Ground crew**.
   **Custom agents**: the user's own instructions on the same blockages.
-- **Companions**: each agent is drawn as the app's mascot wearing its role's
-  gear (the Navigator's headset and goggles, the Mechanic's cap and wrench,
-  the Ground crew's vest and wand; a custom agent is the plain mascot in a
-  colour of its own), asleep, thinking or awake, with a badge for proposals
-  waiting.
+- **Companions**: each agent is drawn as the app's mascot with one big prop
+  per role, so the silhouette says it even small: the Navigator's captain's
+  cap and uniform with gold shoulder boards, the Mechanic's hard hat and
+  adjustable wrench, the Ground crew's safety vest and a wand in each raised
+  hand. A custom agent is the plain mascot in a colour of its own. Asleep,
+  thinking or awake, with a badge for proposals waiting.
 - **ASK / AUTO**, per agent. ASK proposes and the user confirms in one click
   (on the board's card or in the session); AUTO answers by itself. New agents
   start in ASK.
