@@ -495,6 +495,9 @@
       "metrics": {
         "costWeek": "本周费用",
         "timeWeek": "本周时间",
+        "waitedWeek": "代理等待你的时间",
+        "waitedTitle": "本周 Claude 会话因等待你而受阻的时间（计划、问题或权限）：{count} 次等待，最长 {longest}",
+        "vsLastWeek": "较上周同期 {change}",
         "commitsWeek": "本周提交"
       },
       "ci": {

@@ -3047,6 +3047,17 @@
   color: var(--text-muted);
 }
 
+/* A metric's change against last week (the agents' waits). */
+.dash-metric-delta {
+  margin-top: 4px;
+  font-size: var(--font-2xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.dash-metric-delta.tone-success { color: var(--success); }
+.dash-metric-delta.tone-danger { color: var(--danger); }
+
 /* Cards */
 .dash-row {
   display: grid;

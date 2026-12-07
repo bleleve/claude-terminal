@@ -2785,6 +2785,25 @@ function buildOverviewCardHtml(project, dataMap, timesMap) {
 const TONE_ORDER = { danger: 0, warning: 1, purple: 2, info: 3, muted: 4 };
 
 /** The week across every project: what it cost, what it took, what waits. */
+/**
+ * How long Claude sessions waited on the user this week (dashboard/waitLog),
+ * against the same span of last week. Less is better, so a fall is green.
+ */
+function waitedMetric() {
+  const w = require('./dashboard/waitLog').summary();
+  const delta = w.change === null ? null : {
+    text: t('dashboard.brief.metrics.vsLastWeek', { change: `${w.change > 0 ? '+' : ''}${w.change}%` }),
+    tone: w.change > 0 ? 'danger' : 'success',
+  };
+  return {
+    key: 'waited',
+    value: formatDuration(w.ms),
+    label: t('dashboard.brief.metrics.waitedWeek'),
+    title: t('dashboard.brief.metrics.waitedTitle', { count: w.count, longest: formatDuration(w.longestMs) }),
+    delta,
+  };
+}
+
 function buildOverviewTopHtml(projects, dataMap, timesMap) {
   const week = Brief.weekStart();
   const costs = Brief.loadAllProjectsCost().value;
@@ -2817,6 +2836,7 @@ function buildOverviewTopHtml(projects, dataMap, timesMap) {
       ${Brief.buildMetricsHtml([
         { key: 'cost', value: costs === undefined ? '…' : Brief.formatUsd(costs?.weekTotal || 0), pending: costs === undefined, label: t('dashboard.brief.metrics.costWeek') },
         { key: 'time', value: formatDuration(timeTotal), label: t('dashboard.brief.metrics.timeWeek') },
+        waitedMetric(),
         { key: 'active', value: `${active} / ${projects.length}`, label: t('dashboard.brief.overview.activeProjects') },
         { key: 'todo', value: String(items.length), label: t('dashboard.brief.overview.toHandle'), tone: items.some(i => i.tone === 'danger') ? 'danger' : items.length ? 'warning' : 'success' },
       ])}

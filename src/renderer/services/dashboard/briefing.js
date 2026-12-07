@@ -192,6 +192,7 @@ function buildMetricsHtml(cards) {
         <div class="dash-metric${c.tone ? ` tone-${c.tone}` : ''}"${c.key ? ` data-metric="${c.key}"` : ''}${c.title ? ` title="${escapeHtml(c.title)}"` : ''}>
           <div class="dash-metric-value${c.pending ? ' pending' : ''}">${escapeHtml(c.value)}</div>
           <div class="dash-metric-label">${escapeHtml(c.label)}</div>
+          ${c.delta ? `<div class="dash-metric-delta tone-${c.delta.tone}">${escapeHtml(c.delta.text)}</div>` : ''}
         </div>`).join('')}
     </div>`;
 }

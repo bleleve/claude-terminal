@@ -515,6 +515,8 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
 
   // The "your move" count on the Dashboard tab and the dock, from boot.
   require('./src/renderer/ui/components/MoveBoard').startMoveBadges();
+  // How long sessions wait on the user: the dashboard's "agents waited on you".
+  require('./src/renderer/services/dashboard/waitLog').start();
 
   // Restore terminal sessions from previous run
   try {
@@ -7615,6 +7617,8 @@ api.lifecycle.onWillQuit(() => {
   // Tab state is saved 2 s after it changes, which never happens once the app
   // quits: a pin, a rename or a folded topic made just before was lost.
   require('./src/renderer/services/TerminalSessionService').saveTerminalSessionsSync();
+  // A session still blocked on the user has waited until now.
+  require('./src/renderer/services/dashboard/waitLog').flushAtQuit();
   DashboardService.cleanup();
 });
 
