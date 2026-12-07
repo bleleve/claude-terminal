@@ -208,9 +208,6 @@ class TerminalManager extends BaseComponent {
     this._lastTerminalData = new Map();
     this._terminalContext = new Map();
     this._tabActivationHistory = new Map();
-    // Topics folded behind their label in the tab bar, by topic id. In memory
-    // only: a restart unfolds them.
-    this._collapsedTopics = new Set();
     this._loadingTimeouts = new Map();
     // Tabs mid mode-switch — the chat->terminal leg awaits a PTY spawn.
     this._modeSwitching = new Set();
@@ -1483,11 +1480,16 @@ class TerminalManager extends BaseComponent {
    * Put a tab in a topic, or take it out with `null`. Refused for a tab that
    * cannot hold one (a plain shell, a type console, a file viewer). A topic
    * that is already open keeps its colour; a new one takes a free colour.
+   *
+   * The fold comes from the caller only when restoring (`restore: true`): it
+   * is the topic's saved state. Otherwise a rename keeps it, and a tab joining
+   * a folded topic unfolds it, so the user sees where the tab went.
    * @param {string|number} id
-   * @param {{ id: string, name: string, color?: string }|null} topic
+   * @param {{ id: string, name: string, color?: string, collapsed?: boolean }|null} topic
+   * @param {{ restore?: boolean }} [options]
    * @returns {boolean} whether the tab's topic changed
    */
-  setTabTopic(id, topic) {
+  setTabTopic(id, topic, { restore = false } = {}) {
     const termData = getTerminal(id);
     if (!termData) return false;
     let next = topic == null ? null : tabTopics.normalizeTopic(topic);
@@ -1501,9 +1503,16 @@ class TerminalManager extends BaseComponent {
       const color = (prev?.id === next.id && prev.color) || open?.color || tabTopics.pickColor(others);
       next = { ...next, color };
     }
-    if (prev?.id === next?.id && prev?.name === next?.name && prev?.color === next?.color) return false;
+    let joinsFolded = false;
+    if (next && !restore) {
+      const kept = prev?.id === next.id && prev.collapsed === true;
+      joinsFolded = !kept && prev?.id !== next.id && this.listTopics().some(tp => tp.id === next.id && tp.collapsed);
+      next = tabTopics.normalizeTopic({ ...next, collapsed: kept });
+    }
+    if (prev?.id === next?.id && prev?.name === next?.name && prev?.color === next?.color && !!prev?.collapsed === !!next?.collapsed) return false;
 
     updateTerminal(id, { topic: next });
+    if (joinsFolded) this._setTopicCollapsed(next.id, false);
     this._refreshTopicGroups();
     const TerminalSessionService = require('../../services/TerminalSessionService');
     TerminalSessionService.saveTerminalSessions();
@@ -1555,7 +1564,7 @@ class TerminalManager extends BaseComponent {
       if (!run || run.id !== topic.id) {
         closeRun();
         run = { id: topic.id, tabs: [] };
-        const collapsed = this._collapsedTopics.has(topic.id);
+        const collapsed = topic.collapsed === true;
         const label = document.createElement('div');
         label.className = `tab-group-label${collapsed ? ' collapsed' : ''}`;
         label.dataset.topicId = topic.id;
@@ -1581,7 +1590,7 @@ class TerminalManager extends BaseComponent {
       tab.classList.add('in-topic');
       tab.dataset.topicColor = topic.color || '';
       // A collapsed group shows its label only; the active tab never hides.
-      if (this._collapsedTopics.has(topic.id) && this._resolveTabId(tab.dataset.id) !== activeId) {
+      if (topic.collapsed && this._resolveTabId(tab.dataset.id) !== activeId) {
         tab.classList.add('topic-collapsed');
       }
     }
@@ -1594,9 +1603,10 @@ class TerminalManager extends BaseComponent {
    * outside it first; with none left outside, nothing folds.
    */
   toggleTopicCollapsed(topicId) {
-    if (this._collapsedTopics.has(topicId)) {
-      this._collapsedTopics.delete(topicId);
-      this._refreshTopicGroups();
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    if (!topic) return false;
+    if (topic.collapsed) {
+      this._setTopicCollapsed(topicId, false);
       return true;
     }
     const activeId = getActiveTerminal();
@@ -1609,13 +1619,30 @@ class TerminalManager extends BaseComponent {
       const outside = (tab) => tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic)?.id !== topicId;
       const next = visible.slice(at + 1).find(outside) || visible.slice(0, Math.max(at, 0)).reverse().find(outside);
       if (!next) return false;
-      this._collapsedTopics.add(topicId);
+      // Move first: the fold redraws the bar, and the active tab never hides.
       this.setActiveTerminal(this._resolveTabId(next.dataset.id));
+      this._setTopicCollapsed(topicId, true);
     } else {
-      this._collapsedTopics.add(topicId);
+      this._setTopicCollapsed(topicId, true);
+    }
+    return true;
+  }
+
+  /**
+   * Write the fold on every tab of the topic and save it: the fold lives where
+   * the topic does, so it comes back with the tabs after a restart.
+   */
+  _setTopicCollapsed(topicId, collapsed) {
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    if (!topic) return;
+    for (const tabId of topic.tabIds) {
+      const td = getTerminal(tabId);
+      const next = tabTopics.normalizeTopic({ ...td?.topic, collapsed });
+      if (next) updateTerminal(tabId, { topic: next });
     }
     this._refreshTopicGroups();
-    return true;
+    const TerminalSessionService = require('../../services/TerminalSessionService');
+    TerminalSessionService.saveTerminalSessions();
   }
 
   /**
@@ -1687,7 +1714,6 @@ class TerminalManager extends BaseComponent {
     const topic = this.listTopics().find(tp => tp.id === topicId);
     if (!topic) return 0;
     for (const tabId of topic.tabIds) this.setTabTopic(tabId, null);
-    this._collapsedTopics.delete(topicId);
     this._refreshTopicGroups();
     return topic.tabIds.length;
   }
@@ -1707,7 +1733,6 @@ class TerminalManager extends BaseComponent {
     const isActive = (tabId) => String(tabId) === String(activeId);
     for (const tabId of topic.tabIds) if (!isActive(tabId)) this.closeTerminal(tabId, { background: true });
     if (topic.tabIds.some(isActive)) this.closeTerminal(activeId);
-    this._collapsedTopics.delete(topicId);
     return topic.tabIds.length;
   }
 
@@ -1956,10 +1981,8 @@ class TerminalManager extends BaseComponent {
     setActiveTerminalState(id);
     // Reaching a tab of a folded group (Ctrl+Tab, a notification, Control
     // Tower) unfolds the group, as a browser does.
-    if (this._collapsedTopics.size) {
-      const topicId = tabTopics.normalizeTopic(getTerminal(id)?.topic)?.id;
-      if (topicId && this._collapsedTopics.delete(topicId)) this._refreshTopicGroups();
-    }
+    const reached = tabTopics.normalizeTopic(getTerminal(id)?.topic);
+    if (reached?.collapsed) this._setTopicCollapsed(reached.id, false);
     document.querySelectorAll('.terminal-tab').forEach(t => t.classList.toggle('active', t.dataset.id == id));
     document.querySelectorAll('.terminal-wrapper').forEach(w => {
       const isActive = w.dataset.id == id;
@@ -3846,7 +3869,7 @@ class TerminalManager extends BaseComponent {
       if (tab.pinned) {
         try { this.setTabPinned(id, true); } catch (e) { /* ignore */ }
       }
-      if (tab.topic) this.setTabTopic(id, tab.topic);
+      if (tab.topic) this.setTabTopic(id, tab.topic, { restore: true });
     }
     this.restoreSplitLayout(project.id, saved.split, restoredIds);
     return restored;
@@ -5532,7 +5555,6 @@ class TerminalManager extends BaseComponent {
     this._lastTerminalData.clear();
     this._terminalContext.clear();
     this._tabActivationHistory.clear();
-    this._collapsedTopics.clear();
     this._remoteTabs.destroy();
     this._split.destroy();
 
@@ -5596,7 +5618,7 @@ module.exports = {
   setScrapingCallback: (cb) => _getInstance().setScrapingCallback(cb),
   updateTerminalTabName: (id, name, opts) => _getInstance().updateTerminalTabName(id, name, opts),
   setTabPinned: (id, pinned) => _getInstance().setTabPinned(id, pinned),
-  setTabTopic: (id, topic) => _getInstance().setTabTopic(id, topic),
+  setTabTopic: (id, topic, opts) => _getInstance().setTabTopic(id, topic, opts),
   listTopics: () => _getInstance().listTopics(),
   renameTopic: (topicId, name) => _getInstance().renameTopic(topicId, name),
   closeTopic: (topicId) => _getInstance().closeTopic(topicId),

@@ -190,3 +190,43 @@ describe('saving a tab topic', () => {
     expect(outside).not.toHaveProperty('topic');
   });
 });
+
+describe('saving synchronously when the app quits', () => {
+  // The debounced save never fires once the app quits, and an awaited write is
+  // cut by the window unloading: the quit save writes in one synchronous step.
+  const service = require('../../src/renderer/services/TerminalSessionService');
+  const { terminalsState } = require('../../src/renderer/state/terminals.state');
+  const nodeFs = window.electron_nodeModules.fs;
+  const project = { id: 'p1', name: 'P', path: '/repo' };
+
+  beforeEach(() => {
+    nodeFs.writeFileSync.mockReset();
+    nodeFs.renameSync.mockReset();
+    nodeFs.readFileSync.mockReset();
+    nodeFs.promises.writeFile.mockReset();
+  });
+
+  test('writes the tabs as they are, fold included, through a temp file', () => {
+    nodeFs.readFileSync.mockImplementation(() => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); });
+    terminalsState.set({
+      terminals: new Map([['chat-a', { project, mode: 'chat', topic: { id: 't', name: 'Export', color: 'blue', collapsed: true } }]]),
+      activeTerminal: null,
+    });
+    service.saveTerminalSessionsSync();
+
+    expect(nodeFs.promises.writeFile).not.toHaveBeenCalled();
+    const [tmpPath, json] = nodeFs.writeFileSync.mock.calls[0];
+    expect(tmpPath).toMatch(/terminal-sessions\.json\.tmp$/);
+    expect(JSON.parse(json).projects.p1.tabs[0].topic).toEqual({ id: 't', name: 'Export', color: 'blue', collapsed: true });
+    expect(nodeFs.renameSync).toHaveBeenCalledWith(tmpPath, tmpPath.replace(/\.tmp$/, ''));
+  });
+
+  test("keeps another project's explorer state from the file on disk", () => {
+    nodeFs.readFileSync.mockReturnValue(JSON.stringify({ version: 1, projects: { p2: { tabs: [], explorer: { expanded: ['src'] } } } }));
+    terminalsState.set({ terminals: new Map([[1, { project, mode: 'terminal' }]]), activeTerminal: 1 });
+    service.saveTerminalSessionsSync();
+    const saved = JSON.parse(nodeFs.writeFileSync.mock.calls[0][1]);
+    expect(saved.projects.p2.explorer).toEqual({ expanded: ['src'] });
+    expect(saved.projects.p1.activeTabIndex).toBe(0);
+  });
+});

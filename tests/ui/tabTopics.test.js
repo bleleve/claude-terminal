@@ -84,6 +84,12 @@ describe('topics (pure)', () => {
     expect(topics.normalizeTopic({ id: 'a', name: 'A', color: '#ff0000' })).toEqual({ id: 'a', name: 'A' });
   });
 
+  test('the fold is stored only when on', () => {
+    expect(topics.normalizeTopic({ id: 'a', name: 'A', collapsed: true })).toEqual({ id: 'a', name: 'A', collapsed: true });
+    expect(topics.normalizeTopic({ id: 'a', name: 'A', collapsed: false })).toEqual({ id: 'a', name: 'A' });
+    expect(topics.normalizeTopic({ id: 'a', name: 'A', collapsed: 'yes' })).toEqual({ id: 'a', name: 'A' });
+  });
+
   test('a new topic takes the first colour no open topic uses, like Chrome', () => {
     expect(topics.pickColor([])).toBe('blue');
     expect(topics.pickColor([{ color: 'blue' }, { color: 'yellow' }])).toBe('red');
@@ -345,7 +351,7 @@ describe('TerminalManager tab topics', () => {
       expect(tabEl('t2').classList.contains('topic-collapsed')).toBe(false);
     });
 
-    test('reaching a tab of a folded group unfolds it', () => {
+    test('reaching a tab of a folded group unfolds it, and that is saved too', () => {
       seedTab('t0'); seedTab('t1');
       state.setActiveTerminal('t0');
       manager.setTabTopic('t1', A);
@@ -353,6 +359,52 @@ describe('TerminalManager tab topics', () => {
       expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(true);
       manager.setActiveTerminal('t1');
       expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(false);
+      expect(state.getTerminal('t1').topic).not.toHaveProperty('collapsed');
+    });
+
+    test('the fold is written on every tab of the topic and saved, so it survives a restart', () => {
+      seedTab('t0'); seedTab('t1'); seedTab('t2');
+      state.setActiveTerminal('t0');
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      sessions.saveTerminalSessions.mockClear();
+      manager.toggleTopicCollapsed('a');
+      expect(state.getTerminal('t1').topic.collapsed).toBe(true);
+      expect(state.getTerminal('t2').topic.collapsed).toBe(true);
+      expect(sessions.saveTerminalSessions).toHaveBeenCalled();
+    });
+
+    test('a topic restored folded comes back folded', () => {
+      seedTab('t0'); seedTab('t1'); seedTab('t2');
+      state.setActiveTerminal('t0');
+      const saved = { ...A, color: 'green', collapsed: true };
+      manager.setTabTopic('t1', saved, { restore: true });
+      manager.setTabTopic('t2', saved, { restore: true });
+      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(true);
+      expect(tabEl('t2').classList.contains('topic-collapsed')).toBe(true);
+      expect(document.querySelector('.tab-group-label').classList.contains('collapsed')).toBe(true);
+      expect(state.getTerminal('t2').topic).toEqual(saved);
+    });
+
+    test('outside a restore, a tab joining a folded topic unfolds it', () => {
+      seedTab('t0'); seedTab('t1'); seedTab('t2');
+      state.setActiveTerminal('t0');
+      manager.setTabTopic('t1', A);
+      manager.toggleTopicCollapsed('a');
+      manager.setTabTopic('t2', { ...A, collapsed: true }); // a caller's fold is not trusted
+      expect(state.getTerminal('t1').topic).not.toHaveProperty('collapsed');
+      expect(state.getTerminal('t2').topic).not.toHaveProperty('collapsed');
+      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(false);
+    });
+
+    test('renaming a folded topic keeps it folded', () => {
+      seedTab('t0'); seedTab('t1');
+      state.setActiveTerminal('t0');
+      manager.setTabTopic('t1', A);
+      manager.toggleTopicCollapsed('a');
+      manager.renameTopic('a', 'Login');
+      expect(state.getTerminal('t1').topic).toEqual({ id: 'a', name: 'Login', color: 'blue', collapsed: true });
+      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(true);
     });
   });
 

@@ -18,7 +18,9 @@
  *
  * The tab bar draws a topic like a Chrome tab group (TerminalManager): its tabs
  * side by side behind a label in its colour, a line under them, foldable from
- * the label; dragging a tab into a group joins it, out of one leaves it.
+ * the label; dragging a tab into a group joins it, out of one leaves it. The
+ * fold is part of the topic, so it is saved with the tabs and survives a
+ * restart like the name and the colour.
  *
  * Pure: no DOM, no state module, so the rules are testable on their own.
  */
@@ -37,16 +39,19 @@ const MENU_TOPICS_MAX = 6;
 /**
  * A topic as stored, or null when it is not one. Names are trimmed and capped
  * so a pasted paragraph cannot become a tab label. A colour outside the
- * palette is dropped, not refused: the tab gets a new one.
+ * palette is dropped, not refused: the tab gets a new one. `collapsed` is
+ * stored only when true, so an unfolded topic keeps the short shape.
  * @param {*} raw
- * @returns {{ id: string, name: string, color?: string }|null}
+ * @returns {{ id: string, name: string, color?: string, collapsed?: true }|null}
  */
 function normalizeTopic(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
   const name = typeof raw.name === 'string' ? raw.name.trim().replace(/\s+/g, ' ').slice(0, NAME_MAX) : '';
   if (!id || !name) return null;
-  return COLORS.includes(raw.color) ? { id, name, color: raw.color } : { id, name };
+  const topic = COLORS.includes(raw.color) ? { id, name, color: raw.color } : { id, name };
+  if (raw.collapsed === true) topic.collapsed = true;
+  return topic;
 }
 
 /**
