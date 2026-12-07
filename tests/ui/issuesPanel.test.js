@@ -466,6 +466,8 @@ describe('starting a session from a ticket', () => {
     expect(opts.draftPrompt).toContain('# #2: Document the adapter contract');
     expect(opts.draftPrompt).toContain('Repository: acme/site');
     expect(opts.draftPrompt).not.toContain('Team:'); // the repository is not called a team
+    // Keyed on the ticket, so a second session from it joins the same topic.
+    expect(opts.topic).toEqual({ id: expect.stringMatching(/^ticket:fake-.*:#2$/), name: '#2 Document the adapter contract' });
     expect(root.querySelector('.issues-start')).toBeNull();
   });
 

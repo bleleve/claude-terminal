@@ -1,0 +1,180 @@
+/**
+ * Tab topics
+ *
+ * A topic groups the Claude sessions that work on one thing: a ticket, a
+ * feature, an incident. It is stored on the tabs themselves
+ * (`termData.topic = { id, name }`), saved with them in
+ * terminal-sessions.json, and nowhere else. The list of topics is whatever the
+ * open tabs carry.
+ *
+ * That is the whole lifecycle. A topic ends when its last tab closes, so there
+ * is no delete to write, no orphan a crash can leave behind and nothing to
+ * clean up at startup. Quitting the app does not close sessions: tabs restored
+ * on the next launch come back with their topic.
+ *
+ * Creating a topic always puts a tab in it (a new session, or the tab it was
+ * made from). An empty topic would already be one whose sessions are all
+ * closed.
+ *
+ * The tab bar draws a topic like a Chrome tab group (TerminalManager): its tabs
+ * side by side behind a label in its colour, a line under them, foldable from
+ * the label; dragging a tab into a group joins it, out of one leaves it. The
+ * fold is part of the topic, so it is saved with the tabs and survives a
+ * restart like the name and the colour.
+ *
+ * Pure: no DOM, no state module, so the rules are testable on their own.
+ */
+
+'use strict';
+
+const NAME_MAX = 80;
+// Chrome's tab-group palette, as keys: base.css maps each to --topic-<key>.
+// A topic keeps the colour it was given, so it does not change when another
+// topic opens or closes, nor across a restart.
+const COLORS = ['blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'];
+// The tab menu lists the other topics inline (ContextMenu has no submenus).
+// Past this many the menu stops being a menu.
+const MENU_TOPICS_MAX = 6;
+
+/**
+ * A topic as stored, or null when it is not one. Names are trimmed and capped
+ * so a pasted paragraph cannot become a tab label. A colour outside the
+ * palette is dropped, not refused: the tab gets a new one. `collapsed` is
+ * stored only when true, so an unfolded topic keeps the short shape.
+ * @param {*} raw
+ * @returns {{ id: string, name: string, color?: string, collapsed?: true }|null}
+ */
+function normalizeTopic(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const name = typeof raw.name === 'string' ? raw.name.trim().replace(/\s+/g, ' ').slice(0, NAME_MAX) : '';
+  if (!id || !name) return null;
+  const topic = COLORS.includes(raw.color) ? { id, name, color: raw.color } : { id, name };
+  if (raw.collapsed === true) topic.collapsed = true;
+  return topic;
+}
+
+/**
+ * The colour for a topic joining the bar: the first one no open topic uses,
+ * in palette order, like Chrome. Once all are taken, they repeat.
+ * @param {Array<{ color?: string }>} openTopics
+ */
+function pickColor(openTopics) {
+  const used = new Set(openTopics.map(tp => tp.color).filter(Boolean));
+  return COLORS.find(c => !used.has(c)) || COLORS[openTopics.length % COLORS.length];
+}
+
+/** A fresh topic named by the user, or null for a blank name. */
+function newTopic(name) {
+  const id = `topic-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return normalizeTopic({ id, name });
+}
+
+/**
+ * The topic of a session started from a ticket. Its id is the ticket's, so a
+ * second session started from the same ticket joins the first one's topic.
+ * @param {string} connectionId
+ * @param {{ key?: string, title?: string }} issue
+ */
+function ticketTopic(connectionId, issue) {
+  if (!issue || typeof issue.key !== 'string' || !issue.key) return null;
+  const name = issue.title ? `${issue.key} ${issue.title}` : issue.key;
+  return normalizeTopic({ id: `ticket:${connectionId || ''}:${issue.key}`, name });
+}
+
+/**
+ * Whether a tab can be in a topic: a Claude session, chat or CLI. Type
+ * consoles (FiveM, webapp…) and file viewers are not restored at startup, and
+ * a plain shell is not a session, so either would be a member that silently
+ * disappears.
+ */
+function canHoldTopic(termData) {
+  if (!termData) return false;
+  if (termData.type && termData.type !== 'terminal') return false;
+  return !termData.isBasic;
+}
+
+/**
+ * The topics the tabs carry, in the order their first tab was opened. Tabs
+ * that disagree on a topic's name (a rename half applied) take the first one.
+ * @param {Map<string|number, Object>} terminals
+ * @returns {Array<{ id: string, name: string, tabIds: Array<string|number> }>}
+ */
+function listTopics(terminals) {
+  const byId = new Map();
+  if (!terminals) return [];
+  for (const [tabId, td] of terminals) {
+    const topic = normalizeTopic(td?.topic);
+    if (!topic) continue;
+    let entry = byId.get(topic.id);
+    if (!entry) {
+      entry = { ...topic, tabIds: [] };
+      byId.set(topic.id, entry);
+    }
+    entry.tabIds.push(tabId);
+  }
+  return [...byId.values()];
+}
+
+/**
+ * The topic a tab has once dropped between two others, the way Chrome's tab
+ * groups behave: dropped inside another group it joins it, dragged away from
+ * its own it leaves it, and a group of one moves as a whole rather than
+ * dissolving (leaving would end the topic).
+ * @param {Object|null} own the dragged tab's topic
+ * @param {Object|null} prev topic of the visible tab now before it
+ * @param {Object|null} next topic of the visible tab now after it
+ * @param {number} ownGroupSize tabs in the dragged tab's topic, itself included
+ * @returns {Object|null}
+ */
+function topicAfterDrop(own, prev, next, ownGroupSize) {
+  const o = own?.id, p = prev?.id, n = next?.id;
+  if (o && (p === o || n === o)) return own;
+  if (p && p === n) return prev;
+  if (o && ownGroupSize > 1) return null;
+  return own || null;
+}
+
+/**
+ * The topic entries of a tab's context menu: join or move to another topic,
+ * start a new one from this tab, leave the current one.
+ *
+ * @param {Object} termData the tab
+ * @param {Array<{ id: string, name: string }>} topics every open topic
+ * @param {Object} deps
+ * @param {(key: string, params?: Object) => string} deps.t
+ * @param {(topic: Object) => void} deps.onMove
+ * @param {() => void} deps.onNew
+ * @param {() => void} deps.onRemove
+ * @returns {Array<Object>} ContextMenu items, empty for a tab that cannot hold one
+ */
+function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove }) {
+  if (!canHoldTopic(termData)) return [];
+  const current = normalizeTopic(termData.topic);
+  const others = topics.filter(tp => !current || tp.id !== current.id).slice(0, MENU_TOPICS_MAX);
+  const icon = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  const items = others.map(tp => ({
+    label: t(current ? 'tabs.topicMoveTo' : 'tabs.topicAddTo', { name: tp.name }),
+    icon,
+    onClick: () => onMove(normalizeTopic(tp)),
+  }));
+  items.push({ label: t('tabs.topicNew'), icon, onClick: onNew });
+  if (current) {
+    items.push({ label: t('tabs.topicRemove', { name: current.name }), icon, onClick: onRemove });
+  }
+  return items;
+}
+
+module.exports = {
+  NAME_MAX,
+  COLORS,
+  pickColor,
+  MENU_TOPICS_MAX,
+  normalizeTopic,
+  newTopic,
+  ticketTopic,
+  canHoldTopic,
+  listTopics,
+  topicAfterDrop,
+  topicMenuItems,
+};

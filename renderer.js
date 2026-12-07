@@ -552,9 +552,16 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
           if (tab.pinned && restoredId != null) {
             try { TerminalManager.setTabPinned(restoredId, true); } catch (e) { /* ignore */ }
           }
+          if (tab.topic && restoredId != null) TerminalManager.setTabTopic(restoredId, tab.topic, { restore: true });
         }
 
-        if (saved.activeCwd) {
+        // The saved index names the tab. The cwd cannot once several tabs share
+        // the project folder (the last match won), and a wrong pick inside a
+        // folded topic would unfold it at every launch.
+        const activeByIndex = Number.isInteger(saved.activeTabIndex) ? restoredIds[saved.activeTabIndex] : null;
+        if (activeByIndex != null) {
+          TerminalManager.setActiveTerminal(activeByIndex);
+        } else if (saved.activeCwd) {
           const terminals = terminalsState.get().terminals;
           let activeId = null;
           terminals.forEach((td, id) => {
@@ -2057,7 +2064,7 @@ function createTerminalForProject(project) {
  * picked in the sidebar, with the ticket linked and its content in the
  * composer, unsent.
  */
-function startChatFromTicket(project, { draftPrompt, initialTickets }) {
+function startChatFromTicket(project, { draftPrompt, initialTickets, topic = null }) {
   const projectIndex = projectsState.get().projects.findIndex((p) => p.id === project.id);
   document.querySelector('[data-tab="claude"]')?.click();
   if (projectIndex !== -1) {
@@ -2070,6 +2077,7 @@ function startChatFromTicket(project, { draftPrompt, initialTickets }) {
     skipPermissions: settingsState.get().skipPermissions,
     draftPrompt,
     initialTickets,
+    topic,
   });
 }
 
@@ -7599,6 +7607,9 @@ if (timeElements.container) {
 api.lifecycle.onWillQuit(() => {
   const { saveAndShutdown } = require('./src/renderer');
   saveAndShutdown();
+  // Tab state is saved 2 s after it changes, which never happens once the app
+  // quits: a pin, a rename or a folded topic made just before was lost.
+  require('./src/renderer/services/TerminalSessionService').saveTerminalSessionsSync();
   DashboardService.cleanup();
 });
 

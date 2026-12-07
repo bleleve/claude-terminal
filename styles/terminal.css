@@ -1015,6 +1015,101 @@
   text-transform: uppercase;
 }
 
+/* Topic groups, drawn like Chrome's tab groups (TerminalManager._refreshTopicGroups):
+   a label in the topic's colour ahead of its tabs, and one line of that colour
+   under the label and the tabs. The bar's 4px gap is bridged by running each
+   line 4px past its tab, except after the last tab of the group. */
+.tab-group-label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0 4px 0 6px;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* The line starts under the chip and runs on under the group's tabs. */
+.tab-group-label::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: -4px;
+  bottom: -2px;
+  height: 2px;
+  border-radius: 2px 0 0 2px;
+  background: var(--topic-color, var(--accent));
+  pointer-events: none;
+}
+
+.tab-group-label:hover .topic-chip {
+  filter: brightness(1.08);
+}
+
+.tab-group-label:focus-visible {
+  outline: none;
+}
+
+.tab-group-label:focus-visible .topic-chip {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+/* A folded group is its chip alone: no line, and a faded chip says so. */
+.tab-group-label.collapsed::after {
+  display: none;
+}
+
+.tab-group-label.collapsed .topic-chip {
+  opacity: 0.75;
+}
+
+/* The chip a topic is named by: the tab bar's group label and Control Tower's
+   topic groups and cards use this one class, so they read the same. */
+.topic-chip {
+  display: inline-block;
+  max-width: 160px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: var(--topic-color, var(--accent));
+  color: var(--topic-label-text);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.terminal-tab.in-topic {
+  position: relative;
+}
+
+.terminal-tab.in-topic::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: -4px;
+  bottom: -2px;
+  height: 2px;
+  background: var(--topic-color, var(--accent));
+  pointer-events: none;
+}
+
+.terminal-tab.in-topic.topic-last::after {
+  right: 0;
+  border-radius: 0 2px 2px 0;
+}
+
+.terminal-tab.topic-collapsed {
+  display: none;
+}
+
 /* Premium-model tag, set from the chat footer (TerminalManager._setChatTabModelTag) */
 .tab-tag-model {
   color: var(--premium-color);

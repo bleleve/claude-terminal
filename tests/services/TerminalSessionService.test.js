@@ -160,3 +160,73 @@ describe('saving a split layout', () => {
     expect(service.takeRemoteTabs('remote-1').split).toEqual(split);
   });
 });
+
+describe('saving a tab topic', () => {
+  // A topic lives on its tabs and nowhere else, so this file is what carries it
+  // across a restart: a tab restored without it would end the topic.
+  const service = require('../../src/renderer/services/TerminalSessionService');
+  const { terminalsState } = require('../../src/renderer/state/terminals.state');
+  const writeFile = window.electron_nodeModules.fs.promises.writeFile;
+
+  const project = { id: 'p1', name: 'P', path: '/repo' };
+  const savedFile = () => JSON.parse(writeFile.mock.calls[writeFile.mock.calls.length - 1][1]);
+
+  beforeEach(() => {
+    writeFile.mockReset();
+    readFile.mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }));
+  });
+
+  test('a tab in a topic is saved with it, a tab outside one without the key', async () => {
+    terminalsState.set({
+      terminals: new Map([
+        ['chat-a', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' } }],
+        [2, { project, mode: 'terminal' }],
+      ]),
+      activeTerminal: 2,
+    });
+    await service.saveTerminalSessionsImmediate();
+    const [inTopic, outside] = savedFile().projects.p1.tabs;
+    expect(inTopic.topic).toEqual({ id: 'topic-1', name: 'Export' });
+    expect(outside).not.toHaveProperty('topic');
+  });
+});
+
+describe('saving synchronously when the app quits', () => {
+  // The debounced save never fires once the app quits, and an awaited write is
+  // cut by the window unloading: the quit save writes in one synchronous step.
+  const service = require('../../src/renderer/services/TerminalSessionService');
+  const { terminalsState } = require('../../src/renderer/state/terminals.state');
+  const nodeFs = window.electron_nodeModules.fs;
+  const project = { id: 'p1', name: 'P', path: '/repo' };
+
+  beforeEach(() => {
+    nodeFs.writeFileSync.mockReset();
+    nodeFs.renameSync.mockReset();
+    nodeFs.readFileSync.mockReset();
+    nodeFs.promises.writeFile.mockReset();
+  });
+
+  test('writes the tabs as they are, fold included, through a temp file', () => {
+    nodeFs.readFileSync.mockImplementation(() => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); });
+    terminalsState.set({
+      terminals: new Map([['chat-a', { project, mode: 'chat', topic: { id: 't', name: 'Export', color: 'blue', collapsed: true } }]]),
+      activeTerminal: null,
+    });
+    service.saveTerminalSessionsSync();
+
+    expect(nodeFs.promises.writeFile).not.toHaveBeenCalled();
+    const [tmpPath, json] = nodeFs.writeFileSync.mock.calls[0];
+    expect(tmpPath).toMatch(/terminal-sessions\.json\.tmp$/);
+    expect(JSON.parse(json).projects.p1.tabs[0].topic).toEqual({ id: 't', name: 'Export', color: 'blue', collapsed: true });
+    expect(nodeFs.renameSync).toHaveBeenCalledWith(tmpPath, tmpPath.replace(/\.tmp$/, ''));
+  });
+
+  test("keeps another project's explorer state from the file on disk", () => {
+    nodeFs.readFileSync.mockReturnValue(JSON.stringify({ version: 1, projects: { p2: { tabs: [], explorer: { expanded: ['src'] } } } }));
+    terminalsState.set({ terminals: new Map([[1, { project, mode: 'terminal' }]]), activeTerminal: 1 });
+    service.saveTerminalSessionsSync();
+    const saved = JSON.parse(nodeFs.writeFileSync.mock.calls[0][1]);
+    expect(saved.projects.p2.explorer).toEqual({ expanded: ['src'] });
+    expect(saved.projects.p1.activeTabIndex).toBe(0);
+  });
+});
