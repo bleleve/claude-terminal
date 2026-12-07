@@ -15,7 +15,7 @@ const plan = { plan: '1. Add the form\n2. Test it' };
 
 describe('agents and packs', () => {
   test('a template agent takes its kinds from the template; a custom one needs all its fields', () => {
-    expect(A.normalizeAgent({ id: 'chief-of-staff', template: 'chief-of-staff', enabled: true })).toMatchObject({ kinds: ['question', 'plan'], enabled: true, mode: 'ask' });
+    expect(A.normalizeAgent({ id: 'navigator', template: 'navigator', enabled: true })).toMatchObject({ kinds: ['question', 'plan'], enabled: true, mode: 'ask' });
     expect(A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: 'Refuse plans without tests', kinds: ['plan', 'nope'] })).toMatchObject({ kinds: ['plan'], enabled: false });
     expect(A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: '', kinds: ['plan'] })).toBeNull();
     expect(A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: 'x', kinds: [] })).toBeNull();
@@ -25,7 +25,7 @@ describe('agents and packs', () => {
   test('a fresh store holds every template in the default pack, off, on shift', () => {
     const store = A.emptyStore();
     expect(store.onShift).toBe(true);
-    expect(store.defaults.agents.map((a) => [a.id, a.enabled])).toEqual([['chief-of-staff', false]]);
+    expect(store.defaults.agents.map((a) => [a.id, a.enabled])).toEqual([['navigator', false]]);
   });
 
   test('a stored file is cleaned, and a template it does not know yet joins the default pack', () => {
@@ -36,7 +36,7 @@ describe('agents and packs', () => {
       stats: { 'p1:mine': { proposed: 3, streak: -2, extra: 1 } },
     });
     expect(store.onShift).toBe(false);
-    expect(store.defaults.agents.map((a) => a.id)).toEqual(['mine', 'chief-of-staff']);
+    expect(store.defaults.agents.map((a) => a.id)).toEqual(['mine', 'navigator']);
     expect(store.projects.p1).toEqual({ overrides: { mine: { enabled: false } }, agents: [] });
     expect(store.stats['p1:mine']).toEqual({ proposed: 3, acceptedUnchanged: 0, changed: 0, rejected: 0, streak: 0 });
   });
@@ -44,16 +44,16 @@ describe('agents and packs', () => {
   test("a project's pack is the default one with its overrides, then its own agents", () => {
     const store = A.emptyStore();
     store.defaults.agents[0].enabled = true;
-    store.projects.p1 = { overrides: { 'chief-of-staff': { enabled: false } }, agents: [A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: 'x', kinds: ['plan'], enabled: true })] };
-    expect(A.packFor(store, 'p1').map((a) => [a.id, a.enabled, a.scope])).toEqual([['chief-of-staff', false, 'default'], ['c1', true, 'project']]);
-    expect(A.packFor(store, 'p2').map((a) => [a.id, a.enabled])).toEqual([['chief-of-staff', true]]);
+    store.projects.p1 = { overrides: { 'navigator': { enabled: false } }, agents: [A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: 'x', kinds: ['plan'], enabled: true })] };
+    expect(A.packFor(store, 'p1').map((a) => [a.id, a.enabled, a.scope])).toEqual([['navigator', false, 'default'], ['c1', true, 'project']]);
+    expect(A.packFor(store, 'p2').map((a) => [a.id, a.enabled])).toEqual([['navigator', true]]);
   });
 
   test('the agent for a prompt: on shift, enabled, taking that kind', () => {
     const store = A.emptyStore();
     expect(A.agentFor(store, 'p1', 'question')).toBeNull(); // off by default
     store.defaults.agents[0].enabled = true;
-    expect(A.agentFor(store, 'p1', 'question').id).toBe('chief-of-staff');
+    expect(A.agentFor(store, 'p1', 'question').id).toBe('navigator');
     expect(A.agentFor(store, 'p1', 'permission')).toBeNull(); // not this stage
     expect(A.agentFor(store, null, 'question')).toBeNull();
     store.onShift = false;
@@ -68,12 +68,12 @@ describe('agents and packs', () => {
 });
 
 describe('asking the agent', () => {
-  const agent = A.normalizeAgent({ id: 'chief-of-staff', template: 'chief-of-staff', enabled: true });
+  const agent = A.normalizeAgent({ id: 'navigator', template: 'navigator', enabled: true });
   const history = [{ role: 'user', text: 'Add a signup form, keep Jest' }, { role: 'assistant', text: 'Looking at the tests' }, { role: 'tool', text: 'ignored' }];
 
   test('a question: the instructions, the conversation, each question and its options', () => {
     const prompt = A.buildPrompt({ agent, kind: 'question', input: question, history, projectName: 'acme' });
-    expect(prompt).toContain(A.TEMPLATES['chief-of-staff'].instructions);
+    expect(prompt).toContain(A.TEMPLATES['navigator'].instructions);
     expect(prompt).toContain('Project: acme');
     expect(prompt).toContain('USER: Add a signup form, keep Jest');
     expect(prompt).toContain('CLAUDE: Looking at the tests');

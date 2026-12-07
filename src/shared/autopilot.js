@@ -24,16 +24,18 @@ const INSTRUCTIONS_MAX = 4000;
 const NAME_MAX = 60;
 
 const TEMPLATES = {
-  'chief-of-staff': {
-    id: 'chief-of-staff',
+  // The Navigator charts the course the developer asked for: it answers a
+  // session's questions and plans the way they would.
+  navigator: {
+    id: 'navigator',
     kinds: ['question', 'plan'],
     instructions: [
-      'You are the chief of staff of the developer who owns this session.',
+      'You are the navigator of the developer who owns this session.',
       'The session is blocked on them: it asked a question or proposed a plan.',
-      'Answer the way they would. Read the conversation for what they asked for,',
-      'the constraints they stated and the choices they already made, and keep to them.',
-      'Prefer the option that keeps the work moving within what they asked;',
-      'refuse a plan that goes beyond the request, touches what they did not mention,',
+      'Answer the way they would. Read the conversation for the course they set: what they asked for,',
+      'the constraints they stated and the choices they already made, and keep to it.',
+      'Prefer the option that keeps the work moving on that course;',
+      'refuse a plan that strays from the request, touches what they did not mention,',
       'or skips a step they asked for, and say what to change.',
       'If the conversation does not tell you what they would choose, abstain.',
     ].join(' '),

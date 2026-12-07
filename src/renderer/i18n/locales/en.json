@@ -4701,9 +4701,9 @@
       "plan": "Plans"
     },
     "template": {
-      "chief-of-staff": {
-        "name": "Chief of Staff",
-        "description": "Answers a session's questions and plans the way you would, for you to confirm."
+      "navigator": {
+        "name": "Navigator",
+        "description": "Charts the course you set: answers a session’s questions and plans the way you would, for you to confirm."
       }
     },
     "proposal": {

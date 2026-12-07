@@ -4701,9 +4701,9 @@
       "plan": "Plans"
     },
     "template": {
-      "chief-of-staff": {
-        "name": "Chief of Staff",
-        "description": "Répond aux questions et aux plans d’une session comme tu le ferais, pour que tu confirmes."
+      "navigator": {
+        "name": "Navigateur",
+        "description": "Tient le cap que tu as fixé : répond aux questions et aux plans d’une session comme tu le ferais, pour que tu confirmes."
       }
     },
     "proposal": {

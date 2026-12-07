@@ -11,14 +11,14 @@ const Strip = require('../../src/renderer/ui/components/AutopilotStrip');
 const Suggestion = require('../../src/renderer/ui/components/chat/autopilotSuggestion');
 const TerminalManager = require('../../src/renderer/ui/components/TerminalManager');
 
-const ready = { requestId: 'r1', agentId: 'chief-of-staff', template: 'chief-of-staff', kind: 'plan', status: 'ready', proposal: { decision: 'approve', reason: 'As asked' } };
+const ready = { requestId: 'r1', agentId: 'navigator', template: 'navigator', kind: 'plan', status: 'ready', proposal: { decision: 'approve', reason: 'As asked' } };
 let api;
 
-function store({ chief = true, custom = false } = {}) {
+function store({ navigator = true, custom = false } = {}) {
   const s = A.emptyStore();
-  s.defaults.agents[0].enabled = chief;
+  s.defaults.agents[0].enabled = navigator;
   if (custom) s.projects.p1 = { overrides: {}, agents: [A.normalizeAgent({ id: 'c1', name: 'Strict', instructions: 'x', kinds: ['plan'], enabled: true })] };
-  s.stats['p1:chief-of-staff'] = { proposed: 4, acceptedUnchanged: 3, changed: 1, rejected: 0, streak: 0 };
+  s.stats['p1:navigator'] = { proposed: 4, acceptedUnchanged: 3, changed: 1, rejected: 0, streak: 0 };
   return s;
 }
 
@@ -39,7 +39,7 @@ describe('the pack on the dashboard', () => {
     const host = document.getElementById('host');
     Strip.mount(host, { projectId: 'p1' });
     const agents = [...host.querySelectorAll('.autopilot-agent')];
-    expect(agents.map((a) => a.querySelector('.autopilot-agent-name').textContent)).toEqual(['Chief of Staff', 'Strict']);
+    expect(agents.map((a) => a.querySelector('.autopilot-agent-name').textContent)).toEqual(['Navigator', 'Strict']);
     expect(agents[0].querySelector('.autopilot-mode').textContent).toBe('ASK');
     expect(agents[0].querySelector('.autopilot-agent-stats').textContent).toBe('Taken as proposed: 3 of 4');
     // A template from the default pack is switched off here, not removed; an agent of its own can be.
@@ -54,7 +54,7 @@ describe('the pack on the dashboard', () => {
     const toggle = host.querySelector('.autopilot-toggle');
     toggle.checked = false;
     toggle.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(api.setAgentEnabled).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'chief-of-staff', enabled: false });
+    expect(api.setAgentEnabled).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', enabled: false });
   });
 
   test('End shift, then the strip says the shift is over and offers to start it', () => {
@@ -82,11 +82,29 @@ describe('companions', () => {
   const rectsOf = (svg, cls) => [...new DOMParser().parseFromString(svg, 'image/svg+xml').querySelectorAll(`rect.${cls}`)];
 
   test("a template wears its role; a custom agent is the plain mascot in a colour that stays its own", () => {
-    expect(rectsOf(companionSvg({ template: 'chief-of-staff' }), 'cp-gear').length).toBeGreaterThan(0);
+    expect(rectsOf(companionSvg({ template: 'navigator' }), 'cp-gear').length).toBeGreaterThan(0);
     const custom = companionSvg({ id: 'custom-abc' });
     expect(rectsOf(custom, 'cp-gear')).toHaveLength(0);
     expect(custom).toContain(`data-topic-color="${colorFor('custom-abc')}"`);
     expect(colorFor('custom-abc')).toBe(colorFor('custom-abc'));
+  });
+
+  test('the aviation gear: each role its own parts, and none ever covers the eyes', () => {
+    const { GEAR } = require('../../src/renderer/ui/components/companion');
+    expect(Object.keys(GEAR)).toEqual(['navigator', 'mechanic', 'ground-crew']);
+    expect(rectsOf(companionSvg({ template: 'navigator' }), 'cp-lens').length).toBe(2);
+    expect(rectsOf(companionSvg({ template: 'mechanic' }), 'cp-cap').length).toBeGreaterThan(0);
+    expect(rectsOf(companionSvg({ template: 'ground-crew' }), 'cp-vest').length).toBe(2);
+    expect(rectsOf(companionSvg({ template: 'ground-crew' }), 'cp-wand').length).toBe(1);
+    // Eye pixels, awake (rows 5-6) and thinking (rows 4-5), columns 4-5 and 8-9.
+    const eyes = [];
+    for (const y of [4, 5, 6]) for (const x of [4, 5, 8, 9]) eyes.push([x, y]);
+    for (const [role, parts] of Object.entries(GEAR)) {
+      for (const [x, y, w, h] of parts) {
+        const covered = eyes.filter(([ex, ey]) => ex >= x && ex < x + w && ey >= y && ey < y + h);
+        expect({ role, rect: [x, y, w, h], covered }).toEqual({ role, rect: [x, y, w, h], covered: [] });
+      }
+    }
   });
 
   test('the face says the state: eyes shut and a z asleep, eyes up thinking', () => {
@@ -100,7 +118,7 @@ describe('companions', () => {
 
   test("in the strip: asleep when off or off shift, thinking on a proposal, a badge for those waiting", () => {
     const host = document.getElementById('host');
-    autopilotState.set({ store: store({ chief: false }), proposals: {} });
+    autopilotState.set({ store: store({ navigator: false }), proposals: {} });
     Strip.mount(host, { projectId: 'p1' });
     expect(host.querySelector('.autopilot-agent').dataset.state).toBe('asleep');
 
@@ -123,7 +141,7 @@ describe('companions', () => {
 
 describe('a proposal', () => {
   test('says what the agent thinks, proposes, or why it has nothing', () => {
-    expect(Suggestion.suggestionHtml({ ...ready, status: 'thinking' })).toContain('Chief of Staff is thinking');
+    expect(Suggestion.suggestionHtml({ ...ready, status: 'thinking' })).toContain('Navigator is thinking');
     expect(Suggestion.suggestionHtml({ ...ready, status: 'thinking' })).toContain('class="companion" data-state="thinking"');
     expect(Suggestion.suggestionHtml({ ...ready, status: 'abstained' })).toContain('has no answer to suggest');
     expect(Suggestion.suggestionHtml(ready)).toContain('Approve the plan');

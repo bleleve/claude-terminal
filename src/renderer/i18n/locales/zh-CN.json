@@ -4701,9 +4701,9 @@
       "plan": "计划"
     },
     "template": {
-      "chief-of-staff": {
-        "name": "Chief of Staff",
-        "description": "像你一样回答会话中的问题和计划，供你确认。"
+      "navigator": {
+        "name": "领航员",
+        "description": "按你定下的航向：像你一样回答会话中的问题和计划，供你确认。"
       }
     },
     "proposal": {

@@ -56,9 +56,9 @@ describe('proposing', () => {
   });
 
   test('an agent on shift reads the session and proposes, without any tool that changes the project', async () => {
-    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
     ask(service);
-    expect(service.state().proposals[0]).toMatchObject({ requestId: 'r1', status: 'thinking', agentId: 'chief-of-staff' });
+    expect(service.state().proposals[0]).toMatchObject({ requestId: 'r1', status: 'thinking', agentId: 'navigator' });
     await flush();
 
     const call = chat.runSinglePrompt.mock.calls[0][0];
@@ -67,33 +67,33 @@ describe('proposing', () => {
     expect(call.outputFormat.type).toBe('json_schema');
     expect(call.prompt).toContain('USER: Keep Jest');
     expect(service.state().proposals[0]).toMatchObject({ status: 'ready', proposal: { answers: { 'Which runner?': 'Jest' } } });
-    expect(service.store.stats['p1:chief-of-staff'].proposed).toBe(1);
+    expect(service.store.stats['p1:navigator'].proposed).toBe(1);
     expect(sent.filter(([c]) => c === 'autopilot-proposal').map(([, p]) => p.status)).toEqual(['thinking', 'ready']);
   });
 
   test('a prompt answered while the agent thinks gets no proposal and counts nothing', async () => {
-    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
     ask(service);
     service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Which runner?': 'Vitest' } } }, 'answered');
     await flush();
     expect(service.state().proposals).toEqual([]);
-    expect(service.store.stats['p1:chief-of-staff']).toBeUndefined();
+    expect(service.store.stats['p1:navigator']).toBeUndefined();
   });
 
   test('an agent that abstains says so, and proposes nothing', async () => {
     service.destroy();
     service = makeService({ answer: { decision: 'abstain', reason: 'no idea' } });
-    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
     ask(service);
     await flush();
     expect(service.state().proposals[0].status).toBe('abstained');
   });
 
   test('off shift, or switched off for this project, no agent runs', async () => {
-    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
-    service.setAgentEnabled({ projectId: 'p1', agentId: 'chief-of-staff', enabled: false });
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    service.setAgentEnabled({ projectId: 'p1', agentId: 'navigator', enabled: false });
     ask(service);
-    service.setAgentEnabled({ projectId: 'p1', agentId: 'chief-of-staff', enabled: true });
+    service.setAgentEnabled({ projectId: 'p1', agentId: 'navigator', enabled: true });
     service.setOnShift(false);
     ask(service, 'r2');
     await flush();
@@ -101,7 +101,7 @@ describe('proposing', () => {
   });
 
   test('a prompt no agent takes (a tool permission) is left alone', async () => {
-    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
     ask(service, 'r1', 'Bash', { command: 'ls' });
     await flush();
     expect(chat.runSinglePrompt).not.toHaveBeenCalled();
@@ -110,7 +110,7 @@ describe('proposing', () => {
 
 describe('the user on a proposal', () => {
   beforeEach(async () => {
-    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
     ask(service);
     await flush();
   });
@@ -120,28 +120,28 @@ describe('the user on a proposal', () => {
     const result = chat.resolvePermission.mock.calls[0][1];
     expect(result).toEqual({ behavior: 'allow', updatedInput: { questions: question.questions, answers: { 'Which runner?': 'Jest' } } });
     service.onResolved('r1', result, 'answered'); // what ChatService does next
-    expect(service.store.stats['p1:chief-of-staff']).toMatchObject({ acceptedUnchanged: 1, streak: 1 });
+    expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 1, streak: 1 });
     // The renderer's copy follows: the strip shows the count without a reload.
     const last = sent.filter(([c]) => c === 'autopilot-changed').pop()[1];
-    expect(last.store.stats['p1:chief-of-staff'].acceptedUnchanged).toBe(1);
+    expect(last.store.stats['p1:navigator'].acceptedUnchanged).toBe(1);
     expect(sent.some(([c, p]) => c === 'autopilot-proposal-cleared' && p.requestId === 'r1')).toBe(true);
   });
 
   test('answered otherwise in the session, the run breaks', () => {
     service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Which runner?': 'Vitest' } } }, 'answered');
-    expect(service.store.stats['p1:chief-of-staff']).toMatchObject({ changed: 1, streak: 0 });
+    expect(service.store.stats['p1:navigator']).toMatchObject({ changed: 1, streak: 0 });
   });
 
   test('Dismiss leaves the prompt to the user and counts against the agent', () => {
     expect(service.dismiss('r1')).toEqual({ success: true });
     expect(chat.resolvePermission).not.toHaveBeenCalled();
-    expect(service.store.stats['p1:chief-of-staff']).toMatchObject({ rejected: 1 });
+    expect(service.store.stats['p1:navigator']).toMatchObject({ rejected: 1 });
     expect(service.confirm('r1').success).toBe(false);
   });
 
   test('a prompt that timed out is not an answer', () => {
     service.onResolved('r1', null, 'timeout');
-    expect(service.store.stats['p1:chief-of-staff']).toMatchObject({ acceptedUnchanged: 0, changed: 0, rejected: 0 });
+    expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 0, changed: 0, rejected: 0 });
   });
 });
 
@@ -151,12 +151,12 @@ describe('packs', () => {
     const res = service.addAgent({ projectId: 'p1', agent: { name: 'Strict', instructions: 'Refuse plans without tests', kinds: ['plan'] } });
     expect(res.success).toBe(true);
     expect(res.agent).toMatchObject({ enabled: true, mode: 'ask' });
-    expect(service.removeAgent({ projectId: 'p1', agentId: 'chief-of-staff' }).success).toBe(false);
+    expect(service.removeAgent({ projectId: 'p1', agentId: 'navigator' }).success).toBe(false);
     expect(service.removeAgent({ projectId: 'p1', agentId: res.agent.id }).success).toBe(true);
   });
 
   test('saved to disk, and read back by the next start', () => {
-    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
     service.setOnShift(false);
     service.saveNow();
     service.destroy();

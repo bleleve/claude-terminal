@@ -3797,6 +3797,13 @@
   fill: var(--text-secondary);
 }
 
+/* Each template's gear (companion.js GEAR): goggles, cap, vest, stripes, wand. */
+.companion .cp-lens { fill: var(--topic-cyan); }
+.companion .cp-cap { fill: var(--topic-blue); }
+.companion .cp-vest { fill: var(--topic-yellow); }
+.companion .cp-stripe { fill: var(--text-primary); }
+.companion .cp-wand { fill: var(--topic-red); }
+
 .companion .cp-z {
   fill: var(--text-muted);
 }

@@ -4701,9 +4701,9 @@
       "plan": "Rencana"
     },
     "template": {
-      "chief-of-staff": {
-        "name": "Chief of Staff",
-        "description": "Menjawab pertanyaan dan rencana sesi seperti yang akan kamu lakukan, untuk kamu konfirmasi."
+      "navigator": {
+        "name": "Navigator",
+        "description": "Menjaga arah yang kamu tetapkan: menjawab pertanyaan dan rencana sesi seperti yang akan kamu lakukan, untuk kamu konfirmasi."
       }
     },
     "proposal": {

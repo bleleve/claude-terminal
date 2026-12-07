@@ -2,7 +2,7 @@
  * An Autopilot proposal where the user meets it: on the session's question or
  * plan card, and on the dashboard board's card (design/autopilot.md).
  *
- * "Chief of Staff suggests: …", with Confirm (main applies it, the session
+ * "Navigator suggests: …", with Confirm (main applies it, the session
  * carries on as if the user had answered) and Dismiss (the prompt stays the
  * user's, and counts against the agent's accuracy). While the agent thinks it
  * says so; when it abstains or fails it says that too, so a quiet card never
