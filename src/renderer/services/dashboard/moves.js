@@ -67,7 +67,7 @@ function sessionMove(td) {
   const perm = td.pendingPermission;
   if (perm) {
     const reason = perm.tool === 'ExitPlanMode' ? 'plan' : perm.tool === 'AskUserQuestion' ? 'question' : 'permission';
-    return { column: 'you', reason, tool: perm.tool || null, since: perm.since || null };
+    return { column: 'you', reason, tool: perm.tool || null, since: perm.since || null, requestId: perm.requestId || null };
   }
   // A CLI tab says it waits (a permission dialog, a question) without saying which.
   if (td.attention === 'input') return { column: 'you', reason: 'input' };
@@ -120,7 +120,7 @@ function card({ key, topic, title, sessions }, overviewOf) {
   for (const { tabId, td, move } of sessions) {
     if (move.column === 'working') working++;
     if (move.column === 'you') {
-      reasons.push({ kind: 'session', reason: move.reason, tool: move.tool || null, since: move.since || null, tabId, tabName: td.name || '' });
+      reasons.push({ kind: 'session', reason: move.reason, tool: move.tool || null, since: move.since || null, requestId: move.requestId || null, tabId, tabName: td.name || '' });
     }
   }
 

@@ -6975,3 +6975,78 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 .session-tickets-recap-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .session-tickets-recap-actions .btn-sm { flex: none; }
 .session-tickets-recap-actions .session-tickets-muted { margin-left: auto; font-size: var(--font-xs); }
+
+/* ── An Autopilot agent's proposal (chat/autopilotSuggestion.js), on a
+   session's question or plan card and on the dashboard board's card ── */
+.chat-autopilot:empty {
+  display: none;
+}
+
+.chat-autopilot {
+  margin: 8px 12px 0;
+}
+
+.autopilot-suggestion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-dim);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  font-size: var(--font-xs);
+  color: var(--text-primary);
+}
+
+.autopilot-suggestion[data-status="thinking"],
+.autopilot-suggestion[data-status="abstained"],
+.autopilot-suggestion[data-status="failed"] {
+  background: none;
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+
+
+.autopilot-suggestion .companion {
+  flex-shrink: 0;
+}
+
+.autopilot-text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.autopilot-summary {
+  color: var(--text-secondary);
+}
+
+.autopilot-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.autopilot-btn {
+  padding: 2px 9px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-2xs);
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border-color);
+  background: none;
+  color: var(--text-secondary);
+}
+
+.autopilot-confirm {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg-primary);
+}
+
+.autopilot-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+

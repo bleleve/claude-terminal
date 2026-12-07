@@ -31,6 +31,7 @@ const {
 const { formatDuration: fmtDur } = require('../../utils/toolRegistry');
 const { heartbeat, skillsAgentsState, getProjectAccount } = require('../../state');
 const { createTranscriptPruner } = require('./TranscriptPruner');
+const { attachSuggestion: attachAutopilotSuggestion } = require('./chat/autopilotSuggestion');
 const { ensureBgTaskSubscription, ensureWakeupTicker } = require('./chat/liveCards');
 const { extractResultText, parseResultJson, parseCreatedTaskId } = require('./chat/resultParsing');
 const { createContextSuggestions } = require('./chat/contextSuggestions');
@@ -6786,6 +6787,8 @@ class ChatView extends BaseComponent {
       </div>
     `;
     messagesEl.appendChild(el);
+    // An Autopilot agent's suggested answer, when the project's pack has one on shift.
+    attachAutopilotSuggestion(el, requestId);
     requestAnimationFrame(() => {
       el.scrollIntoView({ behavior: 'smooth', block: 'end' });
     });
@@ -6861,6 +6864,7 @@ class ChatView extends BaseComponent {
     }
 
     messagesEl.appendChild(el);
+    if (isExit) attachAutopilotSuggestion(el, requestId);
     // Feedback input: Enter to send
     el.querySelector('.chat-plan-feedback-input')?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {

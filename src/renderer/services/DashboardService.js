@@ -2279,6 +2279,7 @@ function renderDashboardHtml(container, project, data, options, isRefreshing = f
     </div>
 
     ${typeStatsHtml.trim() ? `<div class="dashboard-quick-stats dash-type-stats" data-animate="1">${typeStatsHtml}</div>` : ''}
+    <section class="autopilot-host" hidden></section>
 
     <div class="dash-brief" data-animate="1">
       ${buildProjectMetricsHtml(project, data)}
@@ -2327,6 +2328,10 @@ function renderDashboardHtml(container, project, data, options, isRefreshing = f
       ${buildProjectInsightsHtml(data, project.id)}
     </details>
   `;
+
+  // This project's Autopilot pack (AutopilotStrip).
+  const autopilotHost = container.querySelector('.autopilot-host');
+  if (autopilotHost) require('../ui/components/AutopilotStrip').mount(autopilotHost, { projectId: project.id });
 
   // A refresh must display final values too (entrance animations only run once).
   container.querySelectorAll('[data-count-to]').forEach(el => {
@@ -2831,6 +2836,7 @@ function buildOverviewTopHtml(projects, dataMap, timesMap) {
       <h2>${escapeHtml(t('dashboard.overview'))}</h2>
       <span class="dash-muted">${escapeHtml(t('dashboard.brief.overview.week', { date: weekLabel }))}</span>
     </div>
+    <section class="autopilot-host" hidden></section>
     <section class="move-board-host" hidden></section>
     <div class="dash-brief">
       ${Brief.buildMetricsHtml([
@@ -2964,6 +2970,9 @@ function renderOverview(container, projects, options = {}) {
   // Every Claude session by who has the move, across projects (MoveBoard).
   const boardHost = container.querySelector('.move-board-host');
   if (boardHost) require('../ui/components/MoveBoard').mount(boardHost);
+  // The default Autopilot pack, and End shift for every pack (AutopilotStrip).
+  const autopilotHost = container.querySelector('.autopilot-host');
+  if (autopilotHost) require('../ui/components/AutopilotStrip').mount(autopilotHost, { projectId: null });
 
   // Costs come from the transcripts and land after the first paint.
   const costs = Brief.loadAllProjectsCost();

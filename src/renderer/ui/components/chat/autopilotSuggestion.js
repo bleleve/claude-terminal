@@ -1,0 +1,100 @@
+/**
+ * An Autopilot proposal where the user meets it: on the session's question or
+ * plan card, and on the dashboard board's card (design/autopilot.md).
+ *
+ * "Chief of Staff suggests: …", with Confirm (main applies it, the session
+ * carries on as if the user had answered) and Dismiss (the prompt stays the
+ * user's, and counts against the agent's accuracy). While the agent thinks it
+ * says so; when it abstains or fails it says that too, so a quiet card never
+ * reads as "the Autopilot is off".
+ */
+
+'use strict';
+
+const { t } = require('../../../i18n');
+const { escapeHtml } = require('../../../utils');
+const { autopilotState, proposalFor } = require('../../../state/autopilot.state');
+const { companionSvg } = require('../companion');
+
+/** The name an agent goes by: its own for a custom one, its template's otherwise. */
+function agentLabel(p) {
+  if (p?.agentName) return p.agentName;
+  if (p?.template) return t(`autopilot.template.${p.template}.name`);
+  return t('autopilot.agent');
+}
+
+/** What the proposal says, in one line. */
+function proposalSummary(p) {
+  const prop = p?.proposal;
+  if (!prop) return '';
+  if (prop.decision === 'answer') return Object.values(prop.answers || {}).join(' · ');
+  if (prop.decision === 'approve') return t('autopilot.proposal.approve');
+  return t('autopilot.proposal.revise', { feedback: prop.feedback || '' });
+}
+
+/**
+ * The suggestion as markup, or '' when there is none.
+ * @param {Object|null} p a proposal from the autopilot state
+ */
+function suggestionHtml(p) {
+  if (!p) return '';
+  const who = escapeHtml(agentLabel(p));
+  // The agent's companion, as on the dashboard's strip.
+  const face = companionSvg({ template: p.template, id: p.agentId, state: p.status === 'thinking' ? 'thinking' : 'awake', size: 18 });
+  if (p.status === 'thinking') {
+    return `<div class="autopilot-suggestion" data-status="thinking">${face}${escapeHtml(t('autopilot.proposal.thinking', { agent: agentLabel(p) }))}</div>`;
+  }
+  if (p.status === 'abstained' || p.status === 'failed') {
+    const key = p.status === 'failed' ? 'autopilot.proposal.failed' : 'autopilot.proposal.abstained';
+    return `<div class="autopilot-suggestion" data-status="${p.status}"${p.error ? ` title="${escapeHtml(p.error)}"` : ''}>${face}${escapeHtml(t(key, { agent: agentLabel(p) }))}</div>`;
+  }
+  if (p.status !== 'ready') return '';
+  return `<div class="autopilot-suggestion" data-status="ready" title="${escapeHtml(p.proposal?.reason || '')}">
+    ${face}
+    <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span></span>
+    <span class="autopilot-actions">
+      <button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}">${escapeHtml(t('autopilot.proposal.confirm'))}</button>
+      <button type="button" class="autopilot-btn autopilot-dismiss" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(t('autopilot.proposal.dismissTitle'))}">${escapeHtml(t('autopilot.proposal.dismiss'))}</button>
+    </span>
+  </div>`;
+}
+
+/** Confirm or Dismiss, from wherever the suggestion is drawn. Returns whether it handled the click. */
+function handleSuggestionClick(e) {
+  const btn = e.target.closest?.('.autopilot-confirm, .autopilot-dismiss');
+  if (!btn) return false;
+  e.stopPropagation();
+  const api = window.electron_api?.autopilot;
+  const requestId = btn.dataset.requestId;
+  btn.disabled = true;
+  if (btn.classList.contains('autopilot-confirm')) api?.confirm(requestId);
+  else api?.dismiss(requestId);
+  return true;
+}
+
+/**
+ * Keep a suggestion strip on a session's question or plan card, current with
+ * the autopilot state, until the card is answered or leaves the page.
+ * @returns {() => void} dispose
+ */
+function attachSuggestion(cardEl, requestId) {
+  const host = document.createElement('div');
+  host.className = 'chat-autopilot';
+  cardEl.insertBefore(host, cardEl.firstChild?.nextSibling || null);
+  const draw = () => {
+    if (!cardEl.isConnected || cardEl.classList.contains('resolved')) { dispose(); return; }
+    host.innerHTML = suggestionHtml(proposalFor(requestId));
+  };
+  const onClick = (e) => handleSuggestionClick(e);
+  host.addEventListener('click', onClick);
+  const unsubscribe = autopilotState.subscribe(draw);
+  function dispose() {
+    unsubscribe();
+    host.removeEventListener('click', onClick);
+    host.remove();
+  }
+  draw();
+  return dispose;
+}
+
+module.exports = { agentLabel, proposalSummary, suggestionHtml, handleSuggestionClick, attachSuggestion };

@@ -4665,6 +4665,59 @@
     "rateLimitWarning": "GitHub API: tersisa {remaining} pemanggilan (diatur ulang dalam {minutes} menit)",
     "rateLimitExhausted": "Batas laju GitHub API tercapai. Diatur ulang pada {time}."
   },
+  "autopilot": {
+    "title": "Autopilot",
+    "agent": "Agen",
+    "scopeDefault": "Paket bawaan, untuk semua proyek",
+    "scopeProject": "Paket proyek ini",
+    "onDuty": "Bertugas: {count}",
+    "offShift": "Sif berakhir",
+    "endShift": "Akhiri sif",
+    "startShift": "Mulai sif",
+    "offShiftBanner": "Sif berakhir: tidak ada agen yang mengusulkan apa pun, setiap permintaan menunggumu.",
+    "add": "Tambah agen",
+    "addTitle": "Tambahkan agen",
+    "templates": "Templat",
+    "custom": "Agen milikmu",
+    "customName": "Nama",
+    "customInstructions": "Apa yang harus dilakukannya, dengan kata-katamu: kapan menjawab, bagaimana, apa yang ditolak",
+    "customKinds": "Menjawab:",
+    "addCustom": "Tambahkan agen ini",
+    "customInvalid": "Beri nama, instruksi, dan setidaknya satu hal untuk dijawab.",
+    "remove": "Hapus dari paket ini",
+    "turnOn": "Aktifkan",
+    "turnOff": "Nonaktifkan",
+    "asleep": "Tidur",
+    "readyCount": "{count} menunggumu",
+    "thinking": "Berpikir…",
+    "stats": "Diterima apa adanya: {right} dari {proposed}",
+    "statsNone": "Belum ada usulan",
+    "mode": {
+      "ask": "ASK",
+      "auto": "AUTO"
+    },
+    "kind": {
+      "question": "Pertanyaan",
+      "plan": "Rencana"
+    },
+    "template": {
+      "chief-of-staff": {
+        "name": "Chief of Staff",
+        "description": "Menjawab pertanyaan dan rencana sesi seperti yang akan kamu lakukan, untuk kamu konfirmasi."
+      }
+    },
+    "proposal": {
+      "thinking": "{agent} sedang berpikir…",
+      "abstained": "{agent} tidak punya jawaban untuk diusulkan",
+      "failed": "{agent} tidak bisa menjawab",
+      "suggests": "mengusulkan:",
+      "confirm": "Konfirmasi",
+      "dismiss": "Abaikan",
+      "dismissTitle": "Bukan jawabanku: permintaan tetap milikku",
+      "approve": "Setujui rencana",
+      "revise": "Revisi rencana: {feedback}"
+    }
+  },
   "automation": {
     "tab": "Otomatisasi",
     "card": {

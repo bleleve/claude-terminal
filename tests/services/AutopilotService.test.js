@@ -1,0 +1,177 @@
+/**
+ * AutopilotService: from a prompt a session waits on to a proposal, and from
+ * the user's answer to the agent's accuracy. ChatService is faked; the store
+ * is a real file in a temp directory.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { AutopilotService } = require('../../src/main/services/AutopilotService');
+
+const question = { questions: [{ question: 'Which runner?', options: [{ label: 'Jest' }, { label: 'Vitest' }] }] };
+const session = { cwd: '/repo', projectId: 'p1', accountId: 'acc-1', cliSessionId: 'cli-1' };
+const { setImmediate: tick } = require('timers');
+const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => tick(r)); };
+
+let dir, file, chat, sent, service;
+
+function makeService({ answer = { decision: 'answer', answers: [{ question: 'Which runner?', answer: 'Jest' }], reason: 'They use Jest' } } = {}) {
+  sent = [];
+  chat = {
+    setPermissionObserver: jest.fn(),
+    runSinglePrompt: jest.fn().mockResolvedValue({ success: true, output: '', ...answer }),
+    resolvePermission: jest.fn().mockReturnValue(true),
+  };
+  const s = new AutopilotService();
+  s.init({
+    chatService: chat,
+    mainWindow: { isDestroyed: () => false, webContents: { send: (channel, payload) => sent.push([channel, payload]) } },
+    loadHistory: jest.fn().mockResolvedValue({ messages: [{ role: 'user', text: 'Keep Jest' }] }),
+    file,
+  });
+  return s;
+}
+
+const ask = (s, requestId = 'r1', toolName = 'AskUserQuestion', input = question) =>
+  s.onRequest({ requestId, sessionId: 'chat-1', toolName, input, session });
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ct-autopilot-'));
+  file = path.join(dir, 'autopilot.json');
+  service = makeService();
+});
+
+afterEach(() => {
+  service.destroy();
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+
+describe('proposing', () => {
+  test('nothing runs while no agent of the pack is on', async () => {
+    ask(service);
+    await flush();
+    expect(chat.runSinglePrompt).not.toHaveBeenCalled();
+    expect(service.state().proposals).toEqual([]);
+  });
+
+  test('an agent on shift reads the session and proposes, without any tool that changes the project', async () => {
+    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    ask(service);
+    expect(service.state().proposals[0]).toMatchObject({ requestId: 'r1', status: 'thinking', agentId: 'chief-of-staff' });
+    await flush();
+
+    const call = chat.runSinglePrompt.mock.calls[0][0];
+    expect(call).toMatchObject({ cwd: '/repo', accountId: 'acc-1' });
+    expect(call.disallowedTools).toEqual(expect.arrayContaining(['Bash', 'Edit', 'Write']));
+    expect(call.outputFormat.type).toBe('json_schema');
+    expect(call.prompt).toContain('USER: Keep Jest');
+    expect(service.state().proposals[0]).toMatchObject({ status: 'ready', proposal: { answers: { 'Which runner?': 'Jest' } } });
+    expect(service.store.stats['p1:chief-of-staff'].proposed).toBe(1);
+    expect(sent.filter(([c]) => c === 'autopilot-proposal').map(([, p]) => p.status)).toEqual(['thinking', 'ready']);
+  });
+
+  test('a prompt answered while the agent thinks gets no proposal and counts nothing', async () => {
+    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    ask(service);
+    service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Which runner?': 'Vitest' } } }, 'answered');
+    await flush();
+    expect(service.state().proposals).toEqual([]);
+    expect(service.store.stats['p1:chief-of-staff']).toBeUndefined();
+  });
+
+  test('an agent that abstains says so, and proposes nothing', async () => {
+    service.destroy();
+    service = makeService({ answer: { decision: 'abstain', reason: 'no idea' } });
+    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    ask(service);
+    await flush();
+    expect(service.state().proposals[0].status).toBe('abstained');
+  });
+
+  test('off shift, or switched off for this project, no agent runs', async () => {
+    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    service.setAgentEnabled({ projectId: 'p1', agentId: 'chief-of-staff', enabled: false });
+    ask(service);
+    service.setAgentEnabled({ projectId: 'p1', agentId: 'chief-of-staff', enabled: true });
+    service.setOnShift(false);
+    ask(service, 'r2');
+    await flush();
+    expect(chat.runSinglePrompt).not.toHaveBeenCalled();
+  });
+
+  test('a prompt no agent takes (a tool permission) is left alone', async () => {
+    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    ask(service, 'r1', 'Bash', { command: 'ls' });
+    await flush();
+    expect(chat.runSinglePrompt).not.toHaveBeenCalled();
+  });
+});
+
+describe('the user on a proposal', () => {
+  beforeEach(async () => {
+    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    ask(service);
+    await flush();
+  });
+
+  test('Confirm applies it as the card would, and counts as taken unchanged', () => {
+    expect(service.confirm('r1')).toEqual({ success: true });
+    const result = chat.resolvePermission.mock.calls[0][1];
+    expect(result).toEqual({ behavior: 'allow', updatedInput: { questions: question.questions, answers: { 'Which runner?': 'Jest' } } });
+    service.onResolved('r1', result, 'answered'); // what ChatService does next
+    expect(service.store.stats['p1:chief-of-staff']).toMatchObject({ acceptedUnchanged: 1, streak: 1 });
+    // The renderer's copy follows: the strip shows the count without a reload.
+    const last = sent.filter(([c]) => c === 'autopilot-changed').pop()[1];
+    expect(last.store.stats['p1:chief-of-staff'].acceptedUnchanged).toBe(1);
+    expect(sent.some(([c, p]) => c === 'autopilot-proposal-cleared' && p.requestId === 'r1')).toBe(true);
+  });
+
+  test('answered otherwise in the session, the run breaks', () => {
+    service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Which runner?': 'Vitest' } } }, 'answered');
+    expect(service.store.stats['p1:chief-of-staff']).toMatchObject({ changed: 1, streak: 0 });
+  });
+
+  test('Dismiss leaves the prompt to the user and counts against the agent', () => {
+    expect(service.dismiss('r1')).toEqual({ success: true });
+    expect(chat.resolvePermission).not.toHaveBeenCalled();
+    expect(service.store.stats['p1:chief-of-staff']).toMatchObject({ rejected: 1 });
+    expect(service.confirm('r1').success).toBe(false);
+  });
+
+  test('a prompt that timed out is not an answer', () => {
+    service.onResolved('r1', null, 'timeout');
+    expect(service.store.stats['p1:chief-of-staff']).toMatchObject({ acceptedUnchanged: 0, changed: 0, rejected: 0 });
+  });
+});
+
+describe('packs', () => {
+  test('a custom agent joins one project; a bad one is refused; only an own agent is removed there', () => {
+    expect(service.addAgent({ projectId: 'p1', agent: { name: 'Strict', instructions: '', kinds: ['plan'] } }).success).toBe(false);
+    const res = service.addAgent({ projectId: 'p1', agent: { name: 'Strict', instructions: 'Refuse plans without tests', kinds: ['plan'] } });
+    expect(res.success).toBe(true);
+    expect(res.agent).toMatchObject({ enabled: true, mode: 'ask' });
+    expect(service.removeAgent({ projectId: 'p1', agentId: 'chief-of-staff' }).success).toBe(false);
+    expect(service.removeAgent({ projectId: 'p1', agentId: res.agent.id }).success).toBe(true);
+  });
+
+  test('saved to disk, and read back by the next start', () => {
+    service.setAgentEnabled({ agentId: 'chief-of-staff', enabled: true });
+    service.setOnShift(false);
+    service.saveNow();
+    service.destroy();
+    service = makeService();
+    expect(service.store.onShift).toBe(false);
+    expect(service.store.defaults.agents[0].enabled).toBe(true);
+  });
+
+  test('an unreadable file is never written over', () => {
+    service.destroy();
+    fs.writeFileSync(file, '{"onShift": ');
+    service = makeService();
+    expect(service.loadFailed).toBe(true);
+    service.setOnShift(false);
+    service.saveNow();
+    expect(fs.readFileSync(file, 'utf8')).toBe('{"onShift": ');
+  });
+});
