@@ -4692,6 +4692,58 @@
     "thinking": "Berpikir…",
     "stats": "Diterima apa adanya: {right} dari {proposed}",
     "statsNone": "Belum ada usulan",
+    "aloneToday": "Dijawab sendiri hari ini: {count}",
+    "autoInOne": "AUTO di {project}",
+    "autoInMany": "AUTO di {count} proyek",
+    "modeTitle": {
+      "ask": "Mengusulkan, kamu mengonfirmasi. Klik agar ia menjawab sendiri",
+      "auto": "Menjawab sendiri, kecuali topik sensitif. Klik agar ia kembali mengusulkan"
+    },
+    "nudge": {
+      "here": "{count} berturut-turut diterima apa adanya. Biarkan ia menjawab sendiri di sini?",
+      "there": "{count} berturut-turut diterima apa adanya di {project}. Biarkan ia menjawab sendiri di sana?",
+      "switch": "Beralih ke AUTO",
+      "notNow": "Nanti saja"
+    },
+    "held": {
+      "gate": "Menunggumu: ini menyangkut {gate}",
+      "cap": "Menunggumu: {agent} sudah menjawab sendiri {count} kali dalam jam ini"
+    },
+    "gate": {
+      "security": "keamanan",
+      "auth": "autentikasi",
+      "secrets": "rahasia",
+      "migration": "migrasi",
+      "billing": "penagihan",
+      "personal-data": "data pribadi",
+      "data-repair": "perbaikan data"
+    },
+    "handled": {
+      "auto": "{agent} menjawab sendiri:",
+      "confirmed": "Jawaban {agent}, dikonfirmasi:",
+      "label": "Dijawab oleh {agent}"
+    },
+    "today": {
+      "title": "Dijawab sendiri hari ini",
+      "empty": "Belum ada yang dijawab sendiri hari ini."
+    },
+    "lessons": {
+      "dismissed": "Saran {agent} dikesampingkan",
+      "teach": "Ajarkan aturan",
+      "teachTitle": "Ajarkan aturan kepada {agent}",
+      "itSuggested": "Usulannya: {summary}",
+      "placeholder": "Apa yang harus ia lakukan lain kali? Misalnya: jangan pernah menyetujui rencana yang melewatkan pengujian",
+      "everyProject": "Untuk semua proyek",
+      "forEveryProject": "Aturan ini berlaku di semua proyek.",
+      "everyProjectShort": "Semua proyek",
+      "save": "Simpan aturan",
+      "rulesTitle": "Aturan {agent}",
+      "addRule": "Tambah aturan",
+      "empty": "Belum ada aturan. Kesampingkan saran untuk mengajarkan satu, atau tulis di bawah.",
+      "remove": "Hapus aturan ini",
+      "count": "Aturan: {count}",
+      "none": "Aturan"
+    },
     "mode": {
       "ask": "ASK",
       "auto": "AUTO"

@@ -141,3 +141,64 @@ describe('accuracy', () => {
     expect(A.suggestsAuto({ mode: 'auto' }, stats.k)).toBe(false);
   });
 });
+
+describe('what keeps AUTO from answering alone', () => {
+  const runner = { questions: [{ question: 'Which runner?', options: [{ label: 'Jest' }, { label: 'Vitest' }] }] };
+
+  test('the gate the agent names wins; otherwise the words of the prompt and of the answer', () => {
+    expect(A.gateOf('question', runner, { answers: { 'Which runner?': 'Jest' }, gate: 'billing' })).toBe('billing');
+    expect(A.gateOf('question', runner, { answers: { 'Which runner?': 'Jest' } })).toBeNull();
+    expect(A.gateOf('plan', { plan: '1. Add an OAuth login\n2. Test it' }, { decision: 'approve' })).toBe('auth');
+    expect(A.gateOf('plan', { plan: '1. Add the column' }, { decision: 'revise', feedback: 'Write a migration first' })).toBe('migration');
+    expect(A.gateOf('plan', { plan: 'Store the Stripe API key in .env' }, { decision: 'approve' })).toBe('secrets');
+    expect(A.gateOf('plan', { plan: 'Backfill the missing rows in production data' }, { decision: 'approve' })).toBe('data-repair');
+  });
+
+  test('ordinary work passes: the words are whole words, not fragments', () => {
+    for (const plan of ['Add a signup form, keep Jest', 'Rename the design tokens', 'Update the author field', 'Fix the plugin loader']) {
+      expect({ plan, gate: A.gateOf('plan', { plan }, { decision: 'approve' }) }).toEqual({ plan, gate: null });
+    }
+  });
+
+  test('the agent is asked to name the gate, and must', () => {
+    expect(A.PROPOSAL_SCHEMA.required).toContain('gate');
+    const agent = A.normalizeAgent({ id: 'navigator', template: 'navigator' });
+    expect(A.buildPrompt({ agent, kind: 'plan', input: { plan: 'x' }, history: [] })).toContain('Set "gate" to the subject');
+    expect(A.normalizeProposal('plan', { plan: 'x' }, { decision: 'approve', gate: 'auth', reason: 'r' })).toEqual({ decision: 'approve', gate: 'auth', reason: 'r' });
+    expect(A.normalizeProposal('plan', { plan: 'x' }, { decision: 'approve', gate: 'none', reason: 'r' })).toEqual({ decision: 'approve', reason: 'r' });
+  });
+
+  test('the log of answers given alone keeps a week, counts the hour and the local day', () => {
+    const store = A.emptyStore();
+    const now = new Date(2026, 11, 7, 15, 0).getTime();
+    const hour = 60 * 60 * 1000;
+    A.logHandled(store, { projectId: 'p1', agentId: 'navigator', kind: 'plan' }, now - 8 * 24 * hour);
+    A.logHandled(store, { projectId: 'p1', agentId: 'navigator', kind: 'plan' }, now - 16 * hour); // yesterday
+    A.logHandled(store, { projectId: 'p1', agentId: 'navigator', kind: 'question' }, now - 2 * hour);
+    A.logHandled(store, { projectId: 'p2', agentId: 'navigator', kind: 'plan' }, now - 10 * 60 * 1000);
+    expect(store.log).toHaveLength(3); // the week-old one is gone
+    expect(A.handledSince(store.log, 'navigator', now - hour)).toBe(1);
+    expect(A.handledToday(store.log, {}, now)).toHaveLength(2);
+    expect(A.handledToday(store.log, { projectId: 'p1' }, now)).toHaveLength(1);
+    expect(A.logHandled(store, { projectId: '', agentId: 'x', kind: 'plan' }, now)).toHaveLength(3);
+  });
+
+  test('rules and the log survive a read, cleaned', () => {
+    const store = A.normalizeStore({
+      lessons: { 'p1:navigator': [{ id: 'l1', text: '  Keep Jest ', at: 1 }, { text: '' }, 'junk'], '*:navigator': 'nope' },
+      log: [{ at: 5, projectId: 'p1', agentId: 'navigator', kind: 'plan', proposal: { decision: 'approve' } }, { at: 'x' }, { at: 6, projectId: 'p1', agentId: 'navigator', kind: 'tool' }],
+    });
+    expect(store.lessons).toEqual({ 'p1:navigator': [{ id: 'l1', text: 'Keep Jest', at: 1 }] });
+    expect(store.log).toEqual([expect.objectContaining({ at: 5, kind: 'plan' })]);
+    expect(A.emptyStore()).toMatchObject({ lessons: {}, log: [] });
+  });
+
+  test("a project's rules are its own and those for every project", () => {
+    const store = A.emptyStore();
+    store.lessons = { '*:navigator': [{ id: 'a', text: 'Everywhere', at: 1 }], 'p1:navigator': [{ id: 'b', text: 'Here', at: 2 }], 'p2:navigator': [{ id: 'c', text: 'There', at: 3 }] };
+    expect(A.lessonsFor(store, 'p1', 'navigator').map((l) => l.text)).toEqual(['Everywhere', 'Here']);
+    const agent = A.normalizeAgent({ id: 'navigator', template: 'navigator' });
+    const prompt = A.buildPrompt({ agent, kind: 'plan', input: { plan: 'x' }, history: [], lessons: A.lessonsFor(store, 'p1', 'navigator') });
+    expect(prompt).toContain('Rules the developer gave you after earlier proposals. Follow them:\n- Everywhere\n- Here');
+  });
+});

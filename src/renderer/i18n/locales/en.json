@@ -4692,6 +4692,58 @@
     "thinking": "Thinking…",
     "stats": "Taken as proposed: {right} of {proposed}",
     "statsNone": "No proposal yet",
+    "aloneToday": "Answered alone today: {count}",
+    "autoInOne": "AUTO on {project}",
+    "autoInMany": "AUTO on {count} projects",
+    "modeTitle": {
+      "ask": "Proposes, you confirm. Click to let it answer alone",
+      "auto": "Answers alone, except on sensitive subjects. Click to have it propose again"
+    },
+    "nudge": {
+      "here": "{count} in a row taken as proposed. Let it answer alone here?",
+      "there": "{count} in a row taken as proposed on {project}. Let it answer alone there?",
+      "switch": "Switch to AUTO",
+      "notNow": "Not now"
+    },
+    "held": {
+      "gate": "Waits for you: this touches {gate}",
+      "cap": "Waits for you: {agent} already answered {count} times alone this hour"
+    },
+    "gate": {
+      "security": "security",
+      "auth": "authentication",
+      "secrets": "secrets",
+      "migration": "a migration",
+      "billing": "billing",
+      "personal-data": "personal data",
+      "data-repair": "repairing data"
+    },
+    "handled": {
+      "auto": "{agent} answered alone:",
+      "confirmed": "{agent}’s answer, confirmed:",
+      "label": "Answered by {agent}"
+    },
+    "today": {
+      "title": "Answered alone today",
+      "empty": "Nothing answered alone today."
+    },
+    "lessons": {
+      "dismissed": "{agent}’s suggestion set aside",
+      "teach": "Teach a rule",
+      "teachTitle": "Teach {agent} a rule",
+      "itSuggested": "It suggested: {summary}",
+      "placeholder": "What should it do next time? For example: never approve a plan that skips the tests",
+      "everyProject": "For every project",
+      "forEveryProject": "This rule applies in every project.",
+      "everyProjectShort": "Every project",
+      "save": "Save rule",
+      "rulesTitle": "{agent}’s rules",
+      "addRule": "Add a rule",
+      "empty": "No rule yet. Set a suggestion aside to teach one, or write it below.",
+      "remove": "Remove this rule",
+      "count": "Rules: {count}",
+      "none": "Rules"
+    },
     "mode": {
       "ask": "ASK",
       "auto": "AUTO"

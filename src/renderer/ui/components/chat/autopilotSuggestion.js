@@ -4,16 +4,19 @@
  *
  * "Navigator suggests: …", with Confirm (main applies it, the session
  * carries on as if the user had answered) and Dismiss (the prompt stays the
- * user's, and counts against the agent's accuracy). While the agent thinks it
- * says so; when it abstains or fails it says that too, so a quiet card never
- * reads as "the Autopilot is off".
+ * user's, and counts against the agent's accuracy; a toast then offers to
+ * teach the agent a rule). While the agent thinks it says so; when it
+ * abstains or fails it says that too, so a quiet card never reads as "the
+ * Autopilot is off". An agent in AUTO whose proposal a gate or the hourly cap
+ * holds says why it waits; once the Autopilot has answered, alone or on
+ * Confirm, the card keeps a line saying who answered what.
  */
 
 'use strict';
 
 const { t } = require('../../../i18n');
 const { escapeHtml } = require('../../../utils');
-const { autopilotState, proposalFor } = require('../../../state/autopilot.state');
+const { autopilotState, proposalFor, handledFor } = require('../../../state/autopilot.state');
 const { companionSvg } = require('../companion');
 
 /** The name an agent goes by: its own for a custom one, its template's otherwise. */
@@ -30,6 +33,21 @@ function proposalSummary(p) {
   if (prop.decision === 'answer') return Object.values(prop.answers || {}).join(' · ');
   if (prop.decision === 'approve') return t('autopilot.proposal.approve');
   return t('autopilot.proposal.revise', { feedback: prop.feedback || '' });
+}
+
+/** Why a proposal of an agent in AUTO waits for the user, or ''. */
+function heldText(p) {
+  if (p?.held?.reason === 'gate') return t('autopilot.held.gate', { gate: t(`autopilot.gate.${p.held.gate}`) });
+  if (p?.held?.reason === 'cap') return t('autopilot.held.cap', { agent: agentLabel(p), count: p.held.cap });
+  return '';
+}
+
+/** Who answered a settled prompt, and what: the line the session's card keeps. */
+function handledHtml(p) {
+  if (!p?.appliedBy) return '';
+  const key = p.appliedBy === 'auto' ? 'autopilot.handled.auto' : 'autopilot.handled.confirmed';
+  const face = companionSvg({ template: p.template, id: p.agentId, state: 'awake', size: 18 });
+  return `<div class="autopilot-suggestion" data-status="handled" title="${escapeHtml(p.proposal?.reason || '')}">${face}<span class="autopilot-text">${escapeHtml(t(key, { agent: agentLabel(p) }))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span></span></div>`;
 }
 
 /**
@@ -49,9 +67,10 @@ function suggestionHtml(p) {
     return `<div class="autopilot-suggestion" data-status="${p.status}"${p.error ? ` title="${escapeHtml(p.error)}"` : ''}>${face}${escapeHtml(t(key, { agent: agentLabel(p) }))}</div>`;
   }
   if (p.status !== 'ready') return '';
-  return `<div class="autopilot-suggestion" data-status="ready" title="${escapeHtml(p.proposal?.reason || '')}">
+  const held = heldText(p);
+  return `<div class="autopilot-suggestion" data-status="ready"${held ? ' data-held="true"' : ''} title="${escapeHtml(p.proposal?.reason || '')}">
     ${face}
-    <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span></span>
+    <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}</span>
     <span class="autopilot-actions">
       <button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}">${escapeHtml(t('autopilot.proposal.confirm'))}</button>
       <button type="button" class="autopilot-btn autopilot-dismiss" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(t('autopilot.proposal.dismissTitle'))}">${escapeHtml(t('autopilot.proposal.dismiss'))}</button>
@@ -67,8 +86,22 @@ function handleSuggestionClick(e) {
   const api = window.electron_api?.autopilot;
   const requestId = btn.dataset.requestId;
   btn.disabled = true;
-  if (btn.classList.contains('autopilot-confirm')) api?.confirm(requestId);
-  else api?.dismiss(requestId);
+  if (btn.classList.contains('autopilot-confirm')) {
+    api?.confirm(requestId);
+    return true;
+  }
+  const p = proposalFor(requestId);
+  api?.dismiss(requestId);
+  // The moment it got it wrong is the moment to say what it should do.
+  if (p?.projectId && p.agentId) {
+    const label = agentLabel(p);
+    require('../Toast').showToast({
+      type: 'info',
+      message: t('autopilot.lessons.dismissed', { agent: label }),
+      action: t('autopilot.lessons.teach'),
+      onAction: () => require('../AutopilotLessons').openTeachModal({ projectId: p.projectId, agentId: p.agentId, label, summary: proposalSummary(p) }),
+    });
+  }
   return true;
 }
 
@@ -82,19 +115,36 @@ function attachSuggestion(cardEl, requestId) {
   host.className = 'chat-autopilot';
   cardEl.insertBefore(host, cardEl.firstChild?.nextSibling || null);
   const draw = () => {
-    if (!cardEl.isConnected || cardEl.classList.contains('resolved')) { dispose(); return; }
+    if (!cardEl.isConnected) { dispose(); return; }
+    const done = handledFor(requestId);
+    if (done) {
+      // Settled by the Autopilot: say who answered, then stop following. The
+      // card's own label read "answered elsewhere"; it was this agent.
+      host.innerHTML = handledHtml(done);
+      const label = cardEl.querySelector('.chat-perm-timer.stale');
+      if (label) label.textContent = t('autopilot.handled.label', { agent: agentLabel(done) });
+      stop();
+      return;
+    }
+    if (cardEl.classList.contains('resolved')) { dispose(); return; }
     host.innerHTML = suggestionHtml(proposalFor(requestId));
   };
   const onClick = (e) => handleSuggestionClick(e);
   host.addEventListener('click', onClick);
   const unsubscribe = autopilotState.subscribe(draw);
-  function dispose() {
+  let stopped = false;
+  function stop() {
+    if (stopped) return;
+    stopped = true;
     unsubscribe();
     host.removeEventListener('click', onClick);
+  }
+  function dispose() {
+    stop();
     host.remove();
   }
   draw();
   return dispose;
 }
 
-module.exports = { agentLabel, proposalSummary, suggestionHtml, handleSuggestionClick, attachSuggestion };
+module.exports = { agentLabel, proposalSummary, heldText, handledHtml, suggestionHtml, handleSuggestionClick, attachSuggestion };

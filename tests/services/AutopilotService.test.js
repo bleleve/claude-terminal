@@ -175,3 +175,117 @@ describe('packs', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe('{"onShift": ');
   });
 });
+
+describe('AUTO', () => {
+  // ChatService settles the prompt synchronously and tells its observer.
+  const settleLikeChat = (s) => chat.resolvePermission.mockImplementation((id, result) => { s.onResolved(id, result, 'answered'); return true; });
+  const auto = (s) => {
+    s.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    s.setAgentMode({ agentId: 'navigator', mode: 'auto' });
+    settleLikeChat(s);
+  };
+
+  test('answers alone: the session gets the answer, the day logs it, accuracy is left alone', async () => {
+    auto(service);
+    ask(service);
+    await flush();
+    expect(chat.resolvePermission).toHaveBeenCalledWith('r1', { behavior: 'allow', updatedInput: { questions: question.questions, answers: { 'Which runner?': 'Jest' } } });
+    expect(service.state().proposals).toEqual([]);
+    expect(service.store.log).toEqual([expect.objectContaining({ projectId: 'p1', agentId: 'navigator', kind: 'question', proposal: expect.objectContaining({ answers: { 'Which runner?': 'Jest' } }) })]);
+    expect(service.store.stats['p1:navigator']).toBeUndefined();
+    // The session's card learns who answered from the cleared event.
+    const cleared = sent.filter(([c]) => c === 'autopilot-proposal-cleared').map(([, p]) => p);
+    expect(cleared).toEqual([{ requestId: 'r1', applied: expect.objectContaining({ appliedBy: 'auto', agentId: 'navigator' }) }]);
+  });
+
+  test('a gate holds it for the user: named by the agent, or found in the words', async () => {
+    service.destroy();
+    service = makeService({ answer: { decision: 'answer', answers: [{ question: 'Which runner?', answer: 'Jest' }], gate: 'billing', reason: 'r' } });
+    auto(service);
+    ask(service);
+    await flush();
+    expect(chat.resolvePermission).not.toHaveBeenCalled();
+    expect(service.state().proposals[0]).toMatchObject({ status: 'ready', held: { reason: 'gate', gate: 'billing' } });
+    expect(service.store.stats['p1:navigator'].proposed).toBe(1);
+
+    service.destroy();
+    service = makeService({ answer: { decision: 'approve', gate: 'none', reason: 'r' } });
+    auto(service);
+    ask(service, 'r2', 'ExitPlanMode', { plan: '1. Rotate the API keys\n2. Redeploy' });
+    await flush();
+    expect(chat.resolvePermission).not.toHaveBeenCalled();
+    expect(service.state().proposals[0].held).toEqual({ reason: 'gate', gate: 'secrets' });
+  });
+
+  test('past its hourly cap an agent waits for the user', async () => {
+    auto(service);
+    const A = require('../../src/shared/autopilot');
+    for (let i = 0; i < A.AUTO_CAP_PER_HOUR; i++) A.logHandled(service.store, { projectId: 'p2', agentId: 'navigator', kind: 'plan' });
+    ask(service);
+    await flush();
+    expect(chat.resolvePermission).not.toHaveBeenCalled();
+    expect(service.state().proposals[0].held).toEqual({ reason: 'cap', cap: A.AUTO_CAP_PER_HOUR });
+  });
+
+  test('back to ASK while it thought: it proposes instead', async () => {
+    auto(service);
+    ask(service);
+    service.setAgentMode({ agentId: 'navigator', mode: 'ask' });
+    await flush();
+    expect(chat.resolvePermission).not.toHaveBeenCalled();
+    expect(service.state().proposals[0]).toMatchObject({ status: 'ready', held: null });
+  });
+
+  test('a mode set in a project overrides the default pack there only', () => {
+    service.setAgentMode({ projectId: 'p1', agentId: 'navigator', mode: 'auto' });
+    expect(service.store.projects.p1.overrides.navigator).toEqual({ mode: 'auto' });
+    expect(service.store.defaults.agents[0].mode).toBe('ask');
+    expect(service.setAgentMode({ agentId: 'navigator', mode: 'turbo' }).success).toBe(false);
+  });
+});
+
+describe('confirm and the trust ladder', () => {
+  test('Confirm counts as taken unchanged, and the card keeps who answered', async () => {
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    chat.resolvePermission.mockImplementation((id, result) => { service.onResolved(id, result, 'answered'); return true; });
+    ask(service);
+    await flush();
+    expect(service.confirm('r1')).toEqual({ success: true });
+    expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 1, streak: 1 });
+    expect(sent.find(([c]) => c === 'autopilot-proposal-cleared')[1].applied).toMatchObject({ appliedBy: 'confirm' });
+  });
+
+  test('"Not now" waits for another run before suggesting AUTO again', () => {
+    service.store.stats['p1:navigator'] = { proposed: 5, acceptedUnchanged: 5, changed: 0, rejected: 0, streak: 5 };
+    expect(service.declineAuto({ projectId: 'p1', agentId: 'navigator' })).toEqual({ success: true });
+    expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 5, streak: 0 });
+    expect(service.declineAuto({ projectId: 'p9', agentId: 'navigator' }).success).toBe(false);
+  });
+});
+
+describe('lessons learned', () => {
+  test('a rule for the project and one for every project both reach the prompt', async () => {
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    service.addLesson({ projectId: 'p1', agentId: 'navigator', text: 'Keep Jest, never Vitest' });
+    service.addLesson({ agentId: 'navigator', text: '  Never approve a plan without tests  ' });
+    service.addLesson({ projectId: 'p2', agentId: 'navigator', text: 'Not this project' });
+    ask(service);
+    await flush();
+    const { prompt } = chat.runSinglePrompt.mock.calls[0][0];
+    expect(prompt).toContain('- Never approve a plan without tests\n- Keep Jest, never Vitest');
+    expect(prompt).not.toContain('Not this project');
+    // The rules come before the session's words, which stay data.
+    expect(prompt.indexOf('Keep Jest, never Vitest')).toBeLessThan(prompt.indexOf('USER: Keep Jest'));
+  });
+
+  test('removed, kept across a restart, refused when empty', () => {
+    const { lesson } = service.addLesson({ projectId: 'p1', agentId: 'navigator', text: 'One' });
+    service.addLesson({ projectId: 'p1', agentId: 'navigator', text: 'Two' });
+    expect(service.addLesson({ projectId: 'p1', agentId: 'navigator', text: '   ' }).success).toBe(false);
+    expect(service.removeLesson({ projectId: 'p1', agentId: 'navigator', lessonId: lesson.id })).toEqual({ success: true });
+    service.saveNow();
+    const again = makeService();
+    expect(again.store.lessons['p1:navigator'].map((l) => l.text)).toEqual(['Two']);
+    again.destroy();
+  });
+});

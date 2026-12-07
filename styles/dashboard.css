@@ -3846,19 +3846,190 @@
 
 .autopilot-agent-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   font-size: var(--font-2xs);
   color: var(--text-muted);
 }
 
+/* Wrap between the pieces, never inside one. */
+.autopilot-agent-meta > * {
+  white-space: nowrap;
+}
+
 .autopilot-mode {
   padding: 0 5px;
+  border: none;
   border-radius: 3px;
   background: var(--accent-dim);
   color: var(--accent);
+  font: inherit;
   font-weight: 700;
   letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.autopilot-mode:hover {
+  outline: 1px solid rgba(var(--accent-rgb), 0.5);
+}
+
+/* AUTO answers for the user: the filled chip says it acts, not only proposes. */
+.autopilot-mode[data-mode="auto"] {
+  background: var(--accent);
+  color: var(--bg-primary);
+}
+
+.autopilot-auto-in {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.autopilot-rules {
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.autopilot-rules:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+/* The trust ladder: AUTO suggested, never switched on by itself. */
+.autopilot-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-dim);
+  font-size: var(--font-xs);
+  color: var(--text-primary);
+}
+
+.autopilot-nudge > span {
+  flex-basis: 100%;
+}
+
+.autopilot-today {
+  align-self: center;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.autopilot-today:hover:not(:disabled) {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.autopilot-today:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.autopilot-today-list,
+.autopilot-lessons {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.autopilot-today-entry {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border-color);
+  font-size: var(--font-sm);
+}
+
+.autopilot-today-time {
+  grid-row: span 2;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.autopilot-today-who {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.autopilot-today-what {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.autopilot-lesson {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border-color);
+  font-size: var(--font-sm);
+}
+
+.autopilot-lesson-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.autopilot-lesson-where {
+  flex-shrink: 0;
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.autopilot-lesson-remove {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  font-size: var(--font-md);
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.autopilot-lesson-remove:hover {
+  color: var(--danger);
+}
+
+.autopilot-lessons-empty {
+  margin-bottom: 12px;
+  font-size: var(--font-sm);
+}
+
+.autopilot-lesson-context {
+  margin-bottom: 10px;
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+}
+
+.autopilot-lesson-text {
+  width: 100%;
+  resize: vertical;
+}
+
+.autopilot-lesson-scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
 }
 
 .autopilot-agent-stats {

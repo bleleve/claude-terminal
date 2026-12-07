@@ -5,9 +5,16 @@
  * On the all-projects view it is the default pack, the one every project
  * starts from; on a project's dashboard, that project's pack, where an agent
  * of the default pack can be switched off for this project alone and agents
- * of its own added. Each agent has its switch, its mode (ASK this stage) and
- * how many of its proposals the user took as they were. End shift is one
- * switch for every pack: while it is off, no agent proposes anything.
+ * of its own added. Each agent has its switch, its mode and how many of its
+ * proposals the user took as they were. End shift is one switch for every
+ * pack: while it is off, no agent proposes anything.
+ *
+ * The mode chip switches ASK and AUTO. After a run of proposals taken as they
+ * were, the card suggests AUTO for the project that earned it (on the
+ * default pack, naming it); it never switches by itself, and "Not now" waits
+ * for another run. An agent in AUTO shows what it answered alone today, and
+ * the head the day's total, listed on a click. Each card reaches the rules
+ * the agent learnt (AutopilotLessons).
  *
  * Everything is main's (AutopilotService): this draws the autopilot state
  * and sends the user's changes back.
@@ -20,8 +27,18 @@ const { escapeHtml } = require('../../utils');
 const { autopilotState } = require('../../state/autopilot.state');
 const A = require('../../../shared/autopilot');
 const { companionSvg } = require('./companion');
+const { proposalSummary } = require('./chat/autopilotSuggestion');
+const { rulesOf, openRulesModal } = require('./AutopilotLessons');
 
 const api = () => window.electron_api?.autopilot;
+
+function projectName(projectId) {
+  try {
+    return require('../../state/projects.state').getProject(projectId)?.name || null;
+  } catch (e) {
+    return null;
+  }
+}
 
 function agentName(agent) {
   return agent.name || (agent.template ? t(`autopilot.template.${agent.template}.name`) : t('autopilot.agent'));
@@ -53,15 +70,59 @@ function plateOf(proposals, projectId, agentId) {
   return { thinking: mine.some((p) => p.status === 'thinking'), ready: mine.filter((p) => p.status === 'ready').length };
 }
 
+/**
+ * Where an agent earned AUTO and is still in ASK: this project, or on the
+ * default pack, the first project that did. Null when nowhere.
+ */
+function autoEarned(store, projectId, agent) {
+  const ids = projectId ? [projectId] : Object.keys(store.projects || {}).concat(
+    Object.keys(store.stats || {}).map((k) => k.slice(0, k.lastIndexOf(':'))),
+  );
+  for (const pid of [...new Set(ids)]) {
+    if (pid === A.EVERY_PROJECT || (!projectId && !projectName(pid))) continue;
+    const here = A.agentIn(store, pid, agent.id);
+    const stats = store.stats?.[A.statsKey(pid, agent.id)];
+    if (here?.enabled && A.suggestsAuto(here, stats)) return { projectId: pid, streak: stats.streak };
+  }
+  return null;
+}
+
+/** On the default pack: the projects where an agent runs in AUTO through an override of its own. */
+function autoProjects(store, agent) {
+  if (agent.mode === 'auto') return [];
+  return Object.entries(store.projects || {})
+    .filter(([pid, p]) => p.overrides?.[agent.id]?.mode === 'auto' && projectName(pid))
+    .map(([pid]) => projectName(pid));
+}
+
+function nudgeHtml(earned, projectId) {
+  const text = projectId
+    ? t('autopilot.nudge.here', { count: earned.streak })
+    : t('autopilot.nudge.there', { count: earned.streak, project: projectName(earned.projectId) || earned.projectId });
+  return `<div class="autopilot-nudge" data-project-id="${escapeHtml(earned.projectId)}">
+      <span>${escapeHtml(text)}</span>
+      <button type="button" class="autopilot-btn autopilot-confirm autopilot-go-auto">${escapeHtml(t('autopilot.nudge.switch'))}</button>
+      <button type="button" class="autopilot-btn autopilot-not-now">${escapeHtml(t('autopilot.nudge.notNow'))}</button>
+    </div>`;
+}
+
 function agentHtml(agent, store, projectId, proposals) {
   const stats = statsOf(store, projectId, agent.id);
   const plate = plateOf(proposals, projectId, agent.id);
   const state = !store.onShift || !agent.enabled ? 'asleep' : plate.thinking ? 'thinking' : 'awake';
-  const meta = stats.proposed
-    ? t('autopilot.stats', { right: stats.acceptedUnchanged, proposed: stats.proposed })
-    : t('autopilot.statsNone');
+  const meta = agent.mode === 'auto'
+    ? t('autopilot.aloneToday', { count: A.handledToday(store.log, { projectId, agentId: agent.id }).length })
+    : stats.proposed
+      ? t('autopilot.stats', { right: stats.acceptedUnchanged, proposed: stats.proposed })
+      : t('autopilot.statsNone');
   const kinds = agent.kinds.map((k) => t(`autopilot.kind.${k}`)).join(' · ');
   const removable = projectId ? agent.scope === 'project' : !agent.template;
+  const rules = rulesOf(store, projectId, agent.id).length;
+  const earned = agent.enabled && store.onShift ? autoEarned(store, projectId, agent) : null;
+  const other = agent.mode === 'auto' ? 'ask' : 'auto';
+  // The default pack's chip is the default: say where a project went AUTO on its own.
+  const autoIn = projectId ? [] : autoProjects(store, agent);
+  const autoInText = autoIn.length === 1 ? t('autopilot.autoInOne', { project: autoIn[0] }) : autoIn.length ? t('autopilot.autoInMany', { count: autoIn.length }) : '';
   return `<div class="autopilot-agent${agent.enabled ? '' : ' off'}" data-agent-id="${escapeHtml(agent.id)}" data-state="${state}" title="${escapeHtml(agentDescription(agent))}">
     <div class="autopilot-avatar">
       ${companionSvg({ template: agent.template, id: agent.id, state, size: 44 })}
@@ -76,10 +137,13 @@ function agentHtml(agent, store, projectId, proposals) {
       </label>
     </div>
     <div class="autopilot-agent-meta">
-      <span class="autopilot-mode">${escapeHtml(t(`autopilot.mode.${agent.mode}`))}</span>
+      <button type="button" class="autopilot-mode" data-mode="${agent.mode}" data-next="${other}" title="${escapeHtml(t(`autopilot.modeTitle.${agent.mode}`))}">${escapeHtml(t(`autopilot.mode.${agent.mode}`))}</button>
+      ${autoInText ? `<span class="autopilot-auto-in" title="${escapeHtml(autoIn.join(', '))}">${escapeHtml(autoInText)}</span>` : ''}
       <span>${escapeHtml(kinds)}</span>
+      <button type="button" class="autopilot-rules">${escapeHtml(rules ? t('autopilot.lessons.count', { count: rules }) : t('autopilot.lessons.none'))}</button>
     </div>
     <div class="autopilot-agent-stats">${escapeHtml(state === 'asleep' ? t('autopilot.asleep') : plate.thinking ? t('autopilot.thinking') : meta)}</div>
+    ${earned ? nudgeHtml(earned, projectId) : ''}
     </div>
     ${removable ? `<button type="button" class="autopilot-remove" title="${escapeHtml(t('autopilot.remove'))}" aria-label="${escapeHtml(t('autopilot.remove'))}">×</button>` : ''}
   </div>`;
@@ -89,10 +153,13 @@ function stripHtml(store, projectId, proposals = {}) {
   const pack = projectId ? A.packFor(store, projectId) : store.defaults.agents.map((a) => ({ ...a, scope: 'default' }));
   const onDuty = pack.filter((a) => a.enabled).length;
   const scope = projectId ? t('autopilot.scopeProject') : t('autopilot.scopeDefault');
+  const today = A.handledToday(store.log, { projectId }).length;
+  const anyAuto = pack.some((a) => a.mode === 'auto');
   return `
     <div class="autopilot-head">
       <h3>${escapeHtml(t('autopilot.title'))}</h3>
       <span class="dash-muted">${escapeHtml(scope)} · ${escapeHtml(store.onShift ? t('autopilot.onDuty', { count: onDuty }) : t('autopilot.offShift'))}</span>
+      ${today || anyAuto ? `<button type="button" class="autopilot-today"${today ? '' : ' disabled'}>${escapeHtml(t('autopilot.aloneToday', { count: today }))}</button>` : ''}
       <button type="button" class="autopilot-shift${store.onShift ? '' : ' ended'}">${escapeHtml(t(store.onShift ? 'autopilot.endShift' : 'autopilot.startShift'))}</button>
     </div>
     ${store.onShift ? '' : `<div class="autopilot-off">${escapeHtml(t('autopilot.offShiftBanner'))}</div>`}
@@ -118,12 +185,27 @@ function mount(host, { projectId = null } = {}) {
   };
   const onClick = (e) => {
     const agentEl = e.target.closest('.autopilot-agent');
+    const agentId = agentEl?.dataset.agentId;
+    const nudge = e.target.closest('.autopilot-nudge');
     if (e.target.closest('.autopilot-shift')) {
       api()?.setShift(!autopilotState.get().store?.onShift);
     } else if (e.target.closest('.autopilot-add')) {
       openAddModal(projectId);
-    } else if (agentEl && e.target.closest('.autopilot-remove')) {
-      api()?.removeAgent({ projectId, agentId: agentEl.dataset.agentId });
+    } else if (e.target.closest('.autopilot-today')) {
+      openTodayModal(projectId);
+    } else if (!agentEl) {
+      return;
+    } else if (e.target.closest('.autopilot-remove')) {
+      api()?.removeAgent({ projectId, agentId });
+    } else if (e.target.closest('.autopilot-mode')) {
+      api()?.setMode({ projectId, agentId, mode: e.target.closest('.autopilot-mode').dataset.next });
+    } else if (e.target.closest('.autopilot-rules')) {
+      openRulesModal({ projectId, agentId, label: agentEl.querySelector('.autopilot-agent-name')?.textContent || agentId });
+    } else if (nudge && e.target.closest('.autopilot-go-auto')) {
+      // AUTO where it was earned: on the default pack, that project only.
+      api()?.setMode({ projectId: nudge.dataset.projectId, agentId, mode: 'auto' });
+    } else if (nudge && e.target.closest('.autopilot-not-now')) {
+      api()?.declineAuto({ projectId: nudge.dataset.projectId, agentId });
     }
   };
   const onChange = (e) => {
@@ -145,6 +227,37 @@ function mount(host, { projectId = null } = {}) {
   }
   draw();
   return dispose;
+}
+
+/** What the agents answered alone today, newest first: the audit of AUTO. */
+function todayHtml(store, projectId) {
+  const entries = A.handledToday(store.log, { projectId }).reverse();
+  if (!entries.length) return `<div class="dash-muted">${escapeHtml(t('autopilot.today.empty'))}</div>`;
+  return `<ul class="autopilot-today-list">${entries.map((e) => {
+    const name = e.agentName || (e.template ? t(`autopilot.template.${e.template}.name`) : t('autopilot.agent'));
+    const time = new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const what = e.kind === 'question'
+      ? Object.entries(e.proposal?.answers || {}).map(([q, a]) => `${q} ${a}`).join(' · ')
+      : proposalSummary({ proposal: e.proposal });
+    return `<li class="autopilot-today-entry">
+      <span class="autopilot-today-time">${escapeHtml(time)}</span>
+      <span class="autopilot-today-who">${escapeHtml(name)}${projectId ? '' : ` · ${escapeHtml(projectName(e.projectId) || e.projectId)}`}</span>
+      <span class="autopilot-today-what">${escapeHtml(what)}</span>
+    </li>`;
+  }).join('')}</ul>`;
+}
+
+function openTodayModal(projectId) {
+  const { createModal, showModal, closeModal } = require('./Modal');
+  const store = autopilotState.get().store;
+  if (!store) return;
+  showModal(createModal({
+    id: 'autopilot-today-modal',
+    title: t('autopilot.today.title'),
+    size: 'medium',
+    content: todayHtml(store, projectId),
+    buttons: [{ label: t('common.close'), action: 'cancel', onClick: (m) => closeModal(m) }],
+  }));
 }
 
 /** Add an agent: a template not in the pack yet, or one of the user's own. */
@@ -204,4 +317,4 @@ function openAddModal(projectId) {
   showModal(modal);
 }
 
-module.exports = { mount, stripHtml, statsOf, openAddModal };
+module.exports = { mount, stripHtml, statsOf, autoEarned, todayHtml, openAddModal };

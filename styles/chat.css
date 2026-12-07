@@ -7013,6 +7013,19 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   flex-shrink: 0;
 }
 
+/* Settled by the Autopilot: who answered what, kept on the card. */
+.autopilot-suggestion[data-status="handled"] {
+  background: none;
+  color: var(--text-secondary);
+}
+
+/* An agent in AUTO held back by a gate or its hourly cap: why it waits. */
+.autopilot-held {
+  display: block;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
 .autopilot-text {
   flex: 1 1 160px;
   min-width: 0;

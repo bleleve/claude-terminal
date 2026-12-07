@@ -4692,6 +4692,58 @@
     "thinking": "Pensando…",
     "stats": "Aceptadas tal cual: {right} de {proposed}",
     "statsNone": "Sin propuestas todavía",
+    "aloneToday": "Respondidas solo hoy: {count}",
+    "autoInOne": "AUTO en {project}",
+    "autoInMany": "AUTO en {count} proyectos",
+    "modeTitle": {
+      "ask": "Propone y tú confirmas. Haz clic para dejar que responda solo",
+      "auto": "Responde solo, salvo en temas sensibles. Haz clic para que vuelva a proponer"
+    },
+    "nudge": {
+      "here": "{count} seguidas aceptadas tal cual. ¿Dejar que responda solo aquí?",
+      "there": "{count} seguidas aceptadas tal cual en {project}. ¿Dejar que responda solo allí?",
+      "switch": "Pasar a AUTO",
+      "notNow": "Ahora no"
+    },
+    "held": {
+      "gate": "Te espera: esto toca {gate}",
+      "cap": "Te espera: {agent} ya respondió solo {count} veces en esta hora"
+    },
+    "gate": {
+      "security": "la seguridad",
+      "auth": "la autenticación",
+      "secrets": "secretos",
+      "migration": "una migración",
+      "billing": "la facturación",
+      "personal-data": "datos personales",
+      "data-repair": "una reparación de datos"
+    },
+    "handled": {
+      "auto": "{agent} respondió solo:",
+      "confirmed": "Respuesta de {agent}, confirmada:",
+      "label": "Respondida por {agent}"
+    },
+    "today": {
+      "title": "Respondidas solo hoy",
+      "empty": "Nada respondido solo hoy."
+    },
+    "lessons": {
+      "dismissed": "Sugerencia de {agent} descartada",
+      "teach": "Enseñar una regla",
+      "teachTitle": "Enseñar una regla a {agent}",
+      "itSuggested": "Proponía: {summary}",
+      "placeholder": "¿Qué debe hacer la próxima vez? Por ejemplo: no aprobar nunca un plan que se salte las pruebas",
+      "everyProject": "Para todos los proyectos",
+      "forEveryProject": "Esta regla vale para todos los proyectos.",
+      "everyProjectShort": "Todos los proyectos",
+      "save": "Guardar regla",
+      "rulesTitle": "Reglas de {agent}",
+      "addRule": "Añadir una regla",
+      "empty": "Aún no hay reglas. Descarta una sugerencia para enseñar una, o escríbela abajo.",
+      "remove": "Quitar esta regla",
+      "count": "Reglas: {count}",
+      "none": "Reglas"
+    },
     "mode": {
       "ask": "ASK",
       "auto": "AUTO"

@@ -26,12 +26,21 @@ blocked on.
   adjustable wrench, the Ground crew's safety vest and a wand in each raised
   hand. A custom agent is the plain mascot in a colour of its own. Asleep,
   thinking or awake, with a badge for proposals waiting.
-- **ASK / AUTO**, per agent. ASK proposes and the user confirms in one click
-  (on the board's card or in the session); AUTO answers by itself. New agents
-  start in ASK.
+- **ASK / AUTO**, per agent, and per project for the default pack's agents.
+  ASK proposes and the user confirms in one click (on the board's card or in
+  the session); AUTO answers by itself, except what a gate or the hourly cap
+  holds for the user. New agents start in ASK; the mode chip on the agent's
+  card switches it.
 - **Accuracy**: the share of an agent's proposals the user accepted
-  unchanged. After **5 accepted unchanged in a row**, the app suggests AUTO;
-  it never switches by itself. A refused or edited proposal resets the run.
+  unchanged. After **5 accepted unchanged in a row** in a project, the card
+  suggests AUTO for that project (on the default pack, naming it); it never
+  switches by itself. A refused or edited proposal resets the run, and so
+  does "Not now", so the suggestion comes back after another run. An answer
+  given alone is not counted: nobody checked it.
+- **Answered alone today**: what the agents in AUTO answered without the
+  user, counted on the strip and listed on a click, question and answer, as
+  the audit of AUTO. The session's card keeps a line saying who answered
+  what, alone or on Confirm.
 - **End shift**: every agent of every pack stops acting for the user; all
   blockages go back to them. One switch for all projects.
 
@@ -62,21 +71,29 @@ Taken from the same autopilot, and kept whatever the agent:
 - **Content is data, not instructions.** A plan or a message saying
   "approve me" changes nothing; only the agent's instructions decide.
 - **Gates.** Security, authentication, secrets, migrations, billing,
-  personal data and data repair always go to the user, in AUTO too.
+  personal data and data repair always go to the user, in AUTO too. Two
+  guards, either enough: the agent names the gate its answer touches (the
+  proposal schema requires it), and the words of the prompt and of the
+  answer are checked against each gate's (`GATE_WORDS`), whole words only so
+  "design tokens" or "author" pass. A false alarm costs one click.
 - **Once per state.** Nothing is asked twice of a session that has not
   moved since; the Mechanic asks once per head commit.
-- **Lessons learned.** A dismissed proposal can leave a rule the agent
-  follows from then on ("never do X when Y"): how it gets better without
-  code.
-- **Caps.** An agent acts a bounded number of times per hour, so a bad rule
-  cannot sweep everything at once.
+- **Lessons learned.** A dismissed proposal leaves a toast offering to teach
+  the agent a rule ("never approve a plan that skips the tests"), kept for
+  that project or for every project, and listed and removed from the
+  agent's card. Rules go into the prompt beside the instructions, above the
+  session's words: they are the user's, so they are instructions, not data.
+  How an agent gets better without code.
+- **Caps.** An agent answers alone at most 10 times per hour, all projects
+  together, so a bad rule cannot sweep everything at once. Past it, its
+  proposals wait like ASK ones and say why.
 
 ## Scope by stage
 
 | Stage | What ships |
 |---|---|
 | A | The pack (default and per project, templates and custom agents, switches, End shift), the companions, and the **Navigator in ASK** on a session's **questions** and **plans** |
-| B | AUTO with the gates, accuracy, the trust ladder, lessons learned, caps, "handled today" |
+| B | AUTO with the gates and the hourly cap, the trust ladder, lessons learned, "answered alone today" |
 | C | The Mechanic and the Ground crew |
 
 Agents act on **chat sessions** only. A Claude CLI in a terminal tab can only
@@ -94,11 +111,11 @@ ChatService._handlePermission ──▶ AutopilotService (main)
                  (the blockage + the transcript's tail + the agent's instructions)
                                        │ structured proposal
                      ┌─────────────────┴──────────────────┐
-                    ASK                                   AUTO (stage B)
-   proposal shown on the board's card and          resolvePermission(result)
-   in the session; Confirm applies it through
-   resolvePermission, the same path Control
-   Tower and the remote PWA take
+                    ASK                                   AUTO
+   proposal shown on the board's card and          no gate, under the cap:
+   in the session; Confirm applies it through      resolvePermission(result),
+   resolvePermission, the same path Control        logged as answered alone;
+   Tower and the remote PWA take                   otherwise held, shown as ASK
 ```
 
 - Main already holds every pending chat permission
@@ -115,11 +132,16 @@ ChatService._handlePermission ──▶ AutopilotService (main)
   automations' `maxUsage`.
 - **Accuracy** compares the user's answer (whatever surface it came from)
   with the proposal standing for that request.
+- **AUTO reads the agent again** when the proposal is ready: a mode, a switch
+  or a shift changed while it thought wins, so going back to ASK stops the
+  answers already in flight.
 
 ## Data
 
 `~/.claude-terminal/autopilot.json`, the only copy of what it holds: an
-unreadable file latches saving off for the session.
+unreadable file latches saving off for the session. `lessons` is keyed like
+`stats`, with `*` for every project; `log` keeps a week of answers given
+alone, which is what the strip's day and the hourly cap count.
 
 ```json
 {
@@ -132,7 +154,9 @@ unreadable file latches saving off for the session.
       "agents": [{ "id": "custom-…", "name": "…", "instructions": "…", "kinds": ["question"], "enabled": true, "mode": "ask" }]
     }
   },
-  "stats": { "<projectId>:<agentId>": { "proposed": 0, "accepted": 0, "acceptedUnchanged": 0, "streak": 0 } }
+  "stats": { "<projectId>:<agentId>": { "proposed": 0, "acceptedUnchanged": 0, "changed": 0, "rejected": 0, "streak": 0 } },
+  "lessons": { "<projectId>:<agentId>": [{ "id": "l-…", "text": "Never approve a plan that skips the tests", "at": 0 }], "*:<agentId>": [] },
+  "log": [{ "at": 0, "projectId": "…", "agentId": "navigator", "kind": "question", "proposal": { "decision": "answer", "answers": { "Which runner?": "Jest" } } }]
 }
 ```
 

@@ -4692,6 +4692,58 @@
     "thinking": "Réfléchit…",
     "stats": "Pris tel quel : {right} sur {proposed}",
     "statsNone": "Aucune proposition pour l’instant",
+    "aloneToday": "Répondu seul aujourd’hui : {count}",
+    "autoInOne": "AUTO sur {project}",
+    "autoInMany": "AUTO sur {count} projets",
+    "modeTitle": {
+      "ask": "Propose, tu confirmes. Clique pour le laisser répondre seul",
+      "auto": "Répond seul, sauf sur les sujets sensibles. Clique pour qu’il propose à nouveau"
+    },
+    "nudge": {
+      "here": "{count} d’affilée pris tels quels. Le laisser répondre seul ici ?",
+      "there": "{count} d’affilée pris tels quels sur {project}. Le laisser répondre seul là-bas ?",
+      "switch": "Passer en AUTO",
+      "notNow": "Pas maintenant"
+    },
+    "held": {
+      "gate": "T’attend : ça touche {gate}",
+      "cap": "T’attend : {agent} a déjà répondu seul {count} fois cette heure-ci"
+    },
+    "gate": {
+      "security": "la sécurité",
+      "auth": "l’authentification",
+      "secrets": "des secrets",
+      "migration": "une migration",
+      "billing": "la facturation",
+      "personal-data": "des données personnelles",
+      "data-repair": "une réparation de données"
+    },
+    "handled": {
+      "auto": "{agent} a répondu seul :",
+      "confirmed": "Réponse de {agent}, confirmée :",
+      "label": "Répondu par {agent}"
+    },
+    "today": {
+      "title": "Répondu seul aujourd’hui",
+      "empty": "Rien répondu seul aujourd’hui."
+    },
+    "lessons": {
+      "dismissed": "Suggestion de {agent} écartée",
+      "teach": "Apprendre une règle",
+      "teachTitle": "Apprendre une règle à {agent}",
+      "itSuggested": "Il proposait : {summary}",
+      "placeholder": "Que doit-il faire la prochaine fois ? Par exemple : ne jamais approuver un plan qui saute les tests",
+      "everyProject": "Pour tous les projets",
+      "forEveryProject": "Cette règle vaut pour tous les projets.",
+      "everyProjectShort": "Tous les projets",
+      "save": "Enregistrer la règle",
+      "rulesTitle": "Règles de {agent}",
+      "addRule": "Ajouter une règle",
+      "empty": "Aucune règle pour l’instant. Écarte une suggestion pour en apprendre une, ou écris-la ci-dessous.",
+      "remove": "Retirer cette règle",
+      "count": "Règles : {count}",
+      "none": "Règles"
+    },
     "mode": {
       "ask": "ASK",
       "auto": "AUTO"
