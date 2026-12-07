@@ -8,7 +8,8 @@ const { t } = require('../../i18n');
 const { escapeHtml } = require('../../utils');
 // Shared modal primitives — role="dialog", aria-modal, labelled close button,
 // Escape-to-close, Tab focus trap and body scroll locking.
-const { createModal, showModal, closeModal } = require('../components/Modal');
+const { createModal, showModal, closeModal, showPrompt } = require('../components/Modal');
+const { normalizeTopic, newTopic } = require('../components/terminal/topics');
 
 // ── Internal state ──────────────────────────────────────────────────────────
 
@@ -935,7 +936,11 @@ async function _scanTerminals() {
 
 // ── Spawn agent modal ────────────────────────────────────────────────────────
 
-function _openSpawnModal() {
+/**
+ * Pick a project, then open a session in it.
+ * @param {{ topic?: { id: string, name: string } }} [options] the topic the new session opens in
+ */
+function _openSpawnModal(options = {}) {
   const projects = _getAllProjects();
   if (projects.length === 0) {
     alert(t('controlTower.noProjectsToSpawn'));
@@ -971,7 +976,7 @@ function _openSpawnModal() {
       const idx = parseInt(el.dataset.idx, 10);
       const project = projects[idx];
       closeModal(modal);
-      _spawnTerminalForProject(project);
+      _spawnTerminalForProject(project, options);
     };
   });
 
@@ -981,7 +986,7 @@ function _openSpawnModal() {
   requestAnimationFrame(() => modal.querySelector('.ct-spawn-project')?.focus());
 }
 
-async function _spawnTerminalForProject(project) {
+async function _spawnTerminalForProject(project, { topic = null } = {}) {
   try {
     const TerminalManager = require('../components/TerminalManager');
     // Switch to claude tab first
@@ -995,10 +1000,56 @@ async function _spawnTerminalForProject(project) {
       setSelectedProjectFilter(idx);
       TerminalManager.filterByProject(idx);
     }
-    await TerminalManager.createTerminal(project, { runClaude: true });
+    await TerminalManager.createTerminal(project, { runClaude: true, ...(topic ? { topic } : {}) });
   } catch (e) {
     console.error('[ControlTower] Failed to spawn terminal:', e);
   }
+}
+
+// ── Topics ───────────────────────────────────────────────────────────────────
+//
+// A topic lives on its tabs (components/terminal/topics.js). Control Tower only
+// reads it off the tab behind each agent and offers the three things a topic
+// needs from here: another session in it, a new name, and closing it, which
+// closes its tabs and so ends it.
+
+const TOPIC_ICON = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
+/** The topic of the tab behind an agent, or null. */
+function _agentTopic(agent) {
+  if (agent.terminalId == null) return null;
+  try {
+    const { terminalsState } = require('../../state/terminals.state');
+    return normalizeTopic(terminalsState.get().terminals.get(agent.terminalId)?.topic);
+  } catch (e) {
+    return null;
+  }
+}
+
+/** An open topic by id, with the tabs in it, or null once it has ended. */
+function _findTopic(topicId) {
+  const TerminalManager = require('../components/TerminalManager');
+  return TerminalManager.listTopics().find(tp => tp.id === topicId) || null;
+}
+
+/** Name a topic, then pick the project its first session opens in. */
+async function _newTopic() {
+  const name = await showPrompt({
+    title: t('topics.newTitle'),
+    message: t('topics.newMessage'),
+    placeholder: t('topics.namePlaceholder'),
+  });
+  const topic = name ? newTopic(name) : null;
+  if (topic) _openSpawnModal({ topic });
+}
+
+async function _renameTopic(topicId) {
+  if (await require('../components/TerminalManager').promptRenameTopic(topicId)) _render();
+}
+
+/** The same confirmation as the tab bar's: one for the whole topic. */
+async function _closeTopic(topicId) {
+  if (await require('../components/TerminalManager').confirmCloseTopic(topicId)) _render();
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────
@@ -1155,6 +1206,11 @@ function _buildAgentCard(agent) {
       </span>`
     : '';
 
+  const topic = _agentTopic(agent);
+  const topicBadge = topic
+    ? `<span class="topic-chip" data-topic-color="${escapeHtml(topic.color || '')}" title="${escapeHtml(t('tabs.topicTooltip', { name: topic.name }))}">${escapeHtml(topic.name)}</span>`
+    : '';
+
   const pulseClass = (agent.status === 'THINKING' || agent.status === 'RUNNING_TOOL') ? ' ct-status-pulse' : '';
   const waitingClass = agent.status === 'WAITING' ? ' ct-status-waiting' : '';
 
@@ -1171,6 +1227,7 @@ function _buildAgentCard(agent) {
         </button>
         <div class="ct-agent-project">
           <span class="ct-project-name">${escapeHtml(agent.projectName)}${agent.sessionName ? `<span class="ct-session-sep"> – </span><span class="ct-session-name">${escapeHtml(agent.sessionName)}</span>` : ''}</span>
+          ${topicBadge}
           ${branchBadge}
         </div>
         ${compactMeta}
@@ -1269,7 +1326,8 @@ function _applyFilters(agents) {
     out = out.filter(a =>
       (a.projectName || '').toLowerCase().includes(q) ||
       (a.sessionName || '').toLowerCase().includes(q) ||
-      (a.branch || '').toLowerCase().includes(q)
+      (a.branch || '').toLowerCase().includes(q) ||
+      (_agentTopic(a)?.name || '').toLowerCase().includes(q)
     );
   }
   return out;
@@ -1442,24 +1500,36 @@ function _render() {
   }
 
   if (_viewMode === 'grid') {
-    // Group cards per project; groups keep the active sort order (first agent wins)
+    // Sessions in a topic are grouped under it, ahead of the per-project groups
+    // the rest fall into. Groups keep the active sort order (first agent wins);
+    // the sort below is stable, so it only moves topics to the front.
     const groups = new Map();
     for (const a of _sortAgents(filtered)) {
-      const k = a.projectName || '—';
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(a);
+      const topic = _agentTopic(a);
+      const k = topic ? `topic:${topic.id}` : `project:${a.projectName || '—'}`;
+      if (!groups.has(k)) groups.set(k, { topic, name: topic ? topic.name : (a.projectName || '—'), list: [] });
+      groups.get(k).list.push(a);
     }
-    container.innerHTML = [...groups.entries()].map(([name, list]) => {
+    const ordered = [...groups.values()].sort((x, y) => (x.topic ? 0 : 1) - (y.topic ? 0 : 1));
+    container.innerHTML = ordered.map(({ topic, name, list }) => {
       const project = _resolveProjectForAgents(list);
-      return `
-      <div class="ct-grid-group">
-        <div class="ct-grid-group-header">
-          <span class="ct-grid-group-name">${escapeHtml(name)}</span>
-          <span class="ct-grid-group-counts">${_statusGroupSummary(list)}</span>
-          ${project ? `<button class="ct-group-spawn" data-project-id="${escapeHtml(project.id)}" title="${escapeHtml(t('controlTower.newSession'))}">
+      const topicAttr = topic ? ` data-topic-id="${escapeHtml(topic.id)}"` : '';
+      const spawnBtn = project ? `<button class="ct-group-spawn" data-project-id="${escapeHtml(project.id)}"${topicAttr} title="${escapeHtml(t('controlTower.newSession'))}">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             ${escapeHtml(t('controlTower.newSession'))}
-          </button>` : ''}
+          </button>` : '';
+      const topicBtns = topic ? `
+          <button class="ct-group-spawn ct-topic-rename"${topicAttr}>${escapeHtml(t('controlTower.topicRename'))}</button>
+          <button class="ct-group-spawn ct-topic-close"${topicAttr}>${escapeHtml(t('controlTower.topicClose'))}</button>` : '';
+      return `
+      <div class="ct-grid-group${topic ? ' ct-grid-group-topic' : ''}">
+        <div class="ct-grid-group-header">
+          ${topic
+            // The same chip as the tab bar's group label, so a topic reads the same in both
+            ? `<span class="topic-chip" data-topic-color="${escapeHtml(topic.color || '')}" title="${escapeHtml(t('tabs.topicTooltip', { name }))}">${escapeHtml(name)}</span>`
+            : `<span class="ct-grid-group-name">${escapeHtml(name)}</span>`}
+          <span class="ct-grid-group-counts">${_statusGroupSummary(list)}</span>
+          <span class="ct-group-actions">${spawnBtn}${topicBtns}</span>
         </div>
         <div class="ct-grid-group-cards">${list.map(_buildGridCard).join('')}</div>
       </div>
@@ -1474,13 +1544,22 @@ function _render() {
         }
       };
     });
-    container.querySelectorAll('.ct-group-spawn').forEach(btn => {
+    container.querySelectorAll('.ct-group-spawn[data-project-id]').forEach(btn => {
       btn.onclick = (e) => {
         e.stopPropagation();
         // dataset stringifies ids — compare loosely against the registry
         const project = _getAllProjects().find(p => String(p.id) === btn.dataset.projectId);
-        if (project) _spawnTerminalForProject(project);
+        if (!project) return;
+        // "New session" under a topic opens it in that topic
+        const topic = btn.dataset.topicId ? _findTopic(btn.dataset.topicId) : null;
+        _spawnTerminalForProject(project, topic ? { topic: { id: topic.id, name: topic.name, color: topic.color } } : {});
       };
+    });
+    container.querySelectorAll('.ct-topic-rename').forEach(btn => {
+      btn.onclick = (e) => { e.stopPropagation(); _renameTopic(btn.dataset.topicId); };
+    });
+    container.querySelectorAll('.ct-topic-close').forEach(btn => {
+      btn.onclick = (e) => { e.stopPropagation(); _closeTopic(btn.dataset.topicId); };
     });
     return;
   }
@@ -2056,12 +2135,18 @@ function loadPanel(container) {
             <span class="ct-stat-label">${escapeHtml(t('controlTower.costToday'))}</span>
           </div>
         </div>
+        <div class="ct-header-actions">
+        <button class="ct-topic-btn" id="ct-new-topic-btn" title="${escapeHtml(t('topics.newMessage'))}">
+          ${TOPIC_ICON}
+          ${escapeHtml(t('controlTower.newTopic'))}
+        </button>
         <button class="ct-spawn-btn" id="ct-spawn-btn" title="${escapeHtml(t('controlTower.spawnTitle'))}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
           </svg>
           ${escapeHtml(t('controlTower.spawnAgent'))}
         </button>
+        </div>
       </div>
 
       <!-- Toolbar: view toggle + filters -->
@@ -2131,7 +2216,8 @@ function loadPanel(container) {
   _incidentCleanup?.();
   _incidentCleanup = require('../components/ControlTowerIncidents').mount(container.querySelector('#ct-incidents'));
 
-  document.getElementById('ct-spawn-btn').onclick = _openSpawnModal;
+  document.getElementById('ct-spawn-btn').onclick = () => _openSpawnModal();
+  document.getElementById('ct-new-topic-btn').onclick = () => _newTopic();
   document.getElementById('ct-maximize-back').onclick = _closeMaximized;
   document.getElementById('ct-maximized-rename').onclick = _startRenameMaximized;
   document.getElementById('ct-maximized-title').ondblclick = _startRenameMaximized;

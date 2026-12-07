@@ -24,6 +24,7 @@ const MarkdownRenderer = require('../../services/MarkdownRenderer');
 const { getSetting, setSetting } = require('../../state/settings.state');
 const view = require('./issues/issueView');
 const { issueAsText } = require('../../services/mention-sources/issue.source');
+const { ticketTopic } = require('../components/terminal/topics');
 
 const POLL_MS = 60_000;
 const SEARCH_DEBOUNCE_MS = 250;
@@ -747,6 +748,9 @@ async function confirmStart() {
   deps.startSession(project, {
     draftPrompt: `${t('tickets.start.draftIntro', { key: issue.key })}\n\n${issueAsText(forDraft)}`,
     initialTickets: [{ ref: issue.ref, connectionId: state.connection.id, title: issue.title }],
+    // Named after the ticket and keyed on it: a second session started from
+    // the same ticket joins the first one's topic.
+    topic: ticketTopic(state.connection.id, issue),
   });
 }
 

@@ -58,7 +58,8 @@ const registry = require('../../../project-types/registry');
 const { createChatView } = require('./ChatView');
 const projectFs = require('../../utils/projectFs');
 const { showContextMenu } = require('./ContextMenu');
-const { showConfirm } = require('./Modal');
+const { showConfirm, showPrompt } = require('./Modal');
+const tabTopics = require('./terminal/topics');
 const ContextPromptService = require('../../services/ContextPromptService');
 const { registerOsc52Handler } = require('./terminal/osc52');
 const { attachProgramStatus, attentionOf, attentionSource } = require('./terminal/programStatus');
@@ -207,6 +208,9 @@ class TerminalManager extends BaseComponent {
     this._lastTerminalData = new Map();
     this._terminalContext = new Map();
     this._tabActivationHistory = new Map();
+    // Topics folded behind their label in the tab bar, by topic id. In memory
+    // only: a restart unfolds them.
+    this._collapsedTopics = new Set();
     this._loadingTimeouts = new Map();
     // Tabs mid mode-switch — the chat->terminal leg awaits a PTY spawn.
     this._modeSwitching = new Set();
@@ -1135,6 +1139,7 @@ class TerminalManager extends BaseComponent {
       } else {
         tabsContainer.insertBefore(self._draggedTab, tab.nextSibling);
       }
+      self._applyDropToTopic(self._draggedTab);
     });
   }
 
@@ -1455,9 +1460,297 @@ class TerminalManager extends BaseComponent {
     const otherPinned = Array.from(tabsContainer.querySelectorAll('.terminal-tab.pinned-tab')).filter(el => el !== tab);
     const lastPinned = otherPinned[otherPinned.length - 1] || null;
     tabsContainer.insertBefore(tab, lastPinned ? lastPinned.nextSibling : tabsContainer.firstChild);
+    // Pinned tabs sit outside groups, as in a browser.
+    this._refreshTopicGroups();
 
     const TerminalSessionService = require('../../services/TerminalSessionService');
     TerminalSessionService.saveTerminalSessions();
+  }
+
+  // ── Tab topics ──
+  //
+  // A topic lives on its tabs (terminal/topics.js): putting a tab in one is the
+  // whole of creating it, and its last tab leaving or closing is the whole of
+  // deleting it.
+  //
+  // In the tab bar a topic is drawn the way Chrome draws a tab group: its tabs
+  // side by side, a label in its colour ahead of them and a line of that colour
+  // under them. The label is the one element in the bar that is not a tab, so
+  // everything here that walks the bar skips it, and it is redrawn from the
+  // tabs by _refreshTopicGroups() rather than kept up to date in place.
+
+  /**
+   * Put a tab in a topic, or take it out with `null`. Refused for a tab that
+   * cannot hold one (a plain shell, a type console, a file viewer). A topic
+   * that is already open keeps its colour; a new one takes a free colour.
+   * @param {string|number} id
+   * @param {{ id: string, name: string, color?: string }|null} topic
+   * @returns {boolean} whether the tab's topic changed
+   */
+  setTabTopic(id, topic) {
+    const termData = getTerminal(id);
+    if (!termData) return false;
+    let next = topic == null ? null : tabTopics.normalizeTopic(topic);
+    if (topic != null && (!next || !tabTopics.canHoldTopic(termData))) return false;
+    const prev = tabTopics.normalizeTopic(termData.topic);
+    if (next && !next.color) {
+      // Its own colour if the tab already carries it, else the open topic's,
+      // else one no other topic uses (this tab's current one is about to go).
+      const others = this.listTopics().filter(tp => !(tp.tabIds.length === 1 && String(tp.tabIds[0]) === String(id)));
+      const open = others.find(tp => tp.id === next.id);
+      const color = (prev?.id === next.id && prev.color) || open?.color || tabTopics.pickColor(others);
+      next = { ...next, color };
+    }
+    if (prev?.id === next?.id && prev?.name === next?.name && prev?.color === next?.color) return false;
+
+    updateTerminal(id, { topic: next });
+    this._refreshTopicGroups();
+    const TerminalSessionService = require('../../services/TerminalSessionService');
+    TerminalSessionService.saveTerminalSessions();
+    return true;
+  }
+
+  /**
+   * Redraw the topic groups from the tabs: pull each topic's tabs together
+   * (behind the first one, pinned tabs excepted, as in a browser), then put a
+   * label ahead of each run of visible tabs and mark the run for its line.
+   * Cheap enough to run after anything that adds, removes, moves or hides a
+   * tab: it touches the tab bar only.
+   */
+  _refreshTopicGroups() {
+    const bar = document.getElementById('terminals-tabs');
+    if (!bar) return;
+    bar.querySelectorAll('.tab-group-label').forEach(el => el.remove());
+    const topicOf = (tab) => {
+      if (tab.classList.contains('pinned-tab')) return null;
+      return tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic);
+    };
+
+    // Pull together. Moving a tab never reorders the ones not yet visited.
+    const last = new Map();
+    for (const tab of Array.from(bar.querySelectorAll('.terminal-tab'))) {
+      const topic = topicOf(tab);
+      if (!topic) continue;
+      const prev = last.get(topic.id);
+      if (prev && prev.nextElementSibling !== tab) bar.insertBefore(tab, prev.nextElementSibling);
+      last.set(topic.id, tab);
+    }
+
+    // A tab hidden by the project filter does not end a run: the run is what
+    // the user sees.
+    const visible = Array.from(bar.querySelectorAll('.terminal-tab')).filter(tab => tab.style.display !== 'none');
+    const activeId = getActiveTerminal();
+    let run = null;
+    const closeRun = () => {
+      if (run) run.tabs[run.tabs.length - 1].classList.add('topic-last');
+      run = null;
+    };
+    for (const tab of Array.from(bar.querySelectorAll('.terminal-tab'))) {
+      tab.classList.remove('in-topic', 'topic-last', 'topic-collapsed');
+      delete tab.dataset.topicColor;
+    }
+    for (const tab of visible) {
+      const topic = topicOf(tab);
+      if (!topic) { closeRun(); continue; }
+      if (!run || run.id !== topic.id) {
+        closeRun();
+        run = { id: topic.id, tabs: [] };
+        const collapsed = this._collapsedTopics.has(topic.id);
+        const label = document.createElement('div');
+        label.className = `tab-group-label${collapsed ? ' collapsed' : ''}`;
+        label.dataset.topicId = topic.id;
+        label.dataset.topicColor = topic.color || '';
+        // The chip is the name; the label around it carries the group's line,
+        // which starts under the chip as in Chrome.
+        const chip = document.createElement('span');
+        chip.className = 'topic-chip';
+        chip.textContent = topic.name;
+        label.appendChild(chip);
+        label.title = t('tabs.topicGroupTooltip', { name: topic.name });
+        label.setAttribute('role', 'button');
+        label.tabIndex = 0;
+        label.setAttribute('aria-expanded', String(!collapsed));
+        label.onclick = (e) => { e.stopPropagation(); this.toggleTopicCollapsed(topic.id); };
+        label.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.toggleTopicCollapsed(topic.id); }
+        };
+        label.oncontextmenu = (e) => this._showTopicGroupMenu(e, topic.id);
+        bar.insertBefore(label, tab);
+      }
+      run.tabs.push(tab);
+      tab.classList.add('in-topic');
+      tab.dataset.topicColor = topic.color || '';
+      // A collapsed group shows its label only; the active tab never hides.
+      if (this._collapsedTopics.has(topic.id) && this._resolveTabId(tab.dataset.id) !== activeId) {
+        tab.classList.add('topic-collapsed');
+      }
+    }
+    closeRun();
+  }
+
+  /**
+   * Fold a topic's tabs behind its label, or unfold them, like a browser's tab
+   * group. Folding a group that holds the active tab moves to the nearest tab
+   * outside it first; with none left outside, nothing folds.
+   */
+  toggleTopicCollapsed(topicId) {
+    if (this._collapsedTopics.has(topicId)) {
+      this._collapsedTopics.delete(topicId);
+      this._refreshTopicGroups();
+      return true;
+    }
+    const activeId = getActiveTerminal();
+    const activeTopic = tabTopics.normalizeTopic(getTerminal(activeId)?.topic);
+    if (activeTopic?.id === topicId) {
+      const bar = document.getElementById('terminals-tabs');
+      const visible = Array.from(bar?.querySelectorAll('.terminal-tab') || [])
+        .filter(tab => tab.style.display !== 'none' && !tab.classList.contains('topic-collapsed'));
+      const at = visible.findIndex(tab => this._resolveTabId(tab.dataset.id) === activeId);
+      const outside = (tab) => tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic)?.id !== topicId;
+      const next = visible.slice(at + 1).find(outside) || visible.slice(0, Math.max(at, 0)).reverse().find(outside);
+      if (!next) return false;
+      this._collapsedTopics.add(topicId);
+      this.setActiveTerminal(this._resolveTabId(next.dataset.id));
+    } else {
+      this._collapsedTopics.add(topicId);
+    }
+    this._refreshTopicGroups();
+    return true;
+  }
+
+  /**
+   * A tab was dropped somewhere in the bar: it joins the group it landed in, or
+   * leaves the one it was dragged out of (terminal/topics.js topicAfterDrop).
+   */
+  _applyDropToTopic(tabEl) {
+    const id = this._resolveTabId(tabEl?.dataset.id);
+    if (id == null) return;
+    const shown = (el) => el.classList.contains('terminal-tab') && el.style.display !== 'none' && !el.classList.contains('topic-collapsed');
+    const neighbour = (step) => {
+      let el = tabEl[step];
+      while (el && !shown(el)) el = el[step];
+      return el;
+    };
+    const topicOf = (el) => (el && !el.classList.contains('pinned-tab')
+      ? tabTopics.normalizeTopic(getTerminal(this._resolveTabId(el.dataset.id))?.topic)
+      : null);
+    const own = topicOf(tabEl);
+    const size = own ? (this.listTopics().find(tp => tp.id === own.id)?.tabIds.length || 1) : 0;
+    const after = tabTopics.topicAfterDrop(own, topicOf(neighbour('previousElementSibling')), topicOf(neighbour('nextElementSibling')), size);
+    if (after?.id !== own?.id) this.setTabTopic(id, after);
+    else this._refreshTopicGroups();
+  }
+
+  /** The label's menu: what Chrome's tab group menu offers, minus the window. */
+  _showTopicGroupMenu(e, topicId) {
+    e.preventDefault();
+    e.stopPropagation();
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    if (!topic) return;
+    const icon = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    showContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: t('tabs.topicGroupNewSession'), icon: icon('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'), onClick: () => this.newSessionInTopic(topicId) },
+        { label: t('tabs.topicGroupRename'), icon: icon('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'), onClick: () => this.promptRenameTopic(topicId) },
+        { label: t('tabs.topicGroupUngroup'), icon: icon('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'), onClick: () => this.ungroupTopic(topicId) },
+        { separator: true },
+        { label: t('tabs.topicGroupClose'), danger: true, icon: icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'), onClick: () => this.confirmCloseTopic(topicId) },
+      ],
+    });
+  }
+
+  /** Every open topic, with the tabs in it. */
+  listTopics() {
+    return tabTopics.listTopics(terminalsState.get().terminals);
+  }
+
+  /** Rename a topic on every tab that carries it. Its colour stays. */
+  renameTopic(topicId, name) {
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    const next = tabTopics.normalizeTopic({ id: topicId, name, color: topic?.color });
+    if (!topic || !next) return false;
+    for (const tabId of topic.tabIds) this.setTabTopic(tabId, next);
+    return true;
+  }
+
+  async promptRenameTopic(topicId) {
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    if (!topic) return false;
+    const name = await showPrompt({ title: t('topics.renameTitle'), defaultValue: topic.name, placeholder: t('topics.namePlaceholder') });
+    return name ? this.renameTopic(topicId, name) : false;
+  }
+
+  /** Take every tab out of a topic, which ends it. The sessions stay open. */
+  ungroupTopic(topicId) {
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    if (!topic) return 0;
+    for (const tabId of topic.tabIds) this.setTabTopic(tabId, null);
+    this._collapsedTopics.delete(topicId);
+    this._refreshTopicGroups();
+    return topic.tabIds.length;
+  }
+
+  /**
+   * Close every tab of a topic, which ends the topic. No confirmation here:
+   * confirmCloseTopic() asks once for the whole topic.
+   */
+  closeTopic(topicId) {
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    if (!topic) return 0;
+    // A topic can span projects. Closed one by one in the foreground, the last
+    // tab of another project would switch the view to that project, now empty:
+    // the others go in the background, and the active one, if it is in the
+    // topic, last and normally, so its neighbour takes over as usual.
+    const activeId = getActiveTerminal();
+    const isActive = (tabId) => String(tabId) === String(activeId);
+    for (const tabId of topic.tabIds) if (!isActive(tabId)) this.closeTerminal(tabId, { background: true });
+    if (topic.tabIds.some(isActive)) this.closeTerminal(activeId);
+    this._collapsedTopics.delete(topicId);
+    return topic.tabIds.length;
+  }
+
+  /** One confirmation for the whole topic, naming how many sessions still work. */
+  async confirmCloseTopic(topicId) {
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    if (!topic) return 0;
+    const working = topic.tabIds.filter(tabId => {
+      const td = getTerminal(tabId);
+      return td && (td.status === 'working' || td.pendingPermission);
+    }).length;
+    const message = t('topics.closeMessage', { name: topic.name, count: topic.tabIds.length }) +
+      (working ? ` ${t('topics.closeWorking', { count: working })}` : '');
+    const confirmed = await showConfirm({ title: t('topics.closeTitle'), message, confirmLabel: t('topics.closeConfirm'), danger: true });
+    return confirmed ? this.closeTopic(topicId) : 0;
+  }
+
+  /**
+   * Open another session in a topic, in the project of its first tab. A tab
+   * running in a worktree belongs to its parent project.
+   */
+  newSessionInTopic(topicId) {
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    const td = topic ? getTerminal(topic.tabIds[0]) : null;
+    if (!td?.project) return null;
+    const projectId = td.parentProjectId || td.project.id;
+    const project = projectsState.get().projects.find(p => p.id === projectId) || td.project;
+    const { tabIds: _tabIds, ...stored } = topic;
+    return this.createTerminal(project, { topic: stored, skipPermissions: getSetting('skipPermissions') });
+  }
+
+  /** Ask for a name, then start a topic holding this tab. */
+  async _newTopicFromTab(id) {
+    const termData = getTerminal(id);
+    if (!termData) return;
+    const name = await showPrompt({
+      title: t('topics.newTitle'),
+      message: t('topics.newMessage'),
+      defaultValue: termData.name || '',
+      placeholder: t('topics.namePlaceholder'),
+    });
+    const topic = name ? tabTopics.newTopic(name) : null;
+    if (topic) this.setTabTopic(id, topic);
   }
 
   /**
@@ -1470,9 +1763,16 @@ class TerminalManager extends BaseComponent {
     const tab = document.querySelector(`.terminal-tab[data-id="${id}"]`);
     if (!tab) return null;
     return {
-      afterId: tab.previousElementSibling?.dataset.id || null,
+      // The previous tab, not the previous element: a topic label may sit between.
+      afterId: this._previousTab(tab)?.dataset.id || null,
       pinned: tab.classList.contains('pinned-tab'),
     };
+  }
+
+  _previousTab(tab) {
+    let el = tab.previousElementSibling;
+    while (el && !el.classList.contains('terminal-tab')) el = el.previousElementSibling;
+    return el;
   }
 
   /** Move a tab back into a slot returned by captureTabSlot(). */
@@ -1496,6 +1796,7 @@ class TerminalManager extends BaseComponent {
     // rather than guessing at a slot that no longer exists.
     if (slot.afterId && !anchor) return;
     tabsContainer.insertBefore(tab, anchor ? anchor.nextSibling : tabsContainer.firstChild);
+    this._refreshTopicGroups();
   }
 
   /**
@@ -1569,6 +1870,13 @@ class TerminalManager extends BaseComponent {
     const closableAll = allTabs.filter(tab => !isPinnedEl(tab));
     const isPinned = !!termData?.pinned;
 
+    const topicItems = tabTopics.topicMenuItems(termData, self.listTopics(), {
+      t,
+      onMove: (topic) => self.setTabTopic(id, topic),
+      onNew: () => self._newTopicFromTab(id),
+      onRemove: () => self.setTabTopic(id, null),
+    });
+
     showContextMenu({
       x: e.clientX,
       y: e.clientY,
@@ -1586,6 +1894,7 @@ class TerminalManager extends BaseComponent {
           icon: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>',
           onClick: () => self._startRenameTab(id)
         },
+        ...(topicItems.length ? [{ separator: true }, ...topicItems] : []),
         { separator: true },
         ...self._splitMenuItems(id),
         { separator: true },
@@ -1645,6 +1954,12 @@ class TerminalManager extends BaseComponent {
     // In a split view, a tab that is not on screen takes the focused pane.
     this._split.willActivate(id, prevActiveId);
     setActiveTerminalState(id);
+    // Reaching a tab of a folded group (Ctrl+Tab, a notification, Control
+    // Tower) unfolds the group, as a browser does.
+    if (this._collapsedTopics.size) {
+      const topicId = tabTopics.normalizeTopic(getTerminal(id)?.topic)?.id;
+      if (topicId && this._collapsedTopics.delete(topicId)) this._refreshTopicGroups();
+    }
     document.querySelectorAll('.terminal-tab').forEach(t => t.classList.toggle('active', t.dataset.id == id));
     document.querySelectorAll('.terminal-wrapper').forEach(w => {
       const isActive = w.dataset.id == id;
@@ -1957,6 +2272,14 @@ class TerminalManager extends BaseComponent {
   }
 
   async createTerminal(project, options = {}) {
+    // A session opened inside a topic: create it, then file it. Every creation
+    // path below returns the tab id, so the topic is set in one place.
+    if (options.topic) {
+      const { topic, ...rest } = options;
+      const id = await this.createTerminal(project, rest);
+      if (id != null) this.setTabTopic(id, topic);
+      return id;
+    }
     const { skipPermissions = false, runClaude = true, name: customName = null, nameCustom = false, mode: explicitMode = null, cwd: overrideCwd = null, initialPrompt = null, initialImages = null, initialModel = null, initialEffort = null, onSessionStart = null, resumeSessionId = null, systemPrompt = null, tabTag = null, claudeCommand = null, accountId: accountOverride, draftPrompt = null, initialTickets = null, background = false } = options;
 
     // A command handed over from the chat needs the CLI's own terminal UI,
@@ -2862,6 +3185,8 @@ class TerminalManager extends BaseComponent {
         if (!firstVisibleId) firstVisibleId = id;
       }
     });
+    // Labels follow what is shown: a group's label belongs to its visible run.
+    this._refreshTopicGroups();
 
     if (visibleCount === 0) {
       emptyState.style.display = 'flex';
@@ -3521,6 +3846,7 @@ class TerminalManager extends BaseComponent {
       if (tab.pinned) {
         try { this.setTabPinned(id, true); } catch (e) { /* ignore */ }
       }
+      if (tab.topic) this.setTabTopic(id, tab.topic);
     }
     this.restoreSplitLayout(project.id, saved.split, restoredIds);
     return restored;
@@ -4586,6 +4912,8 @@ class TerminalManager extends BaseComponent {
       onRunInTerminal: (handoff) => self._runCommandInTerminal(project, handoff),
       onForkSession: ({ resumeSessionId: forkSid, resumeSessionAt: forkAt, resumeDropsTurn: forkDrops, model: forkModel, effort: forkEffort, skipPermissions: forkSkipPerms }) => {
         const src = getTerminal(id);
+        // A fork works on the same thing as its source: it joins its topic.
+        const srcTopic = src?.topic || null;
         self._createChatTerminal(project, {
           resumeSessionId: forkSid,
           forkSession: true,
@@ -4596,7 +4924,7 @@ class TerminalManager extends BaseComponent {
           initialEffort: forkEffort || null,
           name: `Fork: ${src?.name || tabName}`,
           nameCustom: !!src?.nameCustom
-        });
+        }).then((forkId) => { if (forkId != null && srcTopic) self.setTabTopic(forkId, srcTopic); });
       },
     });
     const storedData = getTerminal(id);
@@ -5204,6 +5532,7 @@ class TerminalManager extends BaseComponent {
     this._lastTerminalData.clear();
     this._terminalContext.clear();
     this._tabActivationHistory.clear();
+    this._collapsedTopics.clear();
     this._remoteTabs.destroy();
     this._split.destroy();
 
@@ -5267,6 +5596,14 @@ module.exports = {
   setScrapingCallback: (cb) => _getInstance().setScrapingCallback(cb),
   updateTerminalTabName: (id, name, opts) => _getInstance().updateTerminalTabName(id, name, opts),
   setTabPinned: (id, pinned) => _getInstance().setTabPinned(id, pinned),
+  setTabTopic: (id, topic) => _getInstance().setTabTopic(id, topic),
+  listTopics: () => _getInstance().listTopics(),
+  renameTopic: (topicId, name) => _getInstance().renameTopic(topicId, name),
+  closeTopic: (topicId) => _getInstance().closeTopic(topicId),
+  confirmCloseTopic: (topicId) => _getInstance().confirmCloseTopic(topicId),
+  promptRenameTopic: (topicId) => _getInstance().promptRenameTopic(topicId),
+  ungroupTopic: (topicId) => _getInstance().ungroupTopic(topicId),
+  toggleTopicCollapsed: (topicId) => _getInstance().toggleTopicCollapsed(topicId),
   cleanupProjectMaps: (projectIndex) => _getInstance().cleanupProjectMaps(projectIndex),
   scheduleScrollAfterRestore: (id) => _getInstance().scheduleScrollAfterRestore(id),
   // MCP orchestration

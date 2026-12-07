@@ -953,3 +953,47 @@
 .ct-incident span { display: block; color: var(--text-secondary); font-size: 12px; }
 .ct-incident p { margin: 4px 0; font-size: 12px; overflow-wrap: anywhere; }
 .ct-incident-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* ── Topics: a group of sessions working on one thing ──────── */
+.ct-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ct-topic-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  background: none;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.ct-topic-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.ct-group-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ct-group-actions .ct-group-spawn {
+  margin-left: 0;
+}
+
+.ct-grid-group-topic .ct-grid-group-header {
+  align-items: center;
+}

@@ -552,6 +552,7 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
           if (tab.pinned && restoredId != null) {
             try { TerminalManager.setTabPinned(restoredId, true); } catch (e) { /* ignore */ }
           }
+          if (tab.topic && restoredId != null) TerminalManager.setTabTopic(restoredId, tab.topic);
         }
 
         if (saved.activeCwd) {
@@ -2057,7 +2058,7 @@ function createTerminalForProject(project) {
  * picked in the sidebar, with the ticket linked and its content in the
  * composer, unsent.
  */
-function startChatFromTicket(project, { draftPrompt, initialTickets }) {
+function startChatFromTicket(project, { draftPrompt, initialTickets, topic = null }) {
   const projectIndex = projectsState.get().projects.findIndex((p) => p.id === project.id);
   document.querySelector('[data-tab="claude"]')?.click();
   if (projectIndex !== -1) {
@@ -2070,6 +2071,7 @@ function startChatFromTicket(project, { draftPrompt, initialTickets }) {
     skipPermissions: settingsState.get().skipPermissions,
     draftPrompt,
     initialTickets,
+    topic,
   });
 }
 
