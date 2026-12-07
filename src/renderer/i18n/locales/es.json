@@ -457,6 +457,32 @@
     "nothingToCommit": "Nada que commitear. El árbol de trabajo está limpio."
   },
   "dashboard": {
+    "moves": {
+      "title": "Temas",
+      "count": "{count} esperan tu acción",
+      "none": "Nada te espera",
+      "more": "+{count} más",
+      "working": "Trabajando: {count}",
+      "sessions": "Sesiones: {count}",
+      "allMerged": "Todo fusionado",
+      "col": {
+        "you": "Tu turno",
+        "working": "Agentes trabajando",
+        "others": "Esperando a otros",
+        "resting": "En reposo"
+      },
+      "empty": {
+        "you": "Todo al día"
+      },
+      "reason": {
+        "error": "Error",
+        "plan": "Plan por aprobar",
+        "question": "Pregunta para ti",
+        "permission": "Permiso: {tool}",
+        "input": "Espera tu respuesta",
+        "result": "Resultado por leer"
+      }
+    },
     "nestedRepos": {
       "title": "{count} repositorio(s) Git",
       "open": "Abrir {name} en la pestaña Git",

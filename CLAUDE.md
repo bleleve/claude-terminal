@@ -22,7 +22,7 @@ npm run build:win        # Windows NSIS installer
 npm run build:mac        # macOS DMG
 npm run build:linux      # Linux AppImage
 npm run publish          # Build and publish Windows installer to update server
-npm test                 # Run Jest tests (jsdom, 331 test files)
+npm test                 # Run Jest tests (jsdom, 334 test files)
 npm run test:watch       # Jest in watch mode
 npm run check:docs       # Fail if CLAUDE.md or the README translations have drifted
 npm run lint             # ESLint over main, renderer, shared, MCP servers and scripts
@@ -86,7 +86,7 @@ Electron Main Process (Node.js)
 ├── main.js                          # Bootstrap, lifecycle, single-instance lock, global shortcuts
 ├── src/main/preload.js              # IPC bridge (window.electron_api)
 ├── src/main/preload-quickpicker.js  # Preload for Quick Picker window
-├── src/main/ipc/                    # 39 IPC files, 378 handlers total
+├── src/main/ipc/                    # 39 IPC files, 379 handlers total
 ├── src/main/services/               # 45 services
 ├── src/main/windows/                # 5 window managers
 ├── src/main/utils/                  # 33 utilities
@@ -99,14 +99,14 @@ Electron Renderer Process (Browser)
 ├── src/renderer/core/               # DI container, BaseService/Component/Panel, ApiProvider
 ├── src/renderer/state/              # 16 observable state modules
 ├── src/renderer/services/           # 29 services + modular markdown renderer + mention sources
-├── src/renderer/ui/components/      # 25 UI components
+├── src/renderer/ui/components/      # 26 UI components
 ├── src/renderer/ui/panels/          # 27 UI panels
 ├── src/renderer/features/           # Keyboard shortcuts, quick picker, drag-drop
 ├── src/renderer/events/             # Claude event bus (hook + scraping providers)
 ├── src/renderer/workflow-fields/    # 14 custom UI fields for workflow nodes
 ├── src/renderer/workflow-triggers/  # 12 trigger types (definition + configurator)
 ├── src/renderer/viewers/            # PDF viewer + 3D (three.js) viewer
-├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (4477 keys each)
+├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (4495 keys each)
 └── src/renderer/utils/              # DOM, color, format, paths, icons, syntax highlighting, editor launch, projectFs (local/remote fs facade), nestedRepos (sub-folder repositories of a folder project and the one picked), focusGuard (keeps the user's focus and caret across a tab update an agent made)
 
 Project Types (Plugin System)
@@ -139,7 +139,7 @@ Remote UI (PWA for mobile)
 | `chat.ipc.js` | 28 | Agent SDK streaming sessions, permissions, interrupt, model/effort/permission-mode switching, per-account model access, tab name generation, fork/rewind, skill/agent generation, session recap, MCP server reconnect |
 | `github.ipc.js` | 25 | OAuth Device Flow, workflow runs, PRs, issues, reviews, GitHub Enterprise, repo search |
 | `issue-trackers.ipc.js` | 18 | Ticket tracker providers and connections (connect with a personal API key, test, disconnect; keys go in, only masked forms come out), plus metadata, issue pages, issue detail, the two writes (update state / assignee / priority, add a comment), and the session ↔ ticket links (`issue-links:*`) |
-| `dialog.ipc.js` | 23 | Window controls, file/folder dialogs, open in explorer/editor/browser, notifications, updates + release notes, startup, clipboard. A remote file opens in VS Code, Cursor or Windsurf as `<editor> --remote ssh-remote+<alias or user@host> <path on the host>`, any other editor is refused; `watch-file` on a URI polls its remote stat every 3 s |
+| `dialog.ipc.js` | 24 | Window controls, file/folder dialogs, open in explorer/editor/browser, notifications, updates + release notes, startup, clipboard, the dock badge (`app-set-badge-count`: macOS dock and Linux launchers; Windows shows no number on a taskbar icon, so it is a no-op there). A remote file opens in VS Code, Cursor or Windsurf as `<editor> --remote ssh-remote+<alias or user@host> <path on the host>`, any other editor is refused; `watch-file` on a URI polls its remote stat every 3 s |
 | `workflow.ipc.js` | 19 | Create/list/run/cancel workflows, run logs, diagnose, variables, test node |
 | `remote.ipc.js` | 11 | PIN auth, WS server info/start/stop, notify projects/session/tab/time |
 | `database.ipc.js` | 15 | Multi-driver queries (SQLite/MySQL/PostgreSQL/MongoDB/Redis), schema, export, structured Redis key browser |
@@ -175,7 +175,7 @@ Remote UI (PWA for mobile)
 | `cloud-shared.js` | - | Helpers shared by the three cloud IPC files |
 | `index.js` | - | Orchestrator - registers all handlers |
 
-**Total: 378 IPC handlers across 39 files.**
+**Total: 379 IPC handlers across 39 files.**
 
 ### Services (`src/main/services/`)
 
@@ -371,7 +371,7 @@ Base class `State.js`: observable, `subscribe()`, batched notifications via `req
 
 ### UI Components (`src/renderer/ui/components/`)
 
-`ProjectList`, `ProjectBar`, `TerminalManager`, `ChatView`, `FileExplorer`, `FileViewer`, `Modal`, `CustomizePicker`, `QuickActions`, `ContextMenu`, `Tab`, `Toast`, `ClaudeMdSuggestionModal`, `AccountMenu`, `AccountSwitchModal`, `AccountLoginModal`, `TranscriptPruner`, `WhatsNew`, `ControlTowerIncidents`, `usageChip`, `accountUsage`, `RemoteProjectModal`, `RemoteHostBadge`, `ticketsSettings`, `settingsSearchMatching`.
+`ProjectList`, `ProjectBar`, `TerminalManager`, `ChatView`, `FileExplorer`, `FileViewer`, `Modal`, `CustomizePicker`, `QuickActions`, `ContextMenu`, `Tab`, `Toast`, `ClaudeMdSuggestionModal`, `AccountMenu`, `AccountSwitchModal`, `AccountLoginModal`, `TranscriptPruner`, `WhatsNew`, `ControlTowerIncidents`, `usageChip`, `accountUsage`, `RemoteProjectModal`, `RemoteHostBadge`, `ticketsSettings`, `settingsSearchMatching`, `MoveBoard`.
 
 `RemoteProjectModal` is "Open Remote Project" (choose an SSH host, browse its directories, open, create, `git init` or clone a folder) and also hosts the SSH profile editor that Settings → SSH hosts reuses, plus the "Verify host" view, a small xterm running OpenSSH's own host key prompt. `RemoteHostBadge` draws the host label and the state-coloured dot remote projects carry in `ProjectList` and `ProjectBar`, and `refuseForRemote()` turns a capability row of `src/shared/remote-capabilities.js` into a toast so a disabled action never fails silently.
 
@@ -417,6 +417,8 @@ The tests are the point, not the line count. Everything listed above was unreach
 | `IssuesPanel` | The **Tickets** screen, under Git in the sidebar: every ticket of the connected workspace (whole workspace, not the current project), quick "mine" chips, search, Status / Assignee / Priority / Labels menus plus one per facet the adapter declares, grouping and sorting, and a detail pane with description, sub-issues and comments. A **List / Board** toggle: the board's columns are the shared categories the tracker uses when several teams are listed (or when its states belong to no team) and that team's real states when one is, and dragging a card writes the state (in category mode, the first state of the card's own team in that category). State, assignee and priority also change from the detail pane, and **Start a session** opens a chat on a chosen project with the ticket linked and its content prefilled, unsent, optionally checking out the branch name the tracker gives (created if new; a failure is said and does not stop the session) and moving the ticket to its team's first started state, each offered only when the tracker has one. Writes are optimistic, undone on refusal, and bump the request sequence so a refresh already in flight cannot paint the old state back; a moved card survives background refreshes until the view changes, so a card dropped on Done does not vanish from a view of open tickets. The `dragover` handler reads the column from the event target and only writes a class when the column changes. Sub-issues sit under their parent, Linear-style (`nestIssues` in `issueView.js`): under the parent row when it is listed, otherwise under a context row drawn from what the child carries, shared by its siblings, so a sub-issue grouped apart from its parent still shows where it belongs; a parent shows its sub-issue progress (`1/3`) on the list, the board and the detail, and a sub-issue's detail leads back to its parent. Lazy-loaded. Its pure half (view to query, issues to groups, all HTML) is `issues/issueView.js`; the Status menu merges same-named states across teams and sends a whole category as a category. Refreshes every 60 s only while shown, focused, and not mid-drag or mid-write, drops any answer older than the latest request, and keeps its state when the tab is left |
 | `CostPanel` | The Cost tab: API-equivalent cost per account, project, model and day, for this week, last week, 7 / 30 days, this month or all time. Its weekly-limit card splits each account's percentage into this machine's share (a maximum) and everyone else's (a minimum), with the price floor of 1% behind it, from `CostService.getQuotaEstimate`. A second view, **Automations**, shows what each automation cost (runs, cost, cost per run, the accounts it spent, last run) from `CostService.getAutomationReport`; those runs are not in the overview, whose transcripts never hold them |
 
+The all-projects Overview opens on the **"your move" board** (`MoveBoard`, sorted by `services/dashboard/moves.js`): every Claude session, one card per topic or per session outside topics, in the first column that applies: **Your move** (a session waits on the user: an error, a plan, a question, a permission, or a result that finished off screen, `unseenResultAt`; or one of its PRs needs them or is ready to merge), **Agents working**, **Waiting on others** (PRs waiting on a review, CI, a base), **Resting**. It reads only what tabs and the Git tab already know: the tab state, and each session's own `git.sessionOverview` (`mode: 'session'` only, since the folder's is every session's), read while the board is on screen, one session at a time, once a minute each. A card opens its tab through `TerminalManager.revealTab`, a PR reason opens the PR. The count of "your move" cards is on the Dashboard nav tab and the dock from boot (`startMoveBadges`). A tab's result counts as unread only when it finished while not on screen, the active tab included while another view covers the Claude view; showing it, or returning to the Claude view, reads it.
+
 The dashboard has three sub-views, switched by `_dashViews` and rendered from `DashboardService`: **Overview** (the default), **Kanban** (delegated to `KanbanPanel`) and **Timeline**. The timeline is the only one that loads its own data, through `ProjectTimeline`; it caches the collected events for 30 s so changing the period or a filter chip redraws without six more round trips, and `invalidateCache()` drops that cache alongside the dashboard one.
 
 ### Features (`src/renderer/features/`)
@@ -452,7 +454,7 @@ The dashboard has three sub-views, switched by `_dashViews` and rendered from `D
 ### Internationalization (`src/renderer/i18n/locales/`)
 
 - **Languages:** French (default), English (fallback), Spanish, Indonesian, Simplified Chinese, Brazilian Portuguese (`fr.json`, `en.json`, `es.json`, `id.json`, `zh-CN.json`, `pt-BR.json`)
-- **Keys:** 4477 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
+- **Keys:** 4495 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
 - **Loading:** only `en.json` is bundled eagerly, as the guaranteed-loaded fallback for `t()`; the others are fetched by `initI18n()`
 - **Detection:** auto-detect from `navigator.language`, `DEFAULT_LANGUAGE` is `fr`
 - **Usage:** `t('projects.openFolder')`, `t('key', { count: 5 })`, `data-i18n="..."` for static HTML
@@ -791,7 +793,7 @@ Worker); neither is bundled into the desktop app.
 ## Testing
 
 ```bash
-npm test                    # Run all 331 unit test files (jsdom environment)
+npm test                    # Run all 334 unit test files (jsdom environment)
 npm run test:watch          # Watch mode
 npm run check:docs          # Verify this file and the READMEs still match the tree
 npm run lint                # ESLint (see below)
@@ -800,7 +802,7 @@ npm run test:e2e            # Playwright smoke test against the real Electron ap
 
 ### Unit tests (Jest)
 
-- **Framework:** Jest with jsdom, 331 test files
+- **Framework:** Jest with jsdom, 334 test files
 - **Setup:** `tests/setup.js` mocks `window.electron_nodeModules`, `window.electron_api`, `requestAnimationFrame`
 - **Pattern:** `**/tests/**/*.test.js`
 - **Directories:**

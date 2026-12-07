@@ -552,6 +552,32 @@
     "nothingToCommit": "Rien à commiter. L'arbre de travail est propre."
   },
   "dashboard": {
+    "moves": {
+      "title": "Topics",
+      "count": "{count} attendent ton action",
+      "none": "Rien ne t’attend",
+      "more": "+{count} autres",
+      "working": "Au travail : {count}",
+      "sessions": "Sessions : {count}",
+      "allMerged": "Tout est mergé",
+      "col": {
+        "you": "À toi",
+        "working": "Agents au travail",
+        "others": "Attend les autres",
+        "resting": "Au repos"
+      },
+      "empty": {
+        "you": "Rien à faire"
+      },
+      "reason": {
+        "error": "Erreur",
+        "plan": "Plan à valider",
+        "question": "Question pour toi",
+        "permission": "Permission : {tool}",
+        "input": "Attend ta réponse",
+        "result": "Résultat à lire"
+      }
+    },
     "nestedRepos": {
       "title": "{count} dépôt(s) Git",
       "open": "Ouvrir {name} dans l'onglet Git",

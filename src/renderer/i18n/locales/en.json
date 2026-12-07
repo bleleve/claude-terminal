@@ -457,6 +457,32 @@
     "nothingToCommit": "Nothing to commit. The working tree is clean."
   },
   "dashboard": {
+    "moves": {
+      "title": "Topics",
+      "count": "{count} waiting on you",
+      "none": "Nothing waits on you",
+      "more": "+{count} more",
+      "working": "Working: {count}",
+      "sessions": "Sessions: {count}",
+      "allMerged": "All merged",
+      "col": {
+        "you": "Your move",
+        "working": "Agents working",
+        "others": "Waiting on others",
+        "resting": "Resting"
+      },
+      "empty": {
+        "you": "All clear"
+      },
+      "reason": {
+        "error": "Error",
+        "plan": "Plan to approve",
+        "question": "Question for you",
+        "permission": "Permission: {tool}",
+        "input": "Waiting for your answer",
+        "result": "Result to read"
+      }
+    },
     "nestedRepos": {
       "title": "{count} Git repo(s)",
       "open": "Open {name} in the Git tab",
