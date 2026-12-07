@@ -96,7 +96,6 @@ describe('companions', () => {
     // The captain's cap, and a uniform with a gold-edged board on each shoulder,
     // under the face: level with the eyes the boards read as hair.
     expect(rectsOf(companionSvg({ template: 'navigator' }), 'cp-cap').length).toBe(1);
-    expect(rectsOf(companionSvg({ template: 'navigator' }), 'cp-shirt').length).toBe(1);
     const boards = GEAR.navigator.filter(([, , , , part]) => part === 'gold').slice(1);
     expect(boards.map(([x, y]) => [x, y])).toEqual([[0, 10], [11, 10]]);
     // The hard hat and the adjustable wrench with its screw.

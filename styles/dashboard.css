@@ -3794,8 +3794,7 @@
 }
 
 /* Each template's gear (companion.js GEAR). `body` is an arm or a hand, in the mascot's colour. */
-.companion .cp-cap,
-.companion .cp-shirt { fill: var(--text-primary); }
+.companion .cp-cap { fill: var(--text-primary); }
 .companion .cp-navy { fill: var(--companion-navy); }
 .companion .cp-gold { fill: var(--topic-yellow); }
 .companion .cp-hardhat { fill: var(--topic-yellow); }

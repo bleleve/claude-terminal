@@ -46,12 +46,13 @@ const SLEEP_Z = [[-2, -3, 4, 1], [0, -2, 1, 1], [-1, -1, 1, 1], [-2, 0, 4, 1]];
  * (awake rows 5-6, thinking 4-5).
  */
 const GEAR = {
-  // A captain's cap (white crown, dark peak, gold badge), and a uniform
-  // jacket under the chin with a white shirt and gold-edged shoulder boards
-  // that stand out of the body. Level with the eyes, the boards read as hair.
+  // A captain's cap (white crown, dark peak, gold badge), and a plain uniform
+  // jacket under the chin with gold-edged shoulder boards that stand out of
+  // the body. Level with the eyes, the boards read as hair; and two pixels
+  // are too few for a shirt or a tie, which read as a stray square.
   navigator: [
     [2, -1, 10, 3, 'cap'], [1, 2, 12, 1, 'navy'], [6, -1, 2, 2, 'gold'],
-    [2, 10, 10, 2, 'navy'], [6, 10, 2, 2, 'shirt'],
+    [2, 10, 10, 2, 'navy'],
     [0, 10, 3, 2, 'navy'], [0, 10, 3, 1, 'gold'], [11, 10, 3, 2, 'navy'], [11, 10, 3, 1, 'gold'],
   ],
   // A hard hat, and an adjustable wrench in hand: the jaw, the adjusting
