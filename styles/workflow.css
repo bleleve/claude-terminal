@@ -7494,3 +7494,66 @@ select.wf-step-edit-input {
 .auto-btn-secondary { background: transparent; border: 1px solid var(--wf-border); color: var(--text-secondary); }
 .auto-btn-secondary:hover { background: var(--bg-hover); color: var(--text-primary); }
 .auto-btn-primary:focus-visible, .auto-btn-secondary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── End / Start shift (services/AutopilotShift.js) ─────────── */
+.wf-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.wf-shift-btn {
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .2s var(--wf-ease), border-color .2s var(--wf-ease);
+}
+
+.wf-shift-btn:hover {
+  color: var(--warning);
+  border-color: var(--warning);
+}
+
+.wf-shift-btn.ended {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.wf-shift-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.wf-shift-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--wf-border);
+  background: rgba(var(--accent-rgb), 0.08);
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+}
+
+.wf-shift-banner[hidden] {
+  display: none;
+}
+
+.wf-shift-banner-btn {
+  margin-left: auto;
+  padding: 3px 10px;
+  font-size: var(--font-2xs);
+  font-weight: 600;
+  color: var(--success);
+  background: none;
+  border: 1px solid var(--success);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}

@@ -4666,6 +4666,17 @@
     "rateLimitExhausted": "GitHub API rate limit reached. Resets at {time}."
   },
   "automation": {
+    "shift": {
+      "end": "End shift",
+      "endTitle": "Pause every automation on duty ({count}). Runs already going finish.",
+      "start": "Start shift",
+      "startTitle": "Put back on duty what the shift paused ({count})",
+      "banner": "Shift ended at {time}. Automations paused: {count}. Runs already going finish.",
+      "ended": "Shift ended. Automations paused: {count}",
+      "endedPartial": "Shift ended. Paused: {count}. Could not pause: {failed}",
+      "started": "Shift started. Back on duty: {count}",
+      "startedPartial": "Shift started. Back on duty: {count}. Could not resume: {failed}"
+    },
     "tab": "Automations",
     "card": {
       "toggleAria": "Enable {name}",

@@ -113,6 +113,9 @@ const defaultSettings = {
   pinnedTabs: ['claude', 'dashboard', 'files', 'git', 'tickets', 'session-replay', 'tasks', 'control-tower', 'workspace', 'memory', 'timetracking', 'cost', 'database', 'skills', 'agents', 'plugins', 'mcp', 'workflows', 'errorlog', 'connectivity'],
   // Last filters of the Tickets screen (connection, status, people, grouping...). Never a key.
   ticketsView: null,
+  // "End shift" (services/AutopilotShift.js): { at, ids } of the automations it
+  // paused, null while they are on duty.
+  endedShift: null,
   activeTab: 'claude', // Last active sidebar tab (restored on restart)
   // Version this profile last ran. Null on a profile older than the What's new
   // panel, which is why an existing project list is what tells an upgrade from

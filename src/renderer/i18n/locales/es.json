@@ -4666,6 +4666,17 @@
     "rateLimitExhausted": "Límite de API GitHub alcanzado. Se reinicia a las {time}."
   },
   "automation": {
+    "shift": {
+      "end": "Terminar turno",
+      "endTitle": "Pausar todas las automatizaciones en servicio ({count}). Las ejecuciones en curso terminan.",
+      "start": "Iniciar turno",
+      "startTitle": "Volver a poner en servicio lo que el turno pausó ({count})",
+      "banner": "Turno terminado a las {time}. Automatizaciones en pausa: {count}. Las ejecuciones en curso terminan.",
+      "ended": "Turno terminado. Automatizaciones en pausa: {count}",
+      "endedPartial": "Turno terminado. En pausa: {count}. No se pudo pausar: {failed}",
+      "started": "Turno iniciado. De nuevo en servicio: {count}",
+      "startedPartial": "Turno iniciado. De nuevo en servicio: {count}. No se pudo reanudar: {failed}"
+    },
     "tab": "Automatizaciones",
     "card": {
       "toggleAria": "Activar {name}",

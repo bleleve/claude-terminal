@@ -4666,6 +4666,17 @@
     "rateLimitExhausted": "Limite API GitHub atteinte. Reset à {time}."
   },
   "automation": {
+    "shift": {
+      "end": "Fin de service",
+      "endTitle": "Mettre en pause toutes les automatisations en service ({count}). Les exécutions en cours se terminent.",
+      "start": "Reprendre le service",
+      "startTitle": "Remettre en service ce que la fin de service a mis en pause ({count})",
+      "banner": "Fin de service à {time}. Automatisations en pause : {count}. Les exécutions en cours se terminent.",
+      "ended": "Fin de service. Automatisations en pause : {count}",
+      "endedPartial": "Fin de service. En pause : {count}. Impossible de mettre en pause : {failed}",
+      "started": "Service repris. De nouveau en service : {count}",
+      "startedPartial": "Service repris. De nouveau en service : {count}. Impossible de reprendre : {failed}"
+    },
     "tab": "Automatisations",
     "card": {
       "toggleAria": "Activer {name}",

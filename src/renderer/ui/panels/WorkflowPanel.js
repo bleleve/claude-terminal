@@ -1,5 +1,6 @@
 const { escapeHtml } = require('../../utils');
-const { t, onLanguageChange } = require('../../i18n');
+const { t, onLanguageChange, getCurrentLanguage } = require('../../i18n');
+const AutopilotShift = require('../../services/AutopilotShift');
 const WorkflowMarketplace = require('./WorkflowMarketplacePanel');
 const { getAgents } = require('../../services/AgentService');
 const { getSkills } = require('../../services/SkillService');
@@ -615,11 +616,15 @@ function renderPanel() {
             ${t('workflow.hubTab')}
           </button>
         </div>
-        <button class="wf-create-btn" id="wf-btn-new">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
-          ${t('common.new')}
-        </button>
+        <div class="wf-topbar-actions">
+          <button class="wf-shift-btn" id="wf-btn-shift" hidden></button>
+          <button class="wf-create-btn" id="wf-btn-new">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+            ${t('common.new')}
+          </button>
+        </div>
       </div>
+      <div class="wf-shift-banner" id="wf-shift-banner" role="status" hidden></div>
       <div class="wf-content" id="wf-content"></div>
     </div>
   `;
@@ -629,6 +634,11 @@ function renderPanel() {
   el.querySelector('#wf-btn-new').addEventListener('click', () => {
     if (state.activeTab === 'tasks') TasksView.openTaskModal(tasksDeps(), null);
     else openCreateChoiceModal();
+  });
+
+  el.querySelector('#wf-btn-shift').addEventListener('click', toggleShift);
+  el.querySelector('#wf-shift-banner').addEventListener('click', (e) => {
+    if (e.target.closest('[data-shift="start"]')) toggleShift();
   });
 
   // Hub tab opens modal instead of switching content
@@ -671,6 +681,69 @@ function renderContent() {
   if (state.activeTab === 'tasks') TasksView.render(el, tasksDeps());
   else if (state.activeTab === 'workflows') renderWorkflowList(el, advanced);
   else if (state.activeTab === 'runs') renderRunHistory(el);
+  renderShift();
+}
+
+/* ─── Shift (services/AutopilotShift.js) ───────────────────────────────────── */
+
+function shiftTime(at) {
+  const date = new Date(at);
+  const today = new Date().toDateString() === date.toDateString();
+  return new Intl.DateTimeFormat(getCurrentLanguage(), today
+    ? { hour: '2-digit', minute: '2-digit' }
+    : { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
+}
+
+/** The top bar's End / Start shift button, and the banner while a shift is over. */
+function renderShift() {
+  const btn = document.getElementById('wf-btn-shift');
+  const banner = document.getElementById('wf-shift-banner');
+  if (!btn || !banner) return;
+  const shift = AutopilotShift.getShift();
+  if (shift) {
+    btn.hidden = false;
+    btn.classList.add('ended');
+    btn.textContent = t('automation.shift.start');
+    btn.title = t('automation.shift.startTitle', { count: shift.ids.length });
+    banner.hidden = false;
+    banner.innerHTML = `<span>${escapeHtml(t('automation.shift.banner', { time: shiftTime(shift.at), count: shift.ids.length }))}</span>
+      <button type="button" class="wf-shift-banner-btn" data-shift="start">${escapeHtml(t('automation.shift.start'))}</button>`;
+    return;
+  }
+  const onDuty = state.workflows.filter(AutopilotShift.isOnDuty).length;
+  btn.classList.remove('ended');
+  btn.hidden = onDuty === 0;
+  btn.textContent = t('automation.shift.end');
+  btn.title = t('automation.shift.endTitle', { count: onDuty });
+  banner.hidden = true;
+  banner.innerHTML = '';
+}
+
+let _shiftBusy = false;
+
+async function toggleShift() {
+  if (!api || _shiftBusy) return;
+  _shiftBusy = true;
+  const btn = document.getElementById('wf-btn-shift');
+  if (btn) btn.disabled = true;
+  try {
+    if (AutopilotShift.getShift()) {
+      const { resumed, failed } = await AutopilotShift.startShift(state.workflows, api.enable);
+      toast(failed.length
+        ? t('automation.shift.startedPartial', { count: resumed.length, failed: failed.length })
+        : t('automation.shift.started', { count: resumed.length }), failed.length ? 'warning' : 'success');
+    } else {
+      const { paused, failed } = await AutopilotShift.endShift(state.workflows, api.enable);
+      toast(failed.length
+        ? t('automation.shift.endedPartial', { count: paused.length, failed: failed.length })
+        : t('automation.shift.ended', { count: paused.length }), failed.length ? 'warning' : 'success');
+    }
+  } finally {
+    _shiftBusy = false;
+    if (btn) btn.disabled = false;
+    await refreshData();
+    renderContent();
+  }
 }
 
 /* ─── Workflow list ────────────────────────────────────────────────────────── */
@@ -3375,6 +3448,7 @@ async function toggleWorkflow(id, enabled) {
   if (res?.success) {
     const wf = state.workflows.find(w => w.id === id);
     if (wf) wf.enabled = enabled;
+    renderShift(); // the count on duty moved
   } else {
     // Rollback the toggle in the UI and report the failure (MAJ-3)
     toast(res?.error || t('workflow.toast.toggleFailed'), 'error');

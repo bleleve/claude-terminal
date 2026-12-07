@@ -4666,6 +4666,17 @@
     "rateLimitExhausted": "已达到 GitHub API 速率限制。复位于 {time}。"
   },
   "automation": {
+    "shift": {
+      "end": "结束值班",
+      "endTitle": "暂停所有在值班的自动化（{count}）。正在运行的会继续完成。",
+      "start": "开始值班",
+      "startTitle": "恢复因结束值班而暂停的自动化（{count}）",
+      "banner": "已于 {time} 结束值班。已暂停的自动化：{count}。正在运行的会继续完成。",
+      "ended": "已结束值班。已暂停的自动化：{count}",
+      "endedPartial": "已结束值班。已暂停：{count}。无法暂停：{failed}",
+      "started": "已开始值班。恢复值班：{count}",
+      "startedPartial": "已开始值班。恢复值班：{count}。无法恢复：{failed}"
+    },
     "tab": "自动化",
     "card": {
       "toggleAria": "启用 {name}",

@@ -4666,6 +4666,17 @@
     "rateLimitExhausted": "Batas laju GitHub API tercapai. Diatur ulang pada {time}."
   },
   "automation": {
+    "shift": {
+      "end": "Akhiri sif",
+      "endTitle": "Jeda semua otomasi yang sedang bertugas ({count}). Proses yang sedang berjalan tetap selesai.",
+      "start": "Mulai sif",
+      "startTitle": "Aktifkan kembali yang dijeda oleh akhir sif ({count})",
+      "banner": "Sif berakhir pukul {time}. Otomasi dijeda: {count}. Proses yang sedang berjalan tetap selesai.",
+      "ended": "Sif berakhir. Otomasi dijeda: {count}",
+      "endedPartial": "Sif berakhir. Dijeda: {count}. Gagal dijeda: {failed}",
+      "started": "Sif dimulai. Bertugas kembali: {count}",
+      "startedPartial": "Sif dimulai. Bertugas kembali: {count}. Gagal dilanjutkan: {failed}"
+    },
     "tab": "Otomatisasi",
     "card": {
       "toggleAria": "Aktifkan {name}",
