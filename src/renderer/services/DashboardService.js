@@ -2812,6 +2812,7 @@ function buildOverviewTopHtml(projects, dataMap, timesMap) {
       <h2>${escapeHtml(t('dashboard.overview'))}</h2>
       <span class="dash-muted">${escapeHtml(t('dashboard.brief.overview.week', { date: weekLabel }))}</span>
     </div>
+    <section class="move-board-host" hidden></section>
     <div class="dash-brief">
       ${Brief.buildMetricsHtml([
         { key: 'cost', value: costs === undefined ? '…' : Brief.formatUsd(costs?.weekTotal || 0), pending: costs === undefined, label: t('dashboard.brief.metrics.costWeek') },
@@ -2939,6 +2940,10 @@ function renderOverview(container, projects, options = {}) {
   container.querySelectorAll('.dash-todo-item[data-project-index]').forEach(item => {
     item.addEventListener('click', () => onCardClick?.(parseInt(item.dataset.projectIndex, 10)));
   });
+
+  // Every Claude session by who has the move, across projects (MoveBoard).
+  const boardHost = container.querySelector('.move-board-host');
+  if (boardHost) require('../ui/components/MoveBoard').mount(boardHost);
 
   // Costs come from the transcripts and land after the first paint.
   const costs = Brief.loadAllProjectsCost();

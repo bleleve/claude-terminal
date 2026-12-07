@@ -513,6 +513,9 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
   // Initialize Claude event bus and provider (hooks or scraping)
   initClaudeEvents();
 
+  // The "your move" count on the Dashboard tab and the dock, from boot.
+  require('./src/renderer/ui/components/MoveBoard').startMoveBadges();
+
   // Restore terminal sessions from previous run
   try {
     const { setSkipExplorerCapture } = require('./src/renderer/services/TerminalSessionService');
@@ -4352,6 +4355,8 @@ document.querySelectorAll('.nav-tab[data-tab]').forEach(tab => {
     // Drives which parts of the project bar are relevant (tools are Claude-only,
     // the Overview tab belongs to Dashboard and Files) — see projects.css.
     document.body.dataset.activeTab = tabId;
+    // The tabs on screen again have had their results read (the board's "result to read").
+    if (tabId === 'claude') TerminalManager.markShownTabsSeen();
     // Each screen remembers its own scope, so the tab reflects the one you are
     // looking at rather than the last one you set anywhere.
     ProjectBar.setOverviewActive(

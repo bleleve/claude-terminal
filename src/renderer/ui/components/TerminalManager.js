@@ -330,6 +330,22 @@ class TerminalManager extends BaseComponent {
   }
 
   /**
+   * Shown, and in the view on screen: the active tab is not seen while the
+   * Dashboard or another screen covers the Claude view, which is exactly when
+   * the dashboard's board has to say a result came in.
+   */
+  _isOnScreen(id) {
+    return (document.body.dataset.activeTab || 'claude') === 'claude' && this.isTerminalShown(id);
+  }
+
+  /** Back on the Claude view: the results of the tabs now on screen are read. */
+  markShownTabsSeen() {
+    for (const [id, td] of terminalsState.get().terminals) {
+      if (td.unseenResultAt && this.isTerminalShown(id)) updateTerminal(id, { unseenResultAt: null });
+    }
+  }
+
+  /**
    * Split the active tab's pane. Without a tab to put beside it, the new pane
    * is a fresh plain terminal: a Claude session spends usage, so it is never
    * started without being asked for.
@@ -1223,7 +1239,13 @@ class TerminalManager extends BaseComponent {
       if (status === 'working' || status === 'loading' || status === 'error') {
         require('../../state/terminals.state').clearTabSend(termData);
       }
-      updateTerminal(id, { status });
+      // A turn that ends off screen leaves a result nobody has read: the
+      // dashboard's board counts it as the user's move until the tab is shown
+      // or the next turn starts.
+      const unseen = status === 'ready' && previousStatus === 'working' && !this._isOnScreen(id);
+      if (unseen) updateTerminal(id, { status, unseenResultAt: Date.now() });
+      else if (status === 'working' && termData.unseenResultAt) updateTerminal(id, { status, unseenResultAt: null });
+      else updateTerminal(id, { status });
       const tab = document.querySelector(`.terminal-tab[data-id="${id}"]`);
       if (tab) {
         tab.classList.remove('status-working', 'status-ready', 'status-loading', 'substatus-thinking', 'substatus-tool', 'substatus-waiting');
@@ -1490,6 +1512,29 @@ class TerminalManager extends BaseComponent {
 
     const TerminalSessionService = require('../../services/TerminalSessionService');
     TerminalSessionService.saveTerminalSessions();
+  }
+
+  /**
+   * Bring a tab to the front from another screen (the dashboard's board): the
+   * Claude view, the tab's project, then the tab. The project filter goes
+   * first, since filterByProject re-activates the project's last tab when the
+   * active one is filtered out; and the tab is asserted again after a frame,
+   * because the view switch can re-activate another one on its way.
+   * @returns {boolean} whether the tab exists
+   */
+  revealTab(id) {
+    const td = getTerminal(id);
+    if (!td) return false;
+    document.querySelector('.nav-tab[data-tab="claude"]')?.click();
+    const projectId = td.parentProjectId || td.project?.id;
+    const idx = projectId ? getProjectIndex(projectId) : -1;
+    if (idx >= 0) {
+      require('../../state/projects.state').setSelectedProjectFilter(idx);
+      this.filterByProject(idx);
+    }
+    this.setActiveTerminal(id);
+    requestAnimationFrame(() => { if (getTerminal(id)) this.setActiveTerminal(id); });
+    return true;
   }
 
   // ── Tab topics ──
@@ -2007,6 +2052,8 @@ class TerminalManager extends BaseComponent {
     // In a split view, a tab that is not on screen takes the focused pane.
     this._split.willActivate(id, prevActiveId);
     setActiveTerminalState(id);
+    // Shown, so its result is read.
+    if (getTerminal(id)?.unseenResultAt) updateTerminal(id, { unseenResultAt: null });
     // Reaching a tab of a folded group (Ctrl+Tab, a notification, Control
     // Tower) unfolds the group, as a browser does.
     const reached = tabTopics.normalizeTopic(getTerminal(id)?.topic);
@@ -5641,6 +5688,8 @@ module.exports = {
   updateTerminalTabName: (id, name, opts) => _getInstance().updateTerminalTabName(id, name, opts),
   setTabPinned: (id, pinned) => _getInstance().setTabPinned(id, pinned),
   setTabTopic: (id, topic, opts) => _getInstance().setTabTopic(id, topic, opts),
+  revealTab: (id) => _getInstance().revealTab(id),
+  markShownTabsSeen: () => _getInstance().markShownTabsSeen(),
   listTopics: () => _getInstance().listTopics(),
   renameTopic: (topicId, name) => _getInstance().renameTopic(topicId, name),
   closeTopic: (topicId) => _getInstance().closeTopic(topicId),
