@@ -4665,6 +4665,59 @@
     "rateLimitWarning": "GitHub API：{remaining} 剩余调用（在 {minutes}min 中重置）",
     "rateLimitExhausted": "已达到 GitHub API 速率限制。复位于 {time}。"
   },
+  "autopilot": {
+    "title": "Autopilot",
+    "agent": "代理",
+    "scopeDefault": "默认代理包，适用于所有项目",
+    "scopeProject": "本项目的代理包",
+    "onDuty": "值班中：{count}",
+    "offShift": "已结束值班",
+    "endShift": "结束值班",
+    "startShift": "开始值班",
+    "offShiftBanner": "已结束值班：没有代理会提出任何建议，每个请求都等你处理。",
+    "add": "添加代理",
+    "addTitle": "添加代理",
+    "templates": "模板",
+    "custom": "你自己的代理",
+    "customName": "名称",
+    "customInstructions": "用你的话说明它该做什么：何时回答、如何回答、拒绝什么",
+    "customKinds": "回答：",
+    "addCustom": "添加此代理",
+    "customInvalid": "请填写名称、说明，并至少选择一项要回答的内容。",
+    "remove": "从此代理包中移除",
+    "turnOn": "开启",
+    "turnOff": "关闭",
+    "asleep": "休眠",
+    "readyCount": "{count} 个等你处理",
+    "thinking": "思考中…",
+    "stats": "原样采纳：{right}/{proposed}",
+    "statsNone": "暂无建议",
+    "mode": {
+      "ask": "ASK",
+      "auto": "AUTO"
+    },
+    "kind": {
+      "question": "问题",
+      "plan": "计划"
+    },
+    "template": {
+      "navigator": {
+        "name": "领航员",
+        "description": "按你定下的航向：像你一样回答会话中的问题和计划，供你确认。"
+      }
+    },
+    "proposal": {
+      "thinking": "{agent} 正在思考…",
+      "abstained": "{agent} 没有可建议的答案",
+      "failed": "{agent} 无法回答",
+      "suggests": "建议：",
+      "confirm": "确认",
+      "dismiss": "忽略",
+      "dismissTitle": "这不是我会给的答案：请求仍由我处理",
+      "approve": "批准计划",
+      "revise": "修改计划：{feedback}"
+    }
+  },
   "automation": {
     "tab": "自动化",
     "card": {

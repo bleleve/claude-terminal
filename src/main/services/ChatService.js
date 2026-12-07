@@ -373,6 +373,7 @@ class ChatService {
     this.sessions = new Map();
     /** @type {Map<string, { resolve: Function, reject: Function }>} */
     this.pendingPermissions = new Map();
+    this._permissionObserver = null;
     /** @type {Map<string, { resolve: Function, reject: Function, sessionId: string, timeoutId: any }>} */
     this.pendingElicitations = new Map();
     /** @type {Map<string, { abortController: AbortController, type: string }>} */
@@ -725,7 +726,8 @@ class ChatService {
     this.closeSession(sessionId);
     const abortController = new AbortController();
     // A plain resume keeps the CLI's id; until `init` confirms it, this is the only record of it.
-    const session = { abortController, cwd, projectId, resumedCliSessionId: (resumeSessionId && !forkSession) ? resumeSessionId : null };
+    // accountId: what an Autopilot agent answering for this session spends (AutopilotService).
+    const session = { abortController, cwd, projectId, accountId: accountId || null, resumedCliSessionId: (resumeSessionId && !forkSession) ? resumeSessionId : null };
     this.sessions.set(sessionId, session);
     this._send('chat-initializing', { sessionId });
 
@@ -1200,6 +1202,27 @@ class ChatService {
         agentID: options.agentID || null,
       });
 
+      // The Autopilot looks at every prompt a session waits on (AutopilotService).
+      // A subagent's prompts are its parent's business, not the user's.
+      if (this._permissionObserver && !options.agentID) {
+        try {
+          this._permissionObserver.onRequest({
+            requestId,
+            sessionId,
+            toolName,
+            input: this._safeSerialize(input),
+            session: {
+              cwd: session?.cwd || null,
+              projectId: session?.projectId || null,
+              accountId: session?.accountId || null,
+              cliSessionId: session?.sdkSessionId || session?.resumedCliSessionId || null,
+            },
+          });
+        } catch (e) {
+          console.error('[ChatService] permission observer failed:', e.message);
+        }
+      }
+
       if (options.signal) {
         options.signal.addEventListener('abort', () => {
           if (!this.pendingPermissions.has(requestId)) return;
@@ -1217,8 +1240,18 @@ class ChatService {
    * remote PWA) that it is settled, so none of them keeps offering an answer
    * that has nothing left to resolve. `reason` is 'answered' | 'timeout' | 'aborted'.
    */
-  _notifyPermissionResolved(sessionId, requestId, toolName, reason) {
+  _notifyPermissionResolved(sessionId, requestId, toolName, reason, result = null) {
     this._send('chat-permission-resolved', { sessionId, requestId, toolName, reason });
+    try { this._permissionObserver?.onResolved(requestId, result, reason); } catch (e) { /* observer's own failure */ }
+  }
+
+  /**
+   * One observer of the prompts sessions wait on and how they end:
+   * `{ onRequest({ requestId, sessionId, toolName, input, session }), onResolved(requestId, result, reason) }`.
+   * The Autopilot (AutopilotService) is that observer.
+   */
+  setPermissionObserver(observer) {
+    this._permissionObserver = observer || null;
   }
 
   /**
@@ -1240,7 +1273,7 @@ class ChatService {
       return false;
     }
     pending.resolve(result);
-    this._notifyPermissionResolved(pending.sessionId, requestId, pending.toolName, 'answered');
+    this._notifyPermissionResolved(pending.sessionId, requestId, pending.toolName, 'answered', result);
     return true;
   }
 

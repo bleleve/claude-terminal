@@ -123,4 +123,43 @@ describe('ChatService permission prompts', () => {
     jest.advanceTimersByTime(FIVE_MINUTES);
     expect(settled()).toHaveLength(1);
   });
+
+  describe('the permission observer (the Autopilot)', () => {
+    let observer;
+    beforeEach(() => {
+      observer = { onRequest: jest.fn(), onResolved: jest.fn() };
+      chatService.sessions.set('s1', { alwaysAllow: false, cwd: '/repo', projectId: 'p1', accountId: 'acc', sdkSessionId: 'cli-1' });
+      chatService.setPermissionObserver(observer);
+    });
+    afterEach(() => chatService.setPermissionObserver(null));
+
+    test('hears every prompt with what it needs to answer it, then how it ended', async () => {
+      const p = request('AskUserQuestion');
+      const requestId = lastRequestId();
+      expect(observer.onRequest).toHaveBeenCalledWith({
+        requestId,
+        sessionId: 's1',
+        toolName: 'AskUserQuestion',
+        input: { command: 'ls' },
+        session: { cwd: '/repo', projectId: 'p1', accountId: 'acc', cliSessionId: 'cli-1' },
+      });
+      const answer = { behavior: 'allow', updatedInput: { answers: { q: 'a' } } };
+      chatService.resolvePermission(requestId, answer);
+      await p;
+      expect(observer.onResolved).toHaveBeenCalledWith(requestId, answer, 'answered');
+    });
+
+    test("a subagent's prompt is its parent's business, not the user's", () => {
+      request('AskUserQuestion', { agentID: 'sub-1' });
+      expect(observer.onRequest).not.toHaveBeenCalled();
+    });
+
+    test('a timed-out prompt is reported as such, with no answer', async () => {
+      const p = request('Bash');
+      const requestId = lastRequestId();
+      jest.advanceTimersByTime(FIVE_MINUTES);
+      await p;
+      expect(observer.onResolved).toHaveBeenCalledWith(requestId, null, 'timeout');
+    });
+  });
 });

@@ -1,0 +1,296 @@
+/**
+ * AutopilotService: runs each project's pack of agents on what its chat
+ * sessions are blocked on (design/autopilot.md, model in shared/autopilot.js).
+ *
+ * It is ChatService's permission observer. When a session waits on a question
+ * or a plan, and the project's pack has an agent on shift for it, the agent
+ * runs once: the blockage, the tail of the session's transcript and its
+ * instructions, in a one-off Claude call with no tool that can change the
+ * project. What it returns is a proposal. In ASK (the only mode this stage
+ * runs) the proposal waits for the user, on the board's card and in the
+ * session, and Confirm applies it through ChatService.resolvePermission, the
+ * path Control Tower and the remote PWA already take. However the user
+ * answers in the end, the answer is compared with the proposal: that is the
+ * agent's accuracy, kept per project and agent.
+ *
+ * ~/.claude-terminal/autopilot.json is the only copy of the packs and their
+ * stats. Absent is a fresh start; present and unreadable latches saving off
+ * for the session, so an empty store never overwrites the user's.
+ */
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const A = require('../../shared/autopilot');
+
+/** An agent reads; it never changes the project. */
+const MUTATING_TOOLS = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'KillShell', 'Task', 'TodoWrite'];
+const MAX_TURNS = 6;
+const HISTORY_LIMIT = 40;
+const SAVE_DEBOUNCE_MS = 500;
+
+class AutopilotService {
+  constructor() {
+    this.store = A.emptyStore();
+    this.loadFailed = false;
+    /** requestId -> the proposal for a prompt a session waits on */
+    this.proposals = new Map();
+    this.chat = null;
+    this.mainWindow = null;
+    this.loadHistory = null;
+    this._saveTimer = null;
+    this._file = null;
+  }
+
+  /**
+   * @param {{ chatService: Object, mainWindow?: Object, loadHistory?: Function, file?: string }} deps
+   */
+  init({ chatService, mainWindow = null, loadHistory = null, file = null }) {
+    this.chat = chatService;
+    this.mainWindow = mainWindow;
+    this.loadHistory = loadHistory || require('../ipc/claude.ipc').loadSessionHistory;
+    this._file = file || path.join(require('../utils/paths').dataDir, 'autopilot.json');
+    this.load();
+    chatService.setPermissionObserver(this);
+  }
+
+  setMainWindow(win) {
+    this.mainWindow = win;
+  }
+
+  // ── Store ──────────────────────────────────────────────────────────────────
+
+  load() {
+    try {
+      if (!fs.existsSync(this._file)) return;
+      const content = fs.readFileSync(this._file, 'utf8');
+      if (!content || !content.trim()) throw new Error('file is empty');
+      this.store = A.normalizeStore(JSON.parse(content));
+    } catch (e) {
+      this.loadFailed = true;
+      console.error('[Autopilot] autopilot.json unreadable, nothing is saved this session:', e.message);
+    }
+  }
+
+  save() {
+    clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => this.saveNow(), SAVE_DEBOUNCE_MS);
+  }
+
+  saveNow() {
+    clearTimeout(this._saveTimer);
+    this._saveTimer = null;
+    if (this.loadFailed) return;
+    const tmp = this._file + '.tmp';
+    try {
+      fs.mkdirSync(path.dirname(this._file), { recursive: true });
+      fs.writeFileSync(tmp, JSON.stringify(this.store, null, 2), 'utf8');
+      fs.renameSync(tmp, this._file);
+    } catch (e) {
+      console.error('[Autopilot] save failed:', e.message);
+    }
+  }
+
+  _send(channel, payload) {
+    try {
+      if (this.mainWindow && !this.mainWindow.isDestroyed()) this.mainWindow.webContents.send(channel, payload);
+    } catch (e) { /* window going away */ }
+  }
+
+  _changed() {
+    this.save();
+    this._send('autopilot-changed', this.state());
+  }
+
+  /** What the renderer shows: the store and the proposals standing. */
+  state() {
+    return {
+      store: this.store,
+      loadFailed: this.loadFailed,
+      proposals: [...this.proposals.values()].map(publicProposal),
+    };
+  }
+
+  // ── Observer (ChatService) ─────────────────────────────────────────────────
+
+  onRequest({ requestId, sessionId, toolName, input, session }) {
+    const kind = A.kindOf(toolName);
+    if (!kind || !session?.projectId) return;
+    const agent = A.agentFor(this.store, session.projectId, kind);
+    if (!agent) return;
+    const proposal = {
+      requestId, sessionId, kind, input,
+      projectId: session.projectId,
+      agentId: agent.id,
+      template: agent.template,
+      agentName: agent.name || null,
+      status: 'thinking',
+      at: Date.now(),
+    };
+    this.proposals.set(requestId, proposal);
+    this._send('autopilot-proposal', publicProposal(proposal));
+    this._propose(proposal, agent, session).catch((e) => console.error('[Autopilot] proposal failed:', e.message));
+  }
+
+  async _propose(p, agent, session) {
+    let history = [];
+    try {
+      if (session.cwd && session.cliSessionId) {
+        history = (await this.loadHistory(session.cwd, session.cliSessionId, { limit: HISTORY_LIMIT }))?.messages || [];
+      }
+    } catch (e) { /* no context is still a question to answer */ }
+
+    let raw = null;
+    try {
+      raw = await this.chat.runSinglePrompt({
+        cwd: session.cwd,
+        prompt: A.buildPrompt({ agent, kind: p.kind, input: p.input, history }),
+        maxTurns: MAX_TURNS,
+        accountId: session.accountId || null,
+        disallowedTools: MUTATING_TOOLS,
+        outputFormat: { type: 'json_schema', schema: A.PROPOSAL_SCHEMA },
+      });
+    } catch (e) {
+      p.status = 'failed';
+      p.error = e.message;
+    }
+    // Answered (or gone) while the agent thought: nothing left to propose.
+    if (this.proposals.get(p.requestId) !== p) return;
+    if (p.status !== 'failed') {
+      const proposal = A.normalizeProposal(p.kind, p.input, raw);
+      if (proposal) {
+        p.proposal = proposal;
+        p.status = 'ready';
+        A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), 'proposed');
+        this._changed(); // the strip's counts move
+      } else {
+        p.status = 'abstained';
+      }
+    }
+    this._send('autopilot-proposal', publicProposal(p));
+  }
+
+  onResolved(requestId, result, reason) {
+    const p = this.proposals.get(requestId);
+    if (!p) return;
+    this.proposals.delete(requestId);
+    if (p.status === 'ready' && reason === 'answered') {
+      A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), A.outcomeOf(p.kind, p.proposal, result));
+      this._changed();
+    }
+    this._send('autopilot-proposal-cleared', { requestId });
+  }
+
+  // ── The user on a proposal ─────────────────────────────────────────────────
+
+  /** Apply a proposal: the session gets the answer the agent proposed. */
+  confirm(requestId) {
+    const p = this.proposals.get(requestId);
+    if (!p || p.status !== 'ready') return { success: false, error: 'No proposal ready for this request' };
+    const ok = this.chat.resolvePermission(requestId, A.toPermissionResult(p.kind, p.input, p.proposal));
+    return ok ? { success: true } : { success: false, error: 'The session no longer waits on this' };
+  }
+
+  /** Set a proposal aside: the prompt stays the user's, and the agent was wrong. */
+  dismiss(requestId) {
+    const p = this.proposals.get(requestId);
+    if (!p) return { success: false, error: 'No proposal for this request' };
+    this.proposals.delete(requestId);
+    if (p.status === 'ready') {
+      A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), 'rejected');
+      this._changed();
+    }
+    this._send('autopilot-proposal-cleared', { requestId });
+    return { success: true };
+  }
+
+  // ── Packs ──────────────────────────────────────────────────────────────────
+
+  /** End shift (false) or start it (true): every agent of every pack. */
+  setOnShift(onShift) {
+    this.store.onShift = !!onShift;
+    this._changed();
+    return { success: true };
+  }
+
+  _project(projectId) {
+    const projects = this.store.projects;
+    return projects[projectId] || (projects[projectId] = { overrides: {}, agents: [] });
+  }
+
+  /**
+   * Switch an agent on or off. In the default pack (projectId null) it writes
+   * the agent; in a project, an agent of its own is written, one from the
+   * default pack gets an override.
+   */
+  setAgentEnabled({ projectId = null, agentId, enabled }) {
+    const target = this._agentTarget(projectId, agentId);
+    if (!target) return { success: false, error: 'No such agent' };
+    target.write({ enabled: !!enabled });
+    this._changed();
+    return { success: true };
+  }
+
+  _agentTarget(projectId, agentId) {
+    if (!projectId) {
+      const agent = this.store.defaults.agents.find((a) => a.id === agentId);
+      return agent ? { write: (patch) => Object.assign(agent, patch) } : null;
+    }
+    const project = this._project(projectId);
+    const own = project.agents.find((a) => a.id === agentId);
+    if (own) return { write: (patch) => Object.assign(own, patch) };
+    if (!this.store.defaults.agents.some((a) => a.id === agentId)) return null;
+    return { write: (patch) => { project.overrides[agentId] = { ...(project.overrides[agentId] || {}), ...patch }; } };
+  }
+
+  /**
+   * Add an agent: a template (`{ template }`) or a custom one (`{ name,
+   * instructions, kinds }`). It starts on, in ASK.
+   */
+  addAgent({ projectId = null, agent }) {
+    const id = agent?.template && !agent.name ? agent.template : `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const clean = A.normalizeAgent({ ...agent, id, enabled: true, mode: 'ask' });
+    if (!clean) return { success: false, error: 'An agent needs a name, instructions and something to answer' };
+    const list = projectId ? this._project(projectId).agents : this.store.defaults.agents;
+    const inPack = projectId ? A.packFor(this.store, projectId) : list;
+    if (inPack.some((a) => a.id === clean.id)) return { success: false, error: 'Already in this pack' };
+    list.push(clean);
+    this._changed();
+    return { success: true, agent: clean };
+  }
+
+  removeAgent({ projectId = null, agentId }) {
+    const list = projectId ? this._project(projectId).agents : this.store.defaults.agents;
+    const i = list.findIndex((a) => a.id === agentId);
+    if (i < 0) return { success: false, error: 'Only an agent of this pack can be removed here' };
+    list.splice(i, 1);
+    this._changed();
+    return { success: true };
+  }
+
+  destroy() {
+    if (this._saveTimer) this.saveNow();
+    this.chat?.setPermissionObserver(null);
+  }
+}
+
+/** A proposal as the renderer gets it: no input beyond what it shows. */
+function publicProposal(p) {
+  return {
+    requestId: p.requestId,
+    sessionId: p.sessionId,
+    projectId: p.projectId,
+    agentId: p.agentId,
+    template: p.template,
+    agentName: p.agentName,
+    kind: p.kind,
+    status: p.status,
+    proposal: p.proposal || null,
+    error: p.error || null,
+    at: p.at,
+  };
+}
+
+module.exports = new AutopilotService();
+module.exports.AutopilotService = AutopilotService;

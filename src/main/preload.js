@@ -794,6 +794,21 @@ contextBridge.exposeInMainWorld('electron_api', {
     onTaskOutput: createListener('parallel-task-output'),
   },
 
+  // ==================== AUTOPILOT ====================
+  // Packs of agents answering what a project's sessions wait on (design/autopilot.md).
+  autopilot: {
+    state: () => ipcRenderer.invoke('autopilot:state'),
+    setShift: (onShift) => ipcRenderer.invoke('autopilot:set-shift', { onShift }),
+    setAgentEnabled: (args) => ipcRenderer.invoke('autopilot:set-agent-enabled', args),
+    addAgent: (args) => ipcRenderer.invoke('autopilot:add-agent', args),
+    removeAgent: (args) => ipcRenderer.invoke('autopilot:remove-agent', args),
+    confirm: (requestId) => ipcRenderer.invoke('autopilot:confirm', { requestId }),
+    dismiss: (requestId) => ipcRenderer.invoke('autopilot:dismiss', { requestId }),
+    onChanged: createListener('autopilot-changed'),
+    onProposal: createListener('autopilot-proposal'),
+    onProposalCleared: createListener('autopilot-proposal-cleared'),
+  },
+
   // ==================== WORKFLOW AUTOMATION ====================
   workflow: {
     getTriggerStatuses: () => ipcRenderer.invoke('workflow-trigger-status'),

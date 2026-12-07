@@ -517,6 +517,8 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
   require('./src/renderer/ui/components/MoveBoard').startMoveBadges();
   // How long sessions wait on the user: the dashboard's "agents waited on you".
   require('./src/renderer/services/dashboard/waitLog').start();
+  // The Autopilot's packs and proposals, mirrored from main.
+  require('./src/renderer/state/autopilot.state').initAutopilot();
 
   // Restore terminal sessions from previous run
   try {

@@ -4665,6 +4665,59 @@
     "rateLimitWarning": "GitHub API: {remaining} calls remaining (resets in {minutes}min)",
     "rateLimitExhausted": "GitHub API rate limit reached. Resets at {time}."
   },
+  "autopilot": {
+    "title": "Autopilot",
+    "agent": "Agent",
+    "scopeDefault": "Default pack, for every project",
+    "scopeProject": "This project's pack",
+    "onDuty": "On duty: {count}",
+    "offShift": "Shift ended",
+    "endShift": "End shift",
+    "startShift": "Start shift",
+    "offShiftBanner": "Shift ended: no agent proposes anything, every prompt waits for you.",
+    "add": "Add agent",
+    "addTitle": "Add an agent",
+    "templates": "Templates",
+    "custom": "Your own agent",
+    "customName": "Name",
+    "customInstructions": "What it should do, in your words: when to answer, how, what to refuse",
+    "customKinds": "Answers:",
+    "addCustom": "Add this agent",
+    "customInvalid": "Give it a name, instructions and at least one thing to answer.",
+    "remove": "Remove from this pack",
+    "turnOn": "Switch on",
+    "turnOff": "Switch off",
+    "asleep": "Asleep",
+    "readyCount": "{count} waiting for you",
+    "thinking": "Thinking…",
+    "stats": "Taken as proposed: {right} of {proposed}",
+    "statsNone": "No proposal yet",
+    "mode": {
+      "ask": "ASK",
+      "auto": "AUTO"
+    },
+    "kind": {
+      "question": "Questions",
+      "plan": "Plans"
+    },
+    "template": {
+      "navigator": {
+        "name": "Navigator",
+        "description": "Charts the course you set: answers a session’s questions and plans the way you would, for you to confirm."
+      }
+    },
+    "proposal": {
+      "thinking": "{agent} is thinking…",
+      "abstained": "{agent} has no answer to suggest",
+      "failed": "{agent} could not answer",
+      "suggests": "suggests:",
+      "confirm": "Confirm",
+      "dismiss": "Dismiss",
+      "dismissTitle": "Not what I would answer: the prompt stays mine",
+      "approve": "Approve the plan",
+      "revise": "Revise the plan: {feedback}"
+    }
+  },
   "automation": {
     "tab": "Automations",
     "card": {

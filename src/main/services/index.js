@@ -38,6 +38,10 @@ function initializeServices(mainWindow) {
   minecraftService.setMainWindow(mainWindow);
   remoteServer.setMainWindow(mainWindow); // auto-starts if remoteEnabled
 
+  // Autopilot: ChatService's permission observer, runs each project's pack on
+  // what its sessions wait on.
+  try { require('./AutopilotService').init({ chatService, mainWindow }); } catch (e) { console.error('[Services] Autopilot init failed:', e.message); }
+
   // Workflow service: inject deps + init scheduler
   workflowService.setMainWindow(mainWindow);
   workflowService.setDeps({ chatService, databaseService });
@@ -389,6 +393,7 @@ function cleanupServices() {
   webAppService.stopAll();
   apiService.stopAll();
   minecraftService.stopAll();
+  try { require('./AutopilotService').destroy(); } catch (_) { /* non-critical */ }
   chatService.closeAll();
   chatService.destroy();
   hookEventServer.stop();

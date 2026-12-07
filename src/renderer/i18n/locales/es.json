@@ -4665,6 +4665,59 @@
     "rateLimitWarning": "API GitHub: {remaining} llamadas restantes (se reinicia en {minutes}min)",
     "rateLimitExhausted": "Límite de API GitHub alcanzado. Se reinicia a las {time}."
   },
+  "autopilot": {
+    "title": "Autopilot",
+    "agent": "Agente",
+    "scopeDefault": "Paquete por defecto, para todos los proyectos",
+    "scopeProject": "Paquete de este proyecto",
+    "onDuty": "De servicio: {count}",
+    "offShift": "Turno terminado",
+    "endShift": "Terminar turno",
+    "startShift": "Iniciar turno",
+    "offShiftBanner": "Turno terminado: ningún agente propone nada, cada solicitud te espera.",
+    "add": "Añadir agente",
+    "addTitle": "Añadir un agente",
+    "templates": "Plantillas",
+    "custom": "Tu propio agente",
+    "customName": "Nombre",
+    "customInstructions": "Qué debe hacer, con tus palabras: cuándo responder, cómo, qué rechazar",
+    "customKinds": "Responde a:",
+    "addCustom": "Añadir este agente",
+    "customInvalid": "Dale un nombre, instrucciones y al menos algo a lo que responder.",
+    "remove": "Quitar de este paquete",
+    "turnOn": "Activar",
+    "turnOff": "Desactivar",
+    "asleep": "Dormido",
+    "readyCount": "{count} esperándote",
+    "thinking": "Pensando…",
+    "stats": "Aceptadas tal cual: {right} de {proposed}",
+    "statsNone": "Sin propuestas todavía",
+    "mode": {
+      "ask": "ASK",
+      "auto": "AUTO"
+    },
+    "kind": {
+      "question": "Preguntas",
+      "plan": "Planes"
+    },
+    "template": {
+      "navigator": {
+        "name": "Navegante",
+        "description": "Mantiene el rumbo que fijaste: responde a las preguntas y planes de una sesión como lo harías tú, para que confirmes."
+      }
+    },
+    "proposal": {
+      "thinking": "{agent} está pensando…",
+      "abstained": "{agent} no tiene respuesta que proponer",
+      "failed": "{agent} no pudo responder",
+      "suggests": "propone:",
+      "confirm": "Confirmar",
+      "dismiss": "Descartar",
+      "dismissTitle": "No es lo que yo respondería: la solicitud sigue siendo mía",
+      "approve": "Aprobar el plan",
+      "revise": "Revisar el plan: {feedback}"
+    }
+  },
   "automation": {
     "tab": "Automatizaciones",
     "card": {

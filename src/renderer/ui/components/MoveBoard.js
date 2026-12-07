@@ -25,6 +25,8 @@ const { escapeHtml } = require('../../utils');
 const { formatDuration } = require('../../utils/format');
 const { buildCards, moveCount } = require('../../services/dashboard/moves');
 const { verdictText } = require('./chat/sessionPrs');
+const { suggestionHtml, handleSuggestionClick } = require('./chat/autopilotSuggestion');
+const { autopilotState, proposalFor } = require('../../state/autopilot.state');
 
 const PR_TTL_MS = 60 * 1000;
 const REDRAW_MS = 300;
@@ -107,9 +109,11 @@ function reasonHtml(reason, now) {
     ? `data-url="${escapeHtml(reason.pr.url)}"`
     : `data-tab-id="${escapeHtml(String(reason.tabId))}"`;
   const who = reason.kind === 'session' && reason.tabName ? `<span class="move-reason-tab">${escapeHtml(reason.tabName)}</span>` : '';
+  // What an Autopilot agent proposes for this prompt, Confirm on the card itself.
+  const suggestion = reason.kind === 'session' ? suggestionHtml(proposalFor(reason.requestId)) : '';
   return `<button type="button" class="move-reason" data-tone="${tone}" ${target}>
     <span class="move-reason-dot"></span><span class="move-reason-text">${escapeHtml(reasonText(reason))}</span>${who}${when ? `<span class="move-reason-age">${escapeHtml(when)}</span>` : ''}
-  </button>`;
+  </button>${suggestion ? `<div class="move-autopilot">${suggestion}</div>` : ''}`;
 }
 
 function cardHtml(card, now) {
@@ -189,6 +193,7 @@ function mount(host) {
   host.addEventListener('click', onClick);
   host.addEventListener('keydown', onKey);
   const unsubscribe = terminalsState().subscribe(schedule);
+  const unsubscribeAutopilot = autopilotState.subscribe(schedule);
   const readPrs = () => refreshOverviews(schedule, { isLive: live }).catch(() => {});
   poll = setInterval(() => { if (live()) readPrs(); else dispose(); }, PR_TTL_MS);
   draw();
@@ -200,6 +205,7 @@ function mount(host) {
     clearTimeout(timer);
     clearInterval(poll);
     unsubscribe?.();
+    unsubscribeAutopilot?.();
     host.removeEventListener('click', onClick);
     host.removeEventListener('keydown', onKey);
     if (_current?.dispose === dispose) _current = null;
@@ -209,6 +215,7 @@ function mount(host) {
 }
 
 function onClick(e) {
+  if (handleSuggestionClick(e)) return;
   const close = e.target.closest('.move-card-close');
   if (close) {
     e.stopPropagation();

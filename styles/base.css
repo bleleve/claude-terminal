@@ -86,6 +86,13 @@
   --topic-orange: #fcad70;
   /* Text on a topic label: every colour above is light. */
   --topic-label-text: #202124;
+
+  /* The Autopilot's companions (ui/components/companion.js): the mascot's eyes
+     and mouth, as in assets/claude-mascot.svg. */
+  --companion-face: #451a03;
+  /* The captain's peak and shoulder boards, and the hard hat's ridge. */
+  --companion-navy: #1f2937;
+  --companion-ridge: #e0a800;
 }
 
 [data-topic-color="blue"] { --topic-color: var(--topic-blue); }

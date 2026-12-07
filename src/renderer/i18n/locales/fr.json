@@ -4665,6 +4665,59 @@
     "rateLimitWarning": "API GitHub : {remaining} appels restants (reset dans {minutes}min)",
     "rateLimitExhausted": "Limite API GitHub atteinte. Reset à {time}."
   },
+  "autopilot": {
+    "title": "Autopilot",
+    "agent": "Agent",
+    "scopeDefault": "Pack par défaut, pour tous les projets",
+    "scopeProject": "Pack de ce projet",
+    "onDuty": "En service : {count}",
+    "offShift": "Fin de service",
+    "endShift": "Fin de service",
+    "startShift": "Reprendre le service",
+    "offShiftBanner": "Fin de service : aucun agent ne propose rien, chaque demande t’attend.",
+    "add": "Ajouter un agent",
+    "addTitle": "Ajouter un agent",
+    "templates": "Modèles",
+    "custom": "Ton propre agent",
+    "customName": "Nom",
+    "customInstructions": "Ce qu’il doit faire, avec tes mots : quand répondre, comment, quoi refuser",
+    "customKinds": "Répond aux :",
+    "addCustom": "Ajouter cet agent",
+    "customInvalid": "Donne-lui un nom, des instructions et au moins une chose à laquelle répondre.",
+    "remove": "Retirer de ce pack",
+    "turnOn": "Activer",
+    "turnOff": "Désactiver",
+    "asleep": "En sommeil",
+    "readyCount": "{count} t’attendent",
+    "thinking": "Réfléchit…",
+    "stats": "Pris tel quel : {right} sur {proposed}",
+    "statsNone": "Aucune proposition pour l’instant",
+    "mode": {
+      "ask": "ASK",
+      "auto": "AUTO"
+    },
+    "kind": {
+      "question": "Questions",
+      "plan": "Plans"
+    },
+    "template": {
+      "navigator": {
+        "name": "Navigateur",
+        "description": "Tient le cap que tu as fixé : répond aux questions et aux plans d’une session comme tu le ferais, pour que tu confirmes."
+      }
+    },
+    "proposal": {
+      "thinking": "{agent} réfléchit…",
+      "abstained": "{agent} n’a pas de réponse à proposer",
+      "failed": "{agent} n’a pas pu répondre",
+      "suggests": "propose :",
+      "confirm": "Confirmer",
+      "dismiss": "Écarter",
+      "dismissTitle": "Pas ce que je répondrais : la demande reste à moi",
+      "approve": "Valider le plan",
+      "revise": "Revoir le plan : {feedback}"
+    }
+  },
   "automation": {
     "tab": "Automatisations",
     "card": {
