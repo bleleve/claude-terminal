@@ -1146,19 +1146,14 @@
 }
 
 /* What the group's sessions are doing, at the end of its chip so a folded
-   group still says it: a pulse while one works, a dot for a result to read,
-   and the number waiting on the user in the dashboard badge's colours. On a
-   dark inset, since a green or orange dot would vanish on a chip of the same
-   colour. */
+   group still says it, drawn in the chip's own ink so it reads on every topic
+   colour: a pulsing dot while one works, a ring for a result nobody has read,
+   and a round badge counting those waiting on the user, red when one failed. */
 .topic-chip-state {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: var(--bg-primary);
 }
 
 .topic-chip-state[hidden] {
@@ -1167,6 +1162,7 @@
 
 .topic-state-working,
 .topic-state-unread {
+  box-sizing: border-box;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -1174,20 +1170,20 @@
 }
 
 .topic-state-working {
-  background: var(--accent);
+  background: var(--topic-label-text);
   animation: pulse 1.5s infinite;
 }
 
 .topic-state-unread {
-  background: var(--success);
+  border: 1.5px solid var(--topic-label-text);
 }
 
 .topic-state-waiting {
   min-width: 14px;
   padding: 0 3px;
   border-radius: 7px;
-  background: var(--warning);
-  color: var(--bg-primary);
+  background: var(--topic-label-text);
+  color: var(--topic-color, var(--accent));
   font-size: var(--font-2xs);
   font-weight: 700;
   line-height: 14px;
@@ -1197,6 +1193,7 @@
 
 .topic-state-waiting.error {
   background: var(--danger);
+  color: var(--topic-label-text);
 }
 
 /* A topic's pilot leads its group, a pilot's wings in the topic's colour before its name. */
