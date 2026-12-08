@@ -217,7 +217,7 @@ describe('TerminalManager tab topics', () => {
   const tabEl = (id) => document.querySelector(`.terminal-tab[data-id="${id}"]`);
   /** The bar as the user reads it: `[Name]` for a label, the id for a tab. */
   const bar = () => Array.from(document.getElementById('terminals-tabs').children)
-    .map(el => (el.classList.contains('tab-group-label') ? `[${el.textContent}]` : el.dataset.id));
+    .map(el => (el.classList.contains('tab-group-label') ? `[${el.querySelector('.topic-chip-name').textContent}]` : el.dataset.id));
   const A = { id: 'a', name: 'Auth' };
   const B = { id: 'b', name: 'Billing' };
 
@@ -361,13 +361,29 @@ describe('TerminalManager tab topics', () => {
       expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(true);
     });
 
-    test('with nothing outside the group, it does not fold', () => {
+    test('with nothing outside the group, it folds all the same and the active tab stays beside its chip', () => {
       seedTab('t1'); seedTab('t2');
       manager.setTabTopic('t1', A);
       manager.setTabTopic('t2', A);
+      const activate = jest.spyOn(manager, 'setActiveTerminal');
       state.setActiveTerminal('t1');
-      expect(manager.toggleTopicCollapsed('a')).toBe(false);
-      expect(tabEl('t2').classList.contains('topic-collapsed')).toBe(false);
+      expect(manager.toggleTopicCollapsed('a')).toBe(true);
+      expect(activate).not.toHaveBeenCalled();
+      expect(tabEl('t2').classList.contains('topic-collapsed')).toBe(true);
+      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(false);
+      expect(document.querySelector('.tab-group-label').classList.contains('collapsed')).toBe(true);
+    });
+
+    test('the last open group folds when every other tab sits in a folded group', () => {
+      seedTab('t1'); seedTab('t2'); seedTab('t3');
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', B);
+      manager.setTabTopic('t3', B);
+      state.setActiveTerminal('t1');
+      manager.toggleTopicCollapsed('b');
+      expect(manager.toggleTopicCollapsed('a')).toBe(true);
+      expect(manager.listTopics().every(tp => tp.collapsed)).toBe(true);
+      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(false); // the active tab never hides
     });
 
     test('reaching a tab of a folded group unfolds it, and that is saved too', () => {
@@ -424,6 +440,55 @@ describe('TerminalManager tab topics', () => {
       manager.renameTopic('a', 'Login');
       expect(state.getTerminal('t1').topic).toEqual({ id: 'a', name: 'Login', color: 'blue', collapsed: true });
       expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(true);
+    });
+  });
+
+  describe("the group's chip", () => {
+    const label = () => document.querySelector('.tab-group-label');
+    const states = () => Array.from(label().querySelectorAll('.topic-chip-state > span')).map(el => el.className + (el.textContent ? `:${el.textContent}` : ''));
+    const frame = () => new Promise(r => setTimeout(r, 0));
+
+    test('it counts the sessions, folded or not', () => {
+      seedTab('t0'); seedTab('t1'); seedTab('t2');
+      state.setActiveTerminal('t0');
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      expect(label().querySelector('.topic-chip-count').textContent).toBe('2');
+      manager.toggleTopicCollapsed('a');
+      expect(label().querySelector('.topic-chip-count').textContent).toBe('2');
+      expect(label().querySelector('.topic-chip-state').hidden).toBe(true); // nothing going on
+    });
+
+    test('it says who works, who has a result to read and how many wait on the user', () => {
+      seedTab('t1', { mode: 'chat', status: 'working' });
+      seedTab('t2', { mode: 'chat', unseenResultAt: 1 });
+      seedTab('t3', { mode: 'chat', pendingPermission: { tool: 'AskUserQuestion' } });
+      seedTab('t4', { mode: 'chat', pendingPermission: { tool: 'ExitPlanMode' } });
+      for (const id of ['t1', 't2', 't3', 't4']) manager.setTabTopic(id, A);
+      expect(states()).toEqual(['topic-state-working', 'topic-state-unread', 'topic-state-waiting:2']);
+      expect(label().title).toContain('Sessions: 4 · Waiting on you: 2 · Working: 1 · Results to read: 1');
+      expect(label().getAttribute('aria-label')).toBe('Auth, Sessions: 4 · Waiting on you: 2 · Working: 1 · Results to read: 1');
+    });
+
+    test('a session that failed turns the badge red', () => {
+      seedTab('t1', { mode: 'chat', attention: 'error' });
+      manager.setTabTopic('t1', A);
+      expect(states()).toEqual(['topic-state-waiting error:1']);
+    });
+
+    test('it follows the sessions as they change, without redrawing the bar', async () => {
+      seedTab('t0'); seedTab('t1', { mode: 'chat' });
+      state.setActiveTerminal('t0');
+      manager.setTabTopic('t1', A);
+      manager.toggleTopicCollapsed('a');
+      const before = label();
+      state.updateTerminal('t1', { pendingPermission: { tool: 'AskUserQuestion' } });
+      await frame();
+      expect(label()).toBe(before);
+      expect(states()).toEqual(['topic-state-waiting:1']);
+      state.updateTerminal('t1', { pendingPermission: null, status: 'working' });
+      await frame();
+      expect(states()).toEqual(['topic-state-working']);
     });
   });
 
