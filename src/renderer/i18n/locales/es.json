@@ -4862,20 +4862,17 @@
     "statsNone": "Sin propuestas todavía",
     "aloneToday": "Respondidas solo hoy: {count}",
     "land": {
-      "tickets": "{keys} → Done",
       "sessions": "Sesiones a cerrar: {count}",
       "worktrees": "Worktrees a quitar: {count}",
       "kept": "Conservados (con cambios o en uso): {count}",
       "landed": "{agent} aterrizó {topic}",
       "closed": "Sesiones cerradas: {count}",
       "removed": "Worktrees quitados: {count}",
-      "moved": "{keys} pasados a Done",
       "keptDirs": "Conservados: {dirs}",
-      "ticketErrors": "No se pudo mover {keys}",
       "sessionNames": "Sesiones: {names}",
       "cleanup": "También se van sus procesos, stacks de Docker y ramas fusionadas",
       "pilotWhyTickets": "Sus tickets están todos hechos",
-      "pilotWhyPrs": "Sus pull requests están fusionadas",
+      "pilotWhyPrs": "No tiene ticket y sus pull requests están fusionadas",
       "finishedTitle": "{agent} cerró las sesiones terminadas de {topic}",
       "pilotTitle": "{agent} cerró la piloto de {topic}",
       "processes": "Procesos detenidos: {count}",
@@ -4952,7 +4949,7 @@
     "kind": {
       "question": "Preguntas",
       "plan": "Planes",
-      "landed": "Temas fusionados",
+      "landed": "Temas terminados",
       "pr": "Pull requests"
     },
     "template": {
@@ -4962,7 +4959,7 @@
       },
       "ground-crew": {
         "name": "Personal de tierra",
-        "description": "Despeja la pista tras el aterrizaje: cuando todas las PR de un tema están fusionadas, lo cierra, quita sus worktrees fusionados y pasa sus tickets a Done."
+        "description": "Despeja la pista tras el aterrizaje: cierra las sesiones de un tema cuando sus tickets están todos terminados (para una sesión sin ticket, cuando sus PR están fusionadas) y quita sus worktrees fusionados. Nunca cambia el estado de un ticket."
       },
       "mechanic": {
         "name": "Mecánico",

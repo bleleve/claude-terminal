@@ -4862,20 +4862,17 @@
     "statsNone": "Nenhuma proposta ainda",
     "aloneToday": "Respondidas sozinho hoje: {count}",
     "land": {
-      "tickets": "{keys} → Done",
       "sessions": "Sessões a fechar: {count}",
       "worktrees": "Worktrees a remover: {count}",
       "kept": "Mantidos (com alterações ou em uso): {count}",
       "landed": "{agent} pousou {topic}",
       "closed": "Sessões fechadas: {count}",
       "removed": "Worktrees removidos: {count}",
-      "moved": "{keys} movidos para Done",
       "keptDirs": "Mantidos: {dirs}",
-      "ticketErrors": "Não foi possível mover {keys}",
       "sessionNames": "Sessões: {names}",
       "cleanup": "Seus processos, stacks Docker e branches mesclados também vão",
       "pilotWhyTickets": "Seus tickets estão todos feitos",
-      "pilotWhyPrs": "Suas pull requests estão mescladas",
+      "pilotWhyPrs": "Não tem ticket, e suas pull requests estão mescladas",
       "finishedTitle": "{agent} fechou as sessões concluídas de {topic}",
       "pilotTitle": "{agent} fechou a piloto de {topic}",
       "processes": "Processos parados: {count}",
@@ -4952,7 +4949,7 @@
     "kind": {
       "question": "Perguntas",
       "plan": "Planos",
-      "landed": "Tópicos mesclados",
+      "landed": "Tópicos concluídos",
       "pr": "Pull requests"
     },
     "template": {
@@ -4962,7 +4959,7 @@
       },
       "ground-crew": {
         "name": "Equipe de solo",
-        "description": "Libera a pista após o pouso: quando todas as PRs de um tópico estão mescladas, fecha-o, remove seus worktrees mesclados e move seus tickets para Done."
+        "description": "Libera a pista após o pouso: fecha as sessões de um tópico quando seus tickets estão todos concluídos (para uma sessão sem ticket, quando suas PRs estão mescladas) e remove seus worktrees mesclados. Nunca muda o estado de um ticket."
       },
       "mechanic": {
         "name": "Mecânico",

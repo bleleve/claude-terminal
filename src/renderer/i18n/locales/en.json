@@ -4862,20 +4862,17 @@
     "statsNone": "No proposal yet",
     "aloneToday": "Answered alone today: {count}",
     "land": {
-      "tickets": "{keys} → Done",
       "sessions": "Sessions to close: {count}",
       "worktrees": "Worktrees to remove: {count}",
       "kept": "Kept (changes or in use): {count}",
       "landed": "{agent} landed {topic}",
       "closed": "Sessions closed: {count}",
       "removed": "Worktrees removed: {count}",
-      "moved": "{keys} moved to Done",
       "keptDirs": "Kept: {dirs}",
-      "ticketErrors": "Could not move {keys}",
       "sessionNames": "Sessions: {names}",
       "cleanup": "Their processes, Docker stacks and merged branches go too",
       "pilotWhyTickets": "Its tickets are all done",
-      "pilotWhyPrs": "Its pull requests are merged",
+      "pilotWhyPrs": "It has no ticket, and its pull requests are merged",
       "finishedTitle": "{agent} closed the finished sessions of {topic}",
       "pilotTitle": "{agent} closed the pilot of {topic}",
       "processes": "Processes stopped: {count}",
@@ -4952,7 +4949,7 @@
     "kind": {
       "question": "Questions",
       "plan": "Plans",
-      "landed": "Merged topics",
+      "landed": "Finished topics",
       "pr": "Pull requests"
     },
     "template": {
@@ -4962,7 +4959,7 @@
       },
       "ground-crew": {
         "name": "Ground crew",
-        "description": "Clears the runway after landing: once a topic’s pull requests are all merged, closes it, removes its merged worktrees and moves its tickets to Done."
+        "description": "Clears the runway after landing: closes a topic’s sessions once their tickets are all done (for a session without a ticket, once its pull requests are merged) and removes their merged worktrees. It never changes a ticket’s state."
       },
       "mechanic": {
         "name": "Mechanic",

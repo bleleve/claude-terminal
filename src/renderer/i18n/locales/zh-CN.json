@@ -4862,20 +4862,17 @@
     "statsNone": "暂无建议",
     "aloneToday": "今日自行回答：{count}",
     "land": {
-      "tickets": "{keys} → Done",
       "sessions": "待关闭会话：{count}",
       "worktrees": "待移除工作树：{count}",
       "kept": "保留（有改动或在用）：{count}",
       "landed": "{agent} 已让 {topic} 落地",
       "closed": "已关闭会话：{count}",
       "removed": "已移除工作树：{count}",
-      "moved": "{keys} 已移至 Done",
       "keptDirs": "已保留：{dirs}",
-      "ticketErrors": "无法移动 {keys}",
       "sessionNames": "会话：{names}",
       "cleanup": "其进程、Docker 栈和已合并的分支也会一并清理",
       "pilotWhyTickets": "它的工单都已完成",
-      "pilotWhyPrs": "它的拉取请求已合并",
+      "pilotWhyPrs": "它没有工单，且其拉取请求已合并",
       "finishedTitle": "{agent} 已关闭 {topic} 中已完成的会话",
       "pilotTitle": "{agent} 已关闭 {topic} 的领航会话",
       "processes": "已停止的进程：{count}",
@@ -4952,7 +4949,7 @@
     "kind": {
       "question": "问题",
       "plan": "计划",
-      "landed": "已合并的主题",
+      "landed": "已完成的主题",
       "pr": "拉取请求"
     },
     "template": {
@@ -4962,7 +4959,7 @@
       },
       "ground-crew": {
         "name": "地勤",
-        "description": "落地后清理跑道：主题的拉取请求全部合并后，关闭该主题，移除已合并的工作树，并将其工单移至 Done。"
+        "description": "落地后清理跑道：主题中会话的工单全部完成后关闭这些会话（没有工单的会话则在其拉取请求合并后关闭），并移除已合并的工作树。它从不更改工单状态。"
       },
       "mechanic": {
         "name": "机械师",

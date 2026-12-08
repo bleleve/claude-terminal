@@ -4862,20 +4862,17 @@
     "statsNone": "Belum ada usulan",
     "aloneToday": "Dijawab sendiri hari ini: {count}",
     "land": {
-      "tickets": "{keys} → Done",
       "sessions": "Sesi yang ditutup: {count}",
       "worktrees": "Worktree yang dihapus: {count}",
       "kept": "Dipertahankan (berubah atau dipakai): {count}",
       "landed": "{agent} mendaratkan {topic}",
       "closed": "Sesi ditutup: {count}",
       "removed": "Worktree dihapus: {count}",
-      "moved": "{keys} dipindahkan ke Done",
       "keptDirs": "Dipertahankan: {dirs}",
-      "ticketErrors": "Tidak dapat memindahkan {keys}",
       "sessionNames": "Sesi: {names}",
       "cleanup": "Proses, stack Docker, dan branch yang sudah di-merge ikut dibersihkan",
       "pilotWhyTickets": "Semua tiketnya selesai",
-      "pilotWhyPrs": "Pull request-nya sudah di-merge",
+      "pilotWhyPrs": "Tidak punya tiket, dan pull request-nya sudah di-merge",
       "finishedTitle": "{agent} menutup sesi {topic} yang sudah selesai",
       "pilotTitle": "{agent} menutup pilot {topic}",
       "processes": "Proses dihentikan: {count}",
@@ -4952,7 +4949,7 @@
     "kind": {
       "question": "Pertanyaan",
       "plan": "Rencana",
-      "landed": "Topik yang di-merge",
+      "landed": "Topik selesai",
       "pr": "Pull request"
     },
     "template": {
@@ -4962,7 +4959,7 @@
       },
       "ground-crew": {
         "name": "Kru darat",
-        "description": "Membersihkan landasan setelah mendarat: setelah semua PR sebuah topik di-merge, menutupnya, menghapus worktree yang sudah di-merge, dan memindahkan tiketnya ke Done."
+        "description": "Membersihkan landasan setelah mendarat: menutup sesi sebuah topik setelah semua tiketnya selesai (untuk sesi tanpa tiket, setelah PR-nya di-merge) dan menghapus worktree yang sudah di-merge. Tidak pernah mengubah status tiket."
       },
       "mechanic": {
         "name": "Mekanik",

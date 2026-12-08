@@ -4862,20 +4862,17 @@
     "statsNone": "Aucune proposition pour l’instant",
     "aloneToday": "Répondu seul aujourd’hui : {count}",
     "land": {
-      "tickets": "{keys} → Done",
       "sessions": "Sessions à fermer : {count}",
       "worktrees": "Worktrees à retirer : {count}",
       "kept": "Gardés (modifiés ou utilisés) : {count}",
       "landed": "{agent} a fait atterrir {topic}",
       "closed": "Sessions fermées : {count}",
       "removed": "Worktrees retirés : {count}",
-      "moved": "{keys} passés en Done",
       "keptDirs": "Gardés : {dirs}",
-      "ticketErrors": "Impossible de déplacer {keys}",
       "sessionNames": "Sessions : {names}",
       "cleanup": "Leurs processus, stacks Docker et branches mergées partent aussi",
       "pilotWhyTickets": "Ses tickets sont tous faits",
-      "pilotWhyPrs": "Ses pull requests sont mergées",
+      "pilotWhyPrs": "Pas de ticket, et ses pull requests sont mergées",
       "finishedTitle": "{agent} a fermé les sessions terminées de {topic}",
       "pilotTitle": "{agent} a fermé la pilote de {topic}",
       "processes": "Processus arrêtés : {count}",
@@ -4952,7 +4949,7 @@
     "kind": {
       "question": "Questions",
       "plan": "Plans",
-      "landed": "Topics mergés",
+      "landed": "Topics terminés",
       "pr": "Pull requests"
     },
     "template": {
@@ -4962,7 +4959,7 @@
       },
       "ground-crew": {
         "name": "Équipe au sol",
-        "description": "Dégage la piste après l’atterrissage : quand toutes les PR d’un topic sont mergées, le ferme, retire ses worktrees mergés et passe ses tickets en Done."
+        "description": "Dégage la piste après l’atterrissage : ferme les sessions d’un topic une fois leurs tickets tous terminés (pour une session sans ticket, une fois ses PR mergées) et retire leurs worktrees mergés. Elle ne change jamais l’état d’un ticket."
       },
       "mechanic": {
         "name": "Mécanicien",

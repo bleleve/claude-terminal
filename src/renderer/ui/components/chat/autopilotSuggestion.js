@@ -42,7 +42,7 @@ function proposalSummary(p) {
 
 /**
  * What a proposal will do beyond its one line: for the Ground crew's landing,
- * the tickets it moves and what it closes, removes and keeps. Drawn as a
+ * why it can go and what it closes, removes and keeps. Drawn as a
  * quiet list under the line, across the whole card, so the board's narrow
  * column does not squeeze it beside the companion.
  */
@@ -56,7 +56,6 @@ function proposalSteps(p) {
   if (prop.why) steps.push(t(prop.why === 'prs' ? 'autopilot.land.pilotWhyPrs' : 'autopilot.land.pilotWhyTickets'));
   // A finished session is named: they are the tabs about to close.
   if (Array.isArray(prop.sessions) && prop.decision === 'finish') steps.push(t('autopilot.land.sessionNames', { names: prop.sessions.join(', ') }));
-  if (prop.tickets?.length) steps.push(t('autopilot.land.tickets', { keys: prop.tickets.join(', ') }));
   if (typeof prop.sessions === 'number') steps.push(t('autopilot.land.sessions', { count: prop.sessions }));
   if (prop.worktrees) {
     steps.push(t('autopilot.land.worktrees', { count: prop.worktrees }));

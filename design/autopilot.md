@@ -50,7 +50,7 @@ blocked on.
 |---|---|---|
 | **Navigator** | Answers a session's questions and plans the way the user would | A one-off Claude call, read-only (stage A) |
 | **Mechanic** | Keeps a session's pull requests flying: red CI (once per head commit, after checking main is not red too), branch behind main, conflicts, changes requested | A rule: the prompts the session's Git tab already drafts, sent to the session; an inherited failure is told from the branch's own by reading the base's checks, not by a model |
-| **Ground crew** | Clears the runway after landing: a topic whose pull requests are all merged is closed, its worktrees removed, its ticket moved to Done | A rule, no model |
+| **Ground crew** | Clears the runway after landing: a topic's sessions close once their tickets are all done (with no ticket, once their pull requests are merged), their worktrees removed. It never moves a ticket | A rule, no model |
 
 This list comes from an existing autopilot made of five agents, triaged for
 a desktop app whose agents react to events instead of running on a schedule:
@@ -111,13 +111,21 @@ stats, trust ladder, log, cap and settled states are kept with the
 Navigator's.
 
 **The Ground crew** clears the runway after each landing, session by session.
-A session of a topic whose pull requests are all done (one merged at least)
-and that rests is finished:
+A session of a topic that rests is finished when its work is over:
 
-1. its linked tickets move to the first Done state their tracker offers (one
-   already done or canceled is left alone);
-2. its tab closes;
-3. each worktree it leaves is cleaned and removed: the processes still running
+- **its tickets decide when it has any**: all done or canceled in their
+  tracker (a state the tracker does not give counts as not done), and none of
+  its pull requests still open. A merged pull request is not enough while a
+  ticket stays open: a ticket can wait on purpose (checks due on a date, a
+  rollout to watch), and that work needs the session and its context;
+- **without a ticket, its pull requests decide**: all done, one merged at
+  least.
+
+The crew never changes a ticket's state: the tracker, its integrations or the
+user do. A ticket's state is read at most every five minutes. Then:
+
+1. its tab closes;
+2. each worktree it leaves is cleaned and removed: the processes still running
    in it stopped (a dev server, a watcher), the Docker Compose stacks started
    from it taken down with the images they built, never their volumes; the
    worktree removed, never forced (one with changes, commits not pushed, or a
@@ -126,9 +134,9 @@ and that rests is finished:
    (a squash merge), and the result says so.
 
 Never the topic's **pilot**. Once it is the only session left and its work is
-done (its tickets all done or canceled, or its own pull requests merged),
-closing it is proposed, and only ever proposed, in AUTO too. Its own tickets
-move with it only when it did the work itself.
+over by the same rule (its tickets all done or canceled; with no ticket, its
+own pull requests merged), closing it is proposed, and only ever proposed, in
+AUTO too.
 
 In ASK each is a proposal on the topic's card on the board, whatever its
 column, since other sessions of the topic may still work or wait; in AUTO the
