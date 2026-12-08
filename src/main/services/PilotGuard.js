@@ -19,6 +19,11 @@
  * (2026-12-08). What tells the Ground crew a session's work is over is its
  * tickets, not a count of pull requests (renderer/services/AutopilotCrew.js).
  *
+ * The same hook stamps the calling tab on `terminal_create`, so a session
+ * another one opens joins its caller's topic (renderer/features/mcpTabCreate.js):
+ * the server cannot tell that either. The stamp changes the input only; the
+ * call still goes through the session's permissions.
+ *
  * Whether a tab has a pilot is asked of the renderer when it matters, not
  * fixed at start: a topic can get its pilot after its sessions started. A
  * failure here never blocks a session: the hook then lets the call through,
@@ -28,6 +33,7 @@
 /** Only these reach the hook; the CLI matches the pattern against the tool name. */
 const MATCHER = 'mcp__.*';
 const REPORT_TOOL = /^mcp__.+__pilot_report$/;
+const CREATE_TOOL = /^mcp__.+__terminal_create$/;
 const MAX_TEXT = 4000;
 
 const clip = (s, n = MAX_TEXT) => {
@@ -38,6 +44,10 @@ const clip = (s, n = MAX_TEXT) => {
 const isReportTool = (toolName) => typeof toolName === 'string' && REPORT_TOOL.test(toolName);
 
 const allow = (updatedInput) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput } });
+// The input changed and nothing decided: the call goes through the session's
+// permissions as it would have (the CLI applies an `updatedInput` that comes
+// without a `permissionDecision` and runs its usual checks).
+const stamp = (updatedInput) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput } });
 
 /**
  * @param {object} deps
@@ -59,6 +69,14 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         if (!ctx.tabId) return {};
         const toolName = input?.tool_name;
         const toolInput = input?.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
+
+        // A session opening another: say which tab asks, so the new one can
+        // join its topic. Stamped, never allowed: opening a session stays
+        // subject to this session's permissions.
+        if (typeof toolName === 'string' && CREATE_TOOL.test(toolName)) {
+          return stamp({ ...toolInput, callerTabId: ctx.tabId });
+        }
+
         if (!isReportTool(toolName)) return {};
 
         // A session outside any topic may name the one it works for.
