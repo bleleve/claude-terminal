@@ -102,7 +102,9 @@ describe('Database', () => {
 
 describe('Control Tower', () => {
   test('with no session, starts one on a click and never before', () => {
-    const src = require('fs').readFileSync(require('path').join(__dirname, '../../src/renderer/ui/panels/ControlTowerPanel.js'), 'utf8');
+    // A Windows checkout has CRLF line ends: without this, the end of the
+    // function is never found and the rest of the file is read as its body.
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../../src/renderer/ui/panels/ControlTowerPanel.js'), 'utf8').replace(/\r\n/g, '\n');
     const start = src.indexOf('function _mountEmptyState(');
     const body = src.slice(start, src.indexOf('\n}\n', start));
     // The spawn modal and the project wizard are only reached through onClick.
