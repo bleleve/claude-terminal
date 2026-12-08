@@ -995,6 +995,100 @@ body.platform-darwin .titlebar-drag {
   line-height: 1.5;
 }
 
+/* The "your move" board in one line, above the footer (SidebarCompanion.js).
+   It takes the footer's place at the bottom of the column: the footer follows. */
+.sidebar-companion {
+  margin-top: auto;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+.sidebar-companion:empty {
+  display: none;
+}
+
+.sidebar-companion-face {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.sidebar-companion-badge {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--bg-primary);
+  font-size: var(--font-2xs);
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.sidebar-companion-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sidebar-companion-line,
+.sidebar-companion-top {
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.sidebar-companion-line {
+  font-size: var(--font-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sidebar-companion[data-state="asleep"] .sidebar-companion-line {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.sidebar-companion-top {
+  font-size: var(--font-2xs);
+  color: var(--text-secondary);
+}
+
+.sidebar-companion-line:hover,
+.sidebar-companion-top:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.sidebar.collapsed .sidebar-companion {
+  justify-content: center;
+  padding: 8px 6px;
+}
+
+.sidebar.collapsed .sidebar-companion-body {
+  display: none;
+}
+
 .sidebar-footer {
   margin-top: auto;
   padding: 6px 10px;

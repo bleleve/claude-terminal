@@ -4666,6 +4666,11 @@
     "rateLimitWarning": "API do GitHub: {remaining} chamadas restantes (reinicia em {minutes}min)",
     "rateLimitExhausted": "Limite de requisições da API do GitHub atingido. Reinicia às {time}."
   },
+  "sidebarCompanion": {
+    "working": "Agentes trabalhando: {count}",
+    "openBoard": "Abrir o quadro",
+    "openTop": "Abrir esta aba"
+  },
   "autopilot": {
     "title": "Autopilot",
     "agent": "Agente",
