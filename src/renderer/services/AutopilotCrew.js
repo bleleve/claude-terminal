@@ -1,7 +1,16 @@
 /**
  * The Autopilot's crew (design/autopilot.md): the agents that watch topics
- * and pull requests rather than a prompt a session waits on. This stage: the
- * Ground crew, which clears the runway after landing.
+ * and pull requests rather than a prompt a session waits on. The Mechanic
+ * keeps a session's pull requests flying; the Ground crew clears the runway
+ * after landing.
+ *
+ * The Mechanic looks at each resting chat session's pull requests. One that
+ * needs the session (a red check, conflicts, its base to bring in, changes
+ * requested) gets the prompt the session's Git tab drafts for it, sent to the
+ * session: on Confirm in ASK, by itself in AUTO, one at a time per session.
+ * A red check main fails too is not the branch's to fix: it says so and
+ * sends nothing. Each state is asked once: a red check, conflicts or a base
+ * per head commit, changes requested per review.
  *
  * A topic lands when every pull request its sessions opened is merged and
  * none of its sessions works or waits. The Ground crew then proposes, in one
@@ -37,12 +46,16 @@
 const A = require('../../shared/autopilot');
 const { t } = require('../i18n');
 const { autopilotState, proposalFor } = require('../state/autopilot.state');
-const { buildCards } = require('./dashboard/moves');
+const { buildCards, sessionPrRows } = require('./dashboard/moves');
 
 const TICK_MS = 60 * 1000;
 const SETTLE_MS = 3000;
 const HOUR_MS = 60 * 60 * 1000;
 const FINISHED = ['done', 'canceled'];
+/** What the Mechanic answers, in the order the Git tab ranks them. */
+const MECHANIC_CODES = ['conflicts', 'ciFailed', 'changesRequested', 'behind'];
+/** How long a base's checks are trusted before they are read again. */
+const BASE_TTL_MS = 5 * 60 * 1000;
 
 const api = () => window.electron_api;
 const terminalsState = () => require('../state/terminals.state').terminalsState;
@@ -55,6 +68,16 @@ let _unsubscribe = [];
 let _lastStore = null;
 /** Keys whose proposal was counted this session: "proposed" once per state. */
 const _counted = new Set();
+/**
+ * Keys settled here this session (done, or turned down). Main remembers them
+ * too (`seen`), but its answer can land after the next pass: without this a
+ * prompt could be sent twice.
+ */
+const _settled = new Set();
+const settled = (store, key) => _settled.has(key) || !!store.seen?.[key];
+function settle(key) { _settled.add(key); }
+/** `${repo}@${base}` -> { at, failing: Set<string>|null }: the base's red checks. */
+const _baseChecks = new Map();
 
 // ── Reading the tabs ─────────────────────────────────────────────────────────
 
@@ -242,6 +265,178 @@ function report(label, plan, out) {
   } catch (e) { /* no toast in tests without a DOM */ }
 }
 
+// ── The Mechanic ─────────────────────────────────────────────────────────────
+
+const remoteUrlOf = (pr) => `https://${new URL(pr.url).host}/${pr.repo}`;
+
+/**
+ * What a pull request's state is, for "once per state": a red check,
+ * conflicts or a base per head commit (a push is a new try); changes
+ * requested per review, since the request stands until the reviewer looks
+ * again, whatever the session pushes meanwhile.
+ */
+function prKey(pr, code) {
+  if (code === 'changesRequested') {
+    const reviews = (pr.reviews?.decisions || []).filter((d) => d.state === 'CHANGES_REQUESTED').map((d) => d.url || `${d.user}:${d.body || ''}`);
+    return `pr:${pr.url}:review:${hash(reviews.sort().join('|'))}`;
+  }
+  return `pr:${pr.url}@${pr.headSha || pr.updatedAt || ''}:${code}`;
+}
+
+/** A session's pull requests that need it, most pressing first. */
+function mechanicRows(td, overviewOf) {
+  return sessionPrRows(overviewOf(td))
+    .filter((r) => r.kind === 'pr' && r.pr?.url && r.pr.repo && MECHANIC_CODES.includes(r.verdict.code))
+    .sort((a, b) => MECHANIC_CODES.indexOf(a.verdict.code) - MECHANIC_CODES.indexOf(b.verdict.code));
+}
+
+/** The checks failing on a base's head, or null when they could not be read. */
+async function failingOnBase(pr, now = Date.now()) {
+  const base = pr.baseRef || 'main';
+  const cacheKey = `${pr.repo}@${base}`;
+  const hit = _baseChecks.get(cacheKey);
+  if (hit && now - hit.at < BASE_TTL_MS) return hit.failing;
+  let failing = null;
+  try {
+    const res = await api()?.github?.checkRuns?.({ remoteUrl: remoteUrlOf(pr), ref: base });
+    if (res?.success && res.authenticated !== false && !res.error) {
+      failing = new Set((res.checkRuns || []).filter((c) => ['failure', 'timed_out'].includes(c.conclusion)).map((c) => c.name));
+    }
+  } catch (e) { /* unknown: the branch's failure is then assumed its own */ }
+  _baseChecks.set(cacheKey, { at: now, failing });
+  return failing;
+}
+
+/**
+ * What the Mechanic would send for a row: the Git tab's own prompt, with the
+ * log of the failing check or the reviewers' comments when GitHub gives them.
+ * For a red check main fails too, `inherited` instead: nothing to send.
+ */
+async function mechanicPlan(row) {
+  const { pr, verdict } = row;
+  const dir = row.ws?.dir || null;
+  const prompts = require('../ui/components/chat/sessionPrs');
+  const base = pr.baseRef || 'main';
+  if (verdict.code === 'conflicts') return { prompt: prompts.conflictsPrompt({ pr, dir }) };
+  if (verdict.code === 'behind') return { prompt: prompts.behindPrompt({ pr, dir }) };
+  if (verdict.code === 'changesRequested') {
+    let comments = null;
+    try {
+      const res = await api().github.prComments({ remoteUrl: remoteUrlOf(pr), pullNumber: pr.number });
+      if (res?.success && res.authenticated !== false && !res.error) comments = res.comments || [];
+    } catch (e) { /* the prompt points at the pull request instead */ }
+    return { prompt: prompts.reviewPrompt({ pr, comments, dir }) };
+  }
+  const failing = pr.checks?.failing || [];
+  const onBase = await failingOnBase(pr);
+  const own = onBase ? failing.filter((c) => !onBase.has(c.name)) : failing;
+  if (failing.length && !own.length) return { inherited: { base, checks: failing.map((c) => c.name) } };
+  const check = own.find((c) => c.jobId) || own[0] || { name: verdict.params?.name || 'CI' };
+  let logs = null;
+  if (check.jobId) {
+    try {
+      const res = await api().github.jobLogs(remoteUrlOf(pr), check.jobId);
+      logs = res?.logs || null;
+    } catch (e) { /* the prompt points at the check instead */ }
+  }
+  const { fixPrompt } = require('../ui/components/chat/gitTab');
+  return { prompt: fixPrompt({ pr, check, logs, dir }), check: check.name };
+}
+
+/** Send a prompt to a session as an agent would (tab_send): the user's focus stays put. */
+function sendPrompt(plan) {
+  const terminals = terminalsState().get().terminals;
+  const entry = [...terminals.entries()].find(([id]) => String(id) === String(plan.tabId));
+  const td = entry?.[1];
+  if (!td || isBusy(td)) return false;
+  if (td.tabId) {
+    const res = require('../ui/components/TerminalManager').sendToTab(td.tabId, plan.prompt, { background: true });
+    return res?.ok === true;
+  }
+  if (typeof td.chatView?.sendMessage !== 'function') return false;
+  td.chatView.sendMessage(plan.prompt, [], [], { background: true });
+  return true;
+}
+
+function mechanicProposal(key, row, tabId, td, agent, projectId, plan) {
+  return {
+    requestId: key,
+    projectId,
+    agentId: agent.id,
+    template: agent.template,
+    agentName: agent.name || null,
+    kind: 'pr',
+    status: plan.inherited ? 'inherited' : 'ready',
+    held: null,
+    proposal: {
+      decision: plan.inherited ? 'inherited' : 'send',
+      code: row.verdict.code,
+      session: td.name || td.project?.name || '',
+      check: plan.check || null,
+      base: row.pr.baseRef || 'main',
+      inherited: plan.inherited || null,
+      pr: { number: row.pr.number, title: row.pr.title || '', url: row.pr.url },
+    },
+    plan: { ...plan, tabId },
+    at: Date.now(),
+  };
+}
+
+/** The Mechanic's proposal standing for a pull request, or null: the board's PR line shows it. */
+function proposalForPr(url) {
+  return url ? crewProposals().find((p) => p.kind === 'pr' && p.proposal?.pr?.url === url) || null : null;
+}
+
+/** One pass of the Mechanic over the resting chat sessions. */
+async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
+  for (const [tabId, td] of terminals) {
+    if (td?.mode !== 'chat' || !td.claudeSessionId) continue;
+    const projectId = projectIdOf(td);
+    const agent = A.agentFor(store, projectId, 'pr');
+    // A session at work is on it already; it is looked at again once it rests.
+    if (!agent || isBusy(td)) continue;
+    let sent = false;
+    for (const row of mechanicRows(td, overviewOf)) {
+      const key = prKey(row.pr, row.verdict.code);
+      if (settled(store, key)) continue;
+      standing.add(key);
+      let p = proposalFor(key);
+      // Main's red may have cleared: an inherited failure is looked at again.
+      if (!p || (p.status === 'inherited' && now - p.at > BASE_TTL_MS)) {
+        p = mechanicProposal(key, row, tabId, td, agent, projectId, await mechanicPlan(row));
+        setProposal(p);
+        if (p.status === 'ready' && !_counted.has(key)) {
+          _counted.add(key);
+          api()?.autopilot?.crewRecord?.({ projectId, agentId: agent.id, outcome: 'proposed', key });
+        }
+      }
+      // One prompt at a time: the session works on it, the next waits for it to rest.
+      if (p.status !== 'ready' || agent.mode !== 'auto' || sent) continue;
+      if (A.handledSince(store.log, agent.id, now - HOUR_MS) >= A.AUTO_CAP_PER_HOUR) {
+        if (p.held?.reason !== 'cap') setProposal({ ...p, held: { reason: 'cap', cap: A.AUTO_CAP_PER_HOUR } });
+        continue;
+      }
+      if (!sendPrompt(p.plan)) continue;
+      sent = true;
+      settle(key);
+      dropProposal(key);
+      standing.delete(key);
+      api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'pr', proposal: { decision: 'send', code: p.proposal.code, session: p.proposal.session, check: p.proposal.check, base: p.proposal.base, pr: p.proposal.pr }, key });
+      reportSent(labelOf(agent), p);
+    }
+  }
+}
+
+function reportSent(label, p) {
+  try {
+    require('../ui/components/Toast').showToast({
+      type: 'info',
+      title: t('autopilot.mechanic.sent', { agent: label, session: p.proposal.session }),
+      message: `#${p.proposal.pr.number} ${p.proposal.pr.title}`,
+    });
+  } catch (e) { /* no toast in tests without a DOM */ }
+}
+
 // ── Proposals ────────────────────────────────────────────────────────────────
 
 function crewProposals() {
@@ -269,8 +464,9 @@ function proposalForTopic(topicId) {
 // ── The watch ────────────────────────────────────────────────────────────────
 
 /**
- * Look at every landed topic once: propose, land alone, or let a proposal go
- * when its topic moved on. Reads no pull request itself (tick() does).
+ * Look at every session and topic once: propose, act alone, or let a
+ * proposal go when what it was about moved on. Reads no pull request itself
+ * (tick() does).
  */
 async function evaluate(now = Date.now()) {
   const { store } = autopilotState.get();
@@ -278,6 +474,8 @@ async function evaluate(now = Date.now()) {
   const terminals = terminalsState().get().terminals;
   const overviewOf = board().overviewOf;
   const standing = new Set();
+
+  await evaluateMechanic(store, terminals, overviewOf, standing, now);
 
   for (const card of buildCards(terminals, overviewOf)) {
     if (!card.topic || !card.allMerged) continue;
@@ -287,7 +485,7 @@ async function evaluate(now = Date.now()) {
     // Nobody to land it, or something still runs: nothing to do yet.
     if (!agent || tds.some(isBusy)) continue;
     const key = landingKey(card, terminals, overviewOf);
-    if (store.seen?.[key]) continue;
+    if (settled(store, key)) continue;
     standing.add(key);
     const existing = proposalFor(key);
 
@@ -301,6 +499,7 @@ async function evaluate(now = Date.now()) {
         continue;
       }
       const plan = existing?.plan || await landingPlan(card, terminals, overviewOf);
+      settle(key);
       dropProposal(key);
       standing.delete(key);
       const out = await land(plan);
@@ -311,7 +510,7 @@ async function evaluate(now = Date.now()) {
     if (!existing) await propose(key, card, agent, projectId, terminals, overviewOf, null);
   }
 
-  // A topic that is gone, busy again or no longer landed takes its proposal with it.
+  // What is gone, busy again or no longer the case takes its proposal with it.
   for (const p of crewProposals()) if (!standing.has(p.requestId)) dropProposal(p.requestId);
 }
 
@@ -340,6 +539,16 @@ async function propose(key, card, agent, projectId, terminals, overviewOf, held)
 async function confirm(requestId) {
   const p = proposalFor(requestId);
   if (!p || p.status !== 'ready' || !p.plan) return false;
+  if (p.kind === 'pr') {
+    // The session started working since: the proposal comes back once it rests.
+    if (!sendPrompt(p.plan)) return false;
+    settle(requestId);
+    dropProposal(requestId);
+    api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'unchanged', key: requestId });
+    reportSent(p.agentName || t(`autopilot.template.${p.template}.name`), p);
+    return true;
+  }
+  settle(requestId);
   dropProposal(requestId);
   const out = await land(p.plan);
   api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'unchanged', key: requestId });
@@ -351,6 +560,7 @@ async function confirm(requestId) {
 function dismiss(requestId) {
   const p = proposalFor(requestId);
   if (!p) return false;
+  settle(requestId);
   dropProposal(requestId);
   api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'rejected', key: requestId });
   return true;
@@ -363,7 +573,8 @@ async function tick() {
   try {
     const { store } = autopilotState.get();
     if (!store) return;
-    const watched = (td) => !!td?.topic && !!A.agentFor(store, projectIdOf(td), 'landed');
+    const watched = (td) => (!!td?.topic && !!A.agentFor(store, projectIdOf(td), 'landed'))
+      || (td?.mode === 'chat' && !!A.agentFor(store, projectIdOf(td), 'pr'));
     const terminals = terminalsState().get().terminals;
     if ([...terminals.values()].some(watched)) {
       await board().refreshOverviews(() => {}, { only: watched });
@@ -411,6 +622,8 @@ function _reset() {
   _running = false;
   _lastStore = null;
   _counted.clear();
+  _settled.clear();
+  _baseChecks.clear();
 }
 
 module.exports = {
@@ -424,5 +637,8 @@ module.exports = {
   landingKey,
   land,
   proposalForTopic,
+  proposalForPr,
+  prKey,
+  mechanicPlan,
   _reset,
 };

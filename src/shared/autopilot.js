@@ -25,9 +25,10 @@ const PROMPT_KINDS = ['question', 'plan'];
 /**
  * What the crew watches instead of a prompt, in the renderer, where the
  * topics, tabs and pull requests are (services/AutopilotCrew.js): `landed`, a
- * topic whose pull requests are all merged.
+ * topic whose pull requests are all merged; `pr`, a session's pull request
+ * that needs it (red CI, conflicts, behind its base, changes requested).
  */
-const CREW_KINDS = ['landed'];
+const CREW_KINDS = ['landed', 'pr'];
 const KINDS = [...PROMPT_KINDS, ...CREW_KINDS];
 const MODES = ['ask', 'auto'];
 /** Proposals accepted unchanged in a row before AUTO is suggested. */
@@ -85,6 +86,17 @@ const TEMPLATES = {
   'ground-crew': {
     id: 'ground-crew',
     kinds: ['landed'],
+    rule: true,
+    instructions: '',
+  },
+  // The Mechanic keeps a session's pull requests flying: on a red check (one
+  // main does not fail too), conflicts, a base to bring in or changes
+  // requested, it asks the session to fix it, with the prompt its Git tab
+  // drafts. A rule as well: telling an inherited failure from the branch's
+  // own is a look at the base's checks, not a model's guess.
+  mechanic: {
+    id: 'mechanic',
+    kinds: ['pr'],
     rule: true,
     instructions: '',
   },

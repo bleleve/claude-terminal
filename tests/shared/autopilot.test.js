@@ -25,7 +25,7 @@ describe('agents and packs', () => {
   test('a fresh store holds every template in the default pack, off, on shift', () => {
     const store = A.emptyStore();
     expect(store.onShift).toBe(true);
-    expect(store.defaults.agents.map((a) => [a.id, a.enabled])).toEqual([['navigator', false], ['ground-crew', false]]);
+    expect(store.defaults.agents.map((a) => [a.id, a.enabled])).toEqual([['navigator', false], ['ground-crew', false], ['mechanic', false]]);
   });
 
   test('a stored file is cleaned, and a template it does not know yet joins the default pack', () => {
@@ -36,7 +36,7 @@ describe('agents and packs', () => {
       stats: { 'p1:mine': { proposed: 3, streak: -2, extra: 1 } },
     });
     expect(store.onShift).toBe(false);
-    expect(store.defaults.agents.map((a) => a.id)).toEqual(['mine', 'navigator', 'ground-crew']);
+    expect(store.defaults.agents.map((a) => a.id)).toEqual(['mine', 'navigator', 'ground-crew', 'mechanic']);
     expect(store.projects.p1).toEqual({ overrides: { mine: { enabled: false } }, agents: [] });
     expect(store.stats['p1:mine']).toEqual({ proposed: 3, acceptedUnchanged: 0, changed: 0, rejected: 0, streak: 0 });
   });
@@ -45,8 +45,8 @@ describe('agents and packs', () => {
     const store = A.emptyStore();
     store.defaults.agents[0].enabled = true;
     store.projects.p1 = { overrides: { 'navigator': { enabled: false } }, agents: [A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: 'x', kinds: ['plan'], enabled: true })] };
-    expect(A.packFor(store, 'p1').map((a) => [a.id, a.enabled, a.scope])).toEqual([['navigator', false, 'default'], ['ground-crew', false, 'default'], ['c1', true, 'project']]);
-    expect(A.packFor(store, 'p2').map((a) => [a.id, a.enabled])).toEqual([['navigator', true], ['ground-crew', false]]);
+    expect(A.packFor(store, 'p1').map((a) => [a.id, a.enabled, a.scope])).toEqual([['navigator', false, 'default'], ['ground-crew', false, 'default'], ['mechanic', false, 'default'], ['c1', true, 'project']]);
+    expect(A.packFor(store, 'p2').map((a) => [a.id, a.enabled])).toEqual([['navigator', true], ['ground-crew', false], ['mechanic', false]]);
   });
 
   test('the agent for a prompt: on shift, enabled, taking that kind', () => {

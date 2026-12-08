@@ -4706,6 +4706,14 @@
       "keptDirs": "Conservados: {dirs}",
       "ticketErrors": "No se pudo mover {keys}"
     },
+    "mechanic": {
+      "conflicts": "Pedir a {session} que resuelva los conflictos con {base}",
+      "ciFailed": "Pedir a {session} que arregle el check {check}",
+      "changesRequested": "Pedir a {session} que atienda la revisión",
+      "behind": "Pedir a {session} que integre {base}",
+      "inherited": "{agent}: {checks} también falla en {base}, no le toca a esta rama arreglarlo",
+      "sent": "{agent} volvió a poner a trabajar a {session}"
+    },
     "autoInOne": "AUTO en {project}",
     "autoInMany": "AUTO en {count} proyectos",
     "modeTitle": {
@@ -4765,7 +4773,8 @@
     "kind": {
       "question": "Preguntas",
       "plan": "Planes",
-      "landed": "Temas fusionados"
+      "landed": "Temas fusionados",
+      "pr": "Pull requests"
     },
     "template": {
       "navigator": {
@@ -4775,6 +4784,10 @@
       "ground-crew": {
         "name": "Personal de tierra",
         "description": "Despeja la pista tras el aterrizaje: cuando todas las PR de un tema están fusionadas, lo cierra, quita sus worktrees fusionados y pasa sus tickets a Done."
+      },
+      "mechanic": {
+        "name": "Mecánico",
+        "description": "Mantiene tus PR en vuelo: ante un check en rojo que main no falla también, conflictos, una base que integrar o cambios pedidos, pide a la sesión que lo arregle."
       }
     },
     "proposal": {
