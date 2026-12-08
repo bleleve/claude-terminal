@@ -250,3 +250,25 @@ describe('on the board', () => {
     expect(only(terminals.get(5))).toBe(false);
   });
 });
+
+describe('passes', () => {
+  test('a pass asked for while one runs is not lost: it runs right after', async () => {
+    jest.useFakeTimers();
+    try {
+      setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot' }), tab(2)], active: 1 });
+      let release;
+      Board.refreshOverviews.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+      const first = Crew.tick();
+      await Promise.resolve();
+      Crew.tick(); // asked for while the first one reads the pull requests
+      release(0);
+      await first;
+      expect(Board.refreshOverviews).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(3000);
+      await Promise.resolve();
+      expect(Board.refreshOverviews).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

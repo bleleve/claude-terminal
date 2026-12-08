@@ -69,6 +69,7 @@ const board = () => require('../ui/components/MoveBoard');
 let _timer = null;
 let _settle = null;
 let _running = false;
+let _again = false;
 let _unsubscribe = [];
 let _lastStore = null;
 /** Keys whose proposal was counted this session: "proposed" once per state. */
@@ -638,8 +639,10 @@ function dismiss(requestId) {
 
 /** Read what the crew needs, then look. One pass at a time. */
 async function tick() {
-  if (_running) return;
+  // One pass at a time; one asked for meanwhile runs once this one is done.
+  if (_running) { _again = true; return; }
   _running = true;
+  _again = false;
   try {
     const { store } = autopilotState.get();
     if (!store) return;
@@ -654,6 +657,8 @@ async function tick() {
     console.error('[AutopilotCrew] pass failed:', e.message);
   } finally {
     _running = false;
+    // What this pass did (a session closed) changed the tabs: look again.
+    if (_again) { _again = false; soon(); }
   }
 }
 
@@ -690,6 +695,7 @@ function stop() {
 function _reset() {
   stop();
   _running = false;
+  _again = false;
   _lastStore = null;
   _counted.clear();
   _settled.clear();
