@@ -4866,20 +4866,17 @@
     "statsNone": "Sin propuestas todavía",
     "aloneToday": "Respondidas solo hoy: {count}",
     "land": {
-      "tickets": "{keys} → Done",
       "sessions": "Sesiones a cerrar: {count}",
       "worktrees": "Worktrees a quitar: {count}",
       "kept": "Conservados (con cambios o en uso): {count}",
       "landed": "{agent} aterrizó {topic}",
       "closed": "Sesiones cerradas: {count}",
       "removed": "Worktrees quitados: {count}",
-      "moved": "{keys} pasados a Done",
       "keptDirs": "Conservados: {dirs}",
-      "ticketErrors": "No se pudo mover {keys}",
       "sessionNames": "Sesiones: {names}",
       "cleanup": "También se van sus procesos, stacks de Docker y ramas fusionadas",
       "pilotWhyTickets": "Sus tickets están todos hechos",
-      "pilotWhyPrs": "Sus pull requests están fusionadas",
+      "pilotWhyPrs": "No tiene ticket y sus pull requests están fusionadas",
       "finishedTitle": "{agent} cerró las sesiones terminadas de {topic}",
       "pilotTitle": "{agent} cerró la piloto de {topic}",
       "processes": "Procesos detenidos: {count}",
@@ -4911,6 +4908,7 @@
       "gate": "Te espera: esto toca {gate}",
       "cap": "Te espera: {agent} ya respondió solo {count} veces en esta hora",
       "unread": "Te espera: hay un resultado sin leer",
+      "noTicket": "Espera tu confirmación: sin ticket, nada indica que no venga otra pull request",
       "active": "Te espera: es la pestaña en pantalla",
       "pilot": "Cerrar una piloto siempre se confirma"
     },
@@ -4956,7 +4954,7 @@
     "kind": {
       "question": "Preguntas",
       "plan": "Planes",
-      "landed": "Temas fusionados",
+      "landed": "Temas terminados",
       "pr": "Pull requests"
     },
     "template": {
@@ -4966,7 +4964,7 @@
       },
       "ground-crew": {
         "name": "Personal de tierra",
-        "description": "Despeja la pista tras el aterrizaje: cuando todas las PR de un tema están fusionadas, lo cierra, quita sus worktrees fusionados y pasa sus tickets a Done."
+        "description": "Despeja la pista tras el aterrizaje: cierra las sesiones de un tema cuando sus tickets están todos terminados (para una sesión sin ticket, cuando sus PR están fusionadas) y quita sus worktrees fusionados. Nunca cambia el estado de un ticket."
       },
       "mechanic": {
         "name": "Mecánico",
@@ -5552,9 +5550,11 @@
   "pilotReports": {
     "toast": "{session} envió algo al piloto",
     "toastPr": "{session} intentó una segunda pull request: enviada al piloto",
+    "toastDone": "{session} aterrizó: {pilot} toma el siguiente paso",
     "show": "Ver",
     "head": "De {session}, fuera de su ticket. ¿Qué hace el piloto con esto?",
     "headPr": "{session} intentó una segunda pull request, rechazada. ¿Qué hace el piloto con esto?",
+    "headDone": "{session} dice que su trabajo aterrizó. ¿Qué debe hacer el piloto ahora?",
     "branch": "Sus cambios pueden estar en {branch}",
     "openSession": "Nuevo ticket y sesión",
     "sendToPilot": "Preguntar a Claude aquí",

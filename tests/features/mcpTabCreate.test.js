@@ -1,0 +1,136 @@
+/**
+ * Sessions a session opens join its topic (MCP `terminal_create`).
+ *
+ * A session asked to relaunch a topic's work opened its tabs outside every
+ * group: the MCP server cannot tell which session calls it. The app stamps
+ * the calling tab on a chat session's call (PilotGuard), the tool forwards it
+ * with the new `name`, `prompt` and `topic`, and the renderer files the new
+ * tab in the caller's topic unless told otherwise. Covered here end to end
+ * minus the processes: the tool against a real data dir, the renderer step
+ * against a fake TerminalManager.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { createTabForMcp } = require('../../src/renderer/features/mcpTabCreate');
+const topics = require('../../src/renderer/ui/components/terminal/topics');
+
+const project = { id: 'p1', name: 'acme-web', path: '/code/acme' };
+const EVALS = { id: 'tp-evals', name: 'Evals', color: 'green' };
+
+/** A TerminalManager stand-in: createTerminal adds a tab, files it in its topic, returns its id. */
+function fakeTerminals(entries = []) {
+  const terminals = new Map(entries);
+  let next = 100;
+  const TerminalManager = {
+    createTerminal: jest.fn(async (_project, options) => {
+      const id = next++;
+      const td = { tabId: `tab-${id}`, project: _project, mode: options.mode, name: options.name || _project.name };
+      if (options.topic && td.mode !== 'basic') td.topic = topics.normalizeTopic(options.topic);
+      terminals.set(id, td);
+      return id;
+    }),
+  };
+  const deps = { getProject: (id) => (id === 'p1' ? project : null), TerminalManager, getTerminals: () => terminals, skipPermissionsSetting: () => false };
+  return { terminals, TerminalManager, deps };
+}
+
+const pilot = () => [1, { tabId: 'tab-pilot', project, mode: 'chat', name: 'Evals', topic: EVALS, topicRole: 'pilot' }];
+
+describe('the topic of a spawned session (topics.topicForSpawn)', () => {
+  const terminals = new Map([pilot(), [2, { tabId: 'tab-loose', project, mode: 'chat' }], [3, { tabId: 'tab-r', project, mode: 'chat', topic: { id: 'tp-r', name: 'Review', color: 'red', collapsed: true } }]]);
+
+  test("by default the caller's own; none when the caller is in none or unknown", () => {
+    expect(topics.topicForSpawn({ callerTabId: 'tab-pilot' }, terminals)).toEqual(EVALS);
+    expect(topics.topicForSpawn({ callerTabId: 'tab-pilot', topic: 'inherit' }, terminals)).toEqual(EVALS);
+    expect(topics.topicForSpawn({ callerTabId: 'tab-loose' }, terminals)).toBeNull();
+    expect(topics.topicForSpawn({}, terminals)).toBeNull();
+    expect(topics.topicForSpawn({ callerTabId: 'tab-gone' }, terminals)).toBeNull();
+  });
+
+  test('"none" keeps it out; a name joins the open topic of that name, without its fold, or starts one', () => {
+    expect(topics.topicForSpawn({ callerTabId: 'tab-pilot', topic: 'None' }, terminals)).toBeNull();
+    expect(topics.topicForSpawn({ callerTabId: 'tab-pilot', topic: 'review' }, terminals)).toEqual({ id: 'tp-r', name: 'Review', color: 'red' });
+    const fresh = topics.topicForSpawn({ topic: 'Migration' }, terminals);
+    expect(fresh).toMatchObject({ name: 'Migration' });
+    expect(fresh.id).toMatch(/^topic-/);
+  });
+});
+
+describe('the renderer step (features/mcpTabCreate.js)', () => {
+  test("a chat session's spawn joins its topic, named, started, in the background", async () => {
+    const { deps, TerminalManager } = fakeTerminals([pilot()]);
+    const res = await createTabForMcp({ projectId: 'p1', mode: 'chat', name: 'XCP-6595 relaunch', prompt: 'Pick up XCP-6595', callerTabId: 'tab-pilot' }, deps);
+    expect(TerminalManager.createTerminal).toHaveBeenCalledWith(project, {
+      mode: 'chat', runClaude: true, skipPermissions: false, background: true,
+      name: 'XCP-6595 relaunch', nameCustom: true, initialPrompt: 'Pick up XCP-6595', topic: EVALS,
+    });
+    expect(res).toEqual({ ok: true, tabId: 'tab-100', mode: 'chat', projectId: 'p1', skipPermissions: false, topic: 'Evals' });
+  });
+
+  test('outside a topic it is filed nowhere, and says why when the caller was unknown', async () => {
+    const { deps, TerminalManager } = fakeTerminals([pilot()]);
+    const res = await createTabForMcp({ projectId: 'p1', mode: 'chat' }, deps);
+    expect(TerminalManager.createTerminal.mock.calls[0][1]).not.toHaveProperty('topic');
+    expect(res.topic).toBeNull();
+    expect(res.topicNote).toMatch(/only a chat session/);
+
+    const none = await createTabForMcp({ projectId: 'p1', mode: 'chat', callerTabId: 'tab-pilot', topic: 'none' }, deps);
+    expect(none.topic).toBeNull();
+    expect(none).not.toHaveProperty('topicNote');
+  });
+
+  test('an unknown project is refused before anything opens', async () => {
+    const { deps, TerminalManager } = fakeTerminals();
+    expect(await createTabForMcp({ projectId: 'nope' }, deps)).toEqual({ ok: false, error: 'Project not found: nope' });
+    expect(TerminalManager.createTerminal).not.toHaveBeenCalled();
+  });
+});
+
+describe('the MCP tool (resources/mcp-servers/tools/terminal.js)', () => {
+  let dataDir;
+  let terminal;
+  const triggerDir = () => path.join(dataDir, 'tabs', 'triggers');
+
+  async function answerNextTrigger(payload) {
+    for (let i = 0; i < 100; i++) {
+      const [file] = fs.existsSync(triggerDir()) ? fs.readdirSync(triggerDir()) : [];
+      if (file) {
+        const trigger = JSON.parse(fs.readFileSync(path.join(triggerDir(), file), 'utf8'));
+        const respDir = path.join(dataDir, 'tabs', 'responses');
+        fs.mkdirSync(respDir, { recursive: true });
+        fs.writeFileSync(path.join(respDir, `${trigger.requestId}.json`), JSON.stringify(payload));
+        return trigger;
+      }
+      await new Promise(r => setTimeout(r, 20));
+    }
+    throw new Error('the tool never wrote a trigger');
+  }
+
+  beforeEach(() => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ct-mcp-create-'));
+    fs.writeFileSync(path.join(dataDir, 'projects.json'), JSON.stringify({ projects: [project], folders: [], rootOrder: ['p1'] }));
+    process.env.CT_DATA_DIR = dataDir;
+    jest.resetModules();
+    terminal = require('../../resources/mcp-servers/tools/terminal.js');
+  });
+
+  afterEach(() => {
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  test('it offers name, prompt and topic, and never asks the model for the caller', () => {
+    const props = terminal.tools.find(t => t.name === 'terminal_create').inputSchema.properties;
+    expect(Object.keys(props)).toEqual(expect.arrayContaining(['name', 'prompt', 'topic']));
+    expect(props).not.toHaveProperty('callerTabId');
+  });
+
+  test('it forwards them with the stamped caller, and says which topic the tab joined', async () => {
+    const call = terminal.handle('terminal_create', { project: 'acme-web', mode: 'chat', name: 'Relaunch', prompt: 'Go', topic: 'inherit', callerTabId: 'tab-pilot' });
+    const trigger = await answerNextTrigger({ ok: true, tabId: 'tab-9', mode: 'chat', topic: 'Evals' });
+    expect(trigger).toMatchObject({ action: 'create', projectId: 'p1', mode: 'chat', name: 'Relaunch', prompt: 'Go', topic: 'inherit', callerTabId: 'tab-pilot' });
+    const res = await call;
+    expect(JSON.parse(res.content[0].text)).toMatchObject({ tabId: 'tab-9', topic: 'Evals' });
+  });
+});

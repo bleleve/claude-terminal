@@ -439,6 +439,13 @@ function _projectsSignature(state) {
 const { initClaudeEvents, switchProvider, getDashboardStats, setNotificationFn } = require('./src/renderer/events');
 const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require('./src/renderer/services/TerminalSessionService');
 
+// Settings opened before the boot below reached SettingsPanel.init (a click
+// in the first seconds, a slow disk, a first launch) did nothing at all: the
+// panel had no instance yet, and the click was lost. An opening asked for
+// before then waits for it (_switchToSettingsTab).
+let _settingsPanelReady;
+const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = resolve; });
+
 (async () => {
   await ensureDirectories();
 
@@ -869,6 +876,7 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
     applyAccentColor, TerminalManager, TERMINAL_THEMES,
     QuickActions, TimeTrackingDashboard, ShortcutsManager
   });
+  _settingsPanelReady();
 
   SkillsAgentsPanel.init({
     api, fs, path, skillsDir, agentsDir, getSetting, showToast,
@@ -1732,53 +1740,17 @@ function _writeTabResponse(requestId, payload) {
 
 if (api.mcpTab) {
   api.mcpTab.onCreate(async (data) => {
-    const requestId = data.requestId;
     try {
-      const project = getProject(data.projectId);
-      if (!project) {
-        _writeTabResponse(requestId, { ok: false, error: `Project not found: ${data.projectId}` });
-        return;
-      }
-      const mode = data.mode === 'chat' ? 'chat' : 'terminal';
-      const existingTabIds = new Set(
-        Array.from(terminalsState.get().terminals.values())
-          .map(t => t.tabId)
-          .filter(Boolean)
-      );
-
-      // Honor bypass-permissions: prefer the explicit MCP flag, fall back
-      // to the user's global setting (same default as creating a tab from
-      // the UI). `_createChatTerminal` applies per-project overrides on top.
-      const skipPermissions = typeof data.skipPermissions === 'boolean'
-        ? data.skipPermissions
-        : !!settingsState.get().skipPermissions;
-
-      // In the background: an agent's tab never takes the user off theirs,
-      // nor off the project on screen, nor out of the field they type in.
-      await TerminalManager.createTerminal(project, {
-        mode,
-        runClaude: mode === 'chat',
-        skipPermissions,
-        background: true,
-      });
-
-      // Find the tabId that was just created (the new one for this project).
-      const terminals = terminalsState.get().terminals;
-      let newTabId = null;
-      for (const td of terminals.values()) {
-        if (td.tabId && !existingTabIds.has(td.tabId) && td.project?.id === project.id) {
-          newTabId = td.tabId;
-          break;
-        }
-      }
-      if (!newTabId) {
-        _writeTabResponse(requestId, { ok: false, error: 'Tab was created but tabId could not be resolved' });
-        return;
-      }
-      _writeTabResponse(requestId, { ok: true, tabId: newTabId, mode, projectId: project.id, skipPermissions });
+      const { createTabForMcp } = require('./src/renderer/features/mcpTabCreate');
+      _writeTabResponse(data.requestId, await createTabForMcp(data, {
+        getProject,
+        TerminalManager,
+        getTerminals: () => terminalsState.get().terminals,
+        skipPermissionsSetting: () => settingsState.get().skipPermissions,
+      }));
     } catch (e) {
       console.error('[MCP Tab] create error:', e);
-      _writeTabResponse(requestId, { ok: false, error: e.message });
+      _writeTabResponse(data.requestId, { ok: false, error: e.message });
     }
   });
 
@@ -4206,8 +4178,10 @@ function _switchToSettingsTab(...args) {
   _leaveCurrentTab('settings');
   // Settings builds a tab per type that contributes settings fields, so it is
   // the second surface (with the new-project wizard) that needs every type's
-  // behaviour half. Awaited before the panel renders, not after.
-  registry.ensureAllLoaded().then(() => SettingsPanel.switchToSettingsTab(...args));
+  // behaviour half. Awaited before the panel renders, not after; and so is the
+  // panel itself, which an early click reaches before the boot creates it.
+  Promise.all([registry.ensureAllLoaded(), settingsPanelReady])
+    .then(() => SettingsPanel.switchToSettingsTab(...args));
 }
 
 // Components without access to the navigation (the chat's Git tab) ask for a

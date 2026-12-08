@@ -1,5 +1,8 @@
 # Dependencies
+# A symlink to the main checkout's node_modules (worktrees) is a file, which
+# `node_modules/` does not match: without the line below it gets committed.
 node_modules/
+/node_modules
 
 # Build output
 dist/
