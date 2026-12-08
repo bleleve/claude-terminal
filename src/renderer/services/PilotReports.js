@@ -19,6 +19,10 @@
  *     nothing goes further without the user: a ticket and a session of its
  *     own, a message to the pilot, or dismissed.
  *
+ * A session outside any topic can still report, naming the topic it works
+ * for (`topic`): the report goes to that topic's pilot. A relaunched session
+ * often knows its pilot without having been filed in its topic.
+ *
  * A report whose pilot left meanwhile stays on the session that made it, as a
  * card, where the user still meets it.
  */
@@ -50,10 +54,32 @@ function childOf(id) {
   return pilotTd ? { pilotId, pilotTd, ticket: keyOf(td.ticketRef), ticketSession: !!td.ticketRef } : null;
 }
 
-/** main's question, for the tab its stable id names: `{ ticket, pilot, ticketSession }` or null. */
-function answerFor(tabId) {
+/**
+ * The pilot of the open topic a session outside it names (case aside), or
+ * null: none of that name, no pilot, or the session is that pilot.
+ * @returns {{ pilotId: any, pilotTd: Object, ticket: string, ticketSession: false }|null}
+ */
+function pilotNamed(topicName, id) {
+  const want = String(topicName || '').trim().toLowerCase();
+  if (!want) return null;
+  const topic = TM().listTopics?.().find(tp => tp.name.toLowerCase() === want);
+  if (!topic) return null;
+  const pilotId = TM().pilotOf(topic.id);
+  if (pilotId == null || String(pilotId) === String(id)) return null;
+  const pilotTd = terminals().getTerminal(pilotId);
+  const td = terminals().getTerminal(id);
+  return pilotTd ? { pilotId, pilotTd, ticket: keyOf(td?.ticketRef), ticketSession: false } : null;
+}
+
+/**
+ * main's question, for the tab its stable id names: `{ ticket, pilot, ticketSession }`
+ * or null. A session in a topic answers for its own; one outside any topic,
+ * for the topic its report names.
+ */
+function answerFor(tabId, { topic = null } = {}) {
   const found = terminals().getTerminalByTabId(tabId);
-  const child = found ? childOf(found.id) : null;
+  if (!found) return null;
+  const child = childOf(found.id) || (found.data?.topic?.id ? null : pilotNamed(topic, found.id));
   return child ? { ticket: child.ticket, pilot: child.pilotTd.name || '', ticketSession: child.ticketSession } : null;
 }
 
@@ -69,7 +95,7 @@ function deliver({ tabId, report } = {}) {
   const { getTerminalByTabId, getTerminal, updateTerminal } = terminals();
   const found = getTerminalByTabId(tabId);
   if (!found || !report) return null;
-  const child = childOf(found.id);
+  const child = childOf(found.id) || (found.data?.topic?.id ? null : pilotNamed(report.topic, found.id));
   const targetId = child ? child.pilotId : found.id;
   const target = getTerminal(targetId);
   const from = found.data;
@@ -229,9 +255,9 @@ function init() {
   const chat = api()?.chat;
   if (_wired || !chat?.onPilotChildQuery || !chat.onPilotReport) return;
   _wired = true;
-  chat.onPilotChildQuery(({ requestId, tabId } = {}) => {
+  chat.onPilotChildQuery(({ requestId, tabId, topic } = {}) => {
     let child = null;
-    try { child = answerFor(tabId); } catch (e) { console.error('[PilotReports] child query failed:', e); }
+    try { child = answerFor(tabId, { topic }); } catch (e) { console.error('[PilotReports] child query failed:', e); }
     chat.answerPilotChild({ requestId, child });
   });
   chat.onPilotReport((data) => {

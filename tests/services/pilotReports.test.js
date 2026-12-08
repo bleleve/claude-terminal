@@ -7,6 +7,7 @@
 
 jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({
   pilotOf: jest.fn(),
+  listTopics: jest.fn(() => [{ id: 'tp1', name: 'Checkout', color: 'blue', tabIds: [1, 2, 4] }]),
   sendToTab: jest.fn(() => ({ ok: true })),
   revealTab: jest.fn(),
 }));
@@ -85,6 +86,19 @@ describe('a report', () => {
     expect(TM.revealTab).toHaveBeenCalledWith(1);
     expect(onConversation).toHaveBeenCalled();
     document.body.innerHTML = '';
+  });
+
+  test('from a session outside any topic, naming one: to that topic\'s pilot; a wrong name or a session in another topic gets nothing', () => {
+    expect(Reports.answerFor('t-loose', { topic: 'checkout' })).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
+    expect(Reports.answerFor('t-loose', { topic: 'Billing' })).toBeNull();
+    expect(Reports.answerFor('t-loose')).toBeNull();
+    // A session in a topic reports to its own pilot, whatever name it gives.
+    expect(Reports.answerFor('t-12', { topic: 'Billing' })).toMatchObject({ pilot: 'Checkout plan', ticketSession: true });
+    // The pilot cannot report to itself.
+    expect(Reports.answerFor('t-pilot', { topic: 'Checkout' })).toBeNull();
+    const res = Reports.deliver({ tabId: 't-loose', report: { kind: 'done', title: 'Factory run never dispatched', details: 'staging', topic: 'Checkout' } });
+    expect(res).toMatchObject({ targetId: 1, sent: true });
+    expect(TM.sendToTab.mock.calls[0][1]).toContain('The session "Loose" of this topic reports that its work landed');
   });
 
   test('done: handed straight to the pilot as a message, no card, and the toast says the pilot takes over', () => {

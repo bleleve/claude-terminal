@@ -131,6 +131,13 @@ describe('pilot_report', () => {
     expect(await pre('Bash', bash('gh pr create --title "Second" --body x'))).toEqual({});
   });
 
+  test('naming a topic: the name goes with the question and the report', async () => {
+    const { pre, emitted, askChild } = setup({ child: { ticket: '', pilot: 'Switch Desktop', ticketSession: false } });
+    await pre('mcp__claude-terminal__pilot_report', { title: 'Factory run never dispatched', details: 'staging, session 3e4a036e', topic: 'Switch Desktop' });
+    expect(askChild).toHaveBeenCalledWith('t-12', { topic: 'Switch Desktop' });
+    expect(emitted[0].report.topic).toBe('Switch Desktop');
+  });
+
   test('from any other session: nothing is sent, and the tool says so', async () => {
     const { pre, emitted } = setup({ child: null });
     expect(await pre('mcp__claude-terminal__pilot_report', { title: 'x', details: 'y' })).toEqual({});

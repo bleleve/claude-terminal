@@ -105,3 +105,13 @@ test('a member of the topic the pilot did not start from a ticket is answered to
   service.resolveChildQuery(q.data.requestId, { ticket: '', pilot: 'Checkout plan', ticketSession: false });
   expect(await pending).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
 });
+
+test('a report naming a topic: the name goes to the renderer with the question', async () => {
+  const { service, sent } = load();
+  const pending = service._askChild('t-loose', { topic: 'Switch Desktop' });
+  await new Promise((r) => setImmediate(r));
+  const q = sent.find((e) => e.channel === 'chat-pilot-child-query');
+  expect(q.data).toMatchObject({ tabId: 't-loose', topic: 'Switch Desktop' });
+  service.resolveChildQuery(q.data.requestId, null);
+  expect(await pending).toBeNull();
+});

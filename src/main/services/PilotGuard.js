@@ -126,7 +126,9 @@ const deny = (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', p
 
 /**
  * @param {object} deps
- * @param {(tabId: string) => Promise<{ ticket: string, pilot: string }|null>} deps.askChild
+ * @param {(tabId: string, opts?: { topic?: string }) => Promise<{ ticket: string, pilot: string, ticketSession?: boolean }|null>} deps.askChild
+ *   the renderer's answer: is this tab in a topic with a pilot (or, for a
+ *   report naming one, is there an open topic of that name), and which pilot
  *   the renderer's answer: is this tab a child, and of which pilot
  * @param {(report: { tabId: string, report: object }) => void} deps.emit hands a report to the renderer
  * @param {(cwd: string, cliSessionId: string) => Promise<string[]>} [deps.prsOf]
@@ -150,11 +152,13 @@ function createPilotGuard({ askChild, emit, prsOf = transcriptPrs, log = (...a) 
         const toolInput = input?.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
 
         if (isReportTool(toolName)) {
-          const child = await askChild(ctx.tabId);
-          // In no topic with a pilot: the tool itself says there is no pilot to report to.
+          // A session outside any topic may name the one it works for.
+          const topic = typeof toolInput.topic === 'string' ? clip(toolInput.topic, 80) : '';
+          const child = await askChild(ctx.tabId, topic ? { topic } : undefined);
+          // No pilot to report to: the tool itself says so.
           if (!child) return {};
           const done = toolInput.done === true;
-          emit({ tabId: ctx.tabId, report: { kind: done ? 'done' : 'report', title: clip(String(toolInput.title || ''), 200), details: clip(String(toolInput.details || '')) } });
+          emit({ tabId: ctx.tabId, report: { kind: done ? 'done' : 'report', title: clip(String(toolInput.title || ''), 200), details: clip(String(toolInput.details || '')), ...(topic ? { topic } : {}) } });
           return allow({ ...toolInput, delivered: true, pilot: child.pilot || '' });
         }
 
