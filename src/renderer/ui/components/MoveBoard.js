@@ -109,9 +109,9 @@ function age(since, now = Date.now()) {
 
 function reasonText(reason) {
   if (reason.kind === 'session') {
-    return reason.reason === 'permission'
-      ? t('dashboard.moves.reason.permission', { tool: reason.tool || '?' })
-      : t(`dashboard.moves.reason.${reason.reason}`);
+    if (reason.reason === 'permission') return t('dashboard.moves.reason.permission', { tool: reason.tool || '?' });
+    if (reason.reason === 'action' && reason.title) return t('dashboard.moves.reason.actionTitled', { title: reason.title });
+    return t(`dashboard.moves.reason.${reason.reason}`);
   }
   const text = verdictText(reason.verdict);
   return reason.pr?.number ? `${text} · #${reason.pr.number}` : text;

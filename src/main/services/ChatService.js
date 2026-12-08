@@ -14,6 +14,8 @@ const UsageService = require('./UsageService');
 const chromeBridgeService = require('./ChromeBridgeService');
 const remoteControlService = require('./RemoteControlService');
 const { createPilotGuard } = require('./PilotGuard');
+const { createUserWaitGuard, mergeHooks, PROMPT: USER_WAIT_PROMPT } = require('./UserWaitGuard');
+const { isUserActionTool } = require('../../shared/user-action');
 const { getSdkCliPath, getSdkCliVersion } = require('../utils/sdkCli');
 const { isCliFailureText } = require('../../shared/cli-failure-text');
 const { isApiErrorMessage } = require('../../shared/api-error');
@@ -386,6 +388,8 @@ class ChatService {
       askChild: (tabId, opts) => this._askChild(tabId, opts),
       emit: (data) => this._send('chat-pilot-report', data),
     });
+    // A tab's session waits on the user through a tool, never in prose.
+    this._userWaitGuard = createUserWaitGuard();
     /** @type {BrowserWindow|null} */
     this.mainWindow = null;
 
@@ -820,8 +824,15 @@ class ChatService {
         },
         // Hooks rather than canUseTool: a tool the user allowed, or any tool
         // under bypassPermissions, never reaches canUseTool. Only a tab's own
-        // session has them, since only a tab can be a ticket session.
-        ...(session.tabId ? { hooks: this._pilotGuard.hooksFor(() => ({ tabId: session.tabId, cwd: session.cwd || cwd })) } : {}),
+        // session has them: only a tab can be a ticket session, and only a
+        // tab has someone to wait on.
+        ...(session.tabId ? {
+          hooks: mergeHooks(
+            this._pilotGuard.hooksFor(() => ({ tabId: session.tabId, cwd: session.cwd || cwd })),
+            this._userWaitGuard.hooks(),
+          ),
+          systemPrompt: this._appendSystemPrompt(systemPrompt || { type: 'preset', preset: 'claude_code' }, USER_WAIT_PROMPT),
+        } : {}),
         // MCP elicitation: a server requests structured input (form) or browser auth (url).
         // Forwarded to the renderer, which renders a form from the JSON schema.
         onElicitation: async (request, opts) => {
@@ -1153,8 +1164,10 @@ class ChatService {
    * Forwards to renderer and waits for user response.
    */
   async _handlePermission(sessionId, toolName, input, options) {
-    // These tools always require user interaction, never auto-approve
+    // These tools always require user interaction, never auto-approve.
+    // `request_user_action` is a wait on the user, as a question is.
     const INTERACTIVE_TOOLS = ['ExitPlanMode', 'EnterPlanMode', 'AskUserQuestion'];
+    const interactive = INTERACTIVE_TOOLS.includes(toolName) || isUserActionTool(toolName);
 
     // A user-configured `permissions.ask` rule forced this prompt (SDK 0.3.226+).
     // The rule IS the user's stated intent, so host-side auto-approval must not
@@ -1164,7 +1177,7 @@ class ChatService {
 
     // Auto-approve if session has alwaysAllow enabled (except interactive tools)
     const session = this.sessions.get(sessionId);
-    if (session?.alwaysAllow && !INTERACTIVE_TOOLS.includes(toolName) && !ruleForced) {
+    if (session?.alwaysAllow && !interactive && !ruleForced) {
       return { behavior: 'allow', updatedInput: input };
     }
 
@@ -1173,7 +1186,7 @@ class ChatService {
     // Plan reviews and questions exist to wait for the human — the CLI itself
     // waits on them indefinitely — so they never time out. Only ordinary tool
     // prompts auto-deny, so an unattended session does not block forever.
-    const timesOut = !INTERACTIVE_TOOLS.includes(toolName);
+    const timesOut = !interactive;
 
     return new Promise((resolve, reject) => {
       const timeoutId = timesOut ? setTimeout(() => {
