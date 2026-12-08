@@ -51,6 +51,13 @@ const { loadProjects } = require('./_projectsCache');
 
 const RESPONSE_POLL_INTERVAL_MS = 150;
 const RESPONSE_TIMEOUT_MS = 10000;
+/**
+ * How long a tab missing from the snapshot is looked for again before it is
+ * called not found. The app rewrites tabs.json a moment after its state
+ * settles, and later still while other sessions stream; past its periodic
+ * rewrite (3 s) a tab really is not there.
+ */
+const SNAPSHOT_WAIT_MS = 4000;
 
 // -- Logging ------------------------------------------------------------------
 
@@ -95,6 +102,24 @@ function loadTabs() {
 function findProjectById(projectId) {
   const data = loadProjects();
   return (data.projects || []).find(p => p.id === projectId) || null;
+}
+
+/**
+ * An open tab from the snapshot, waiting a moment for one that was just
+ * opened. A pilot sends a session its brief right after terminal_create; the
+ * snapshot did not list the new tab yet, tab_send answered "Tab not found",
+ * the brief was never sent and the tab kept the project's name.
+ * A tab closed meanwhile is answered at once.
+ * @returns {Promise<{ tab: Object|null, snap: { tabs: Array, closed: Array } }>}
+ */
+async function findOpenTab(tabId, { waitMs = SNAPSHOT_WAIT_MS, intervalMs = RESPONSE_POLL_INTERVAL_MS } = {}) {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    const snap = loadSnapshot();
+    const tab = findTab(snap.tabs, tabId);
+    if (tab || findClosedTab(snap.closed, tabId) || Date.now() >= deadline) return { tab, snap };
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
 }
 
 function findTab(tabs, tabId) {
@@ -351,8 +376,7 @@ async function handle(name, args) {
 
     if (name === 'tab_status') {
       if (!args.tabId) return fail('Missing required parameter: tabId');
-      const snap = loadSnapshot();
-      const tab = findTab(snap.tabs, args.tabId);
+      const { tab, snap } = await findOpenTab(args.tabId);
       if (!tab) {
         const trace = findClosedTab(snap.closed, args.tabId);
         if (!trace) return fail(`Tab not found: ${args.tabId}`);
@@ -366,9 +390,10 @@ async function handle(name, args) {
       if (!args.tabId) return fail('Missing required parameter: tabId');
       if (typeof args.content !== 'string') return fail('Missing required parameter: content');
 
-      // Validate existence locally first to fail fast before spending 10s waiting.
-      const snap = loadSnapshot();
-      if (!findTab(snap.tabs, args.tabId)) {
+      // Validate existence locally first to fail fast before spending 10s
+      // waiting, giving a tab just opened the moment the snapshot needs.
+      const { tab, snap } = await findOpenTab(args.tabId);
+      if (!tab) {
         const trace = findClosedTab(snap.closed, args.tabId);
         if (trace) return fail(`${describeClosedTab(trace)} Nothing was sent. Use tab_list to see the open tabs.`);
         return fail(`Tab not found: ${args.tabId}. Use tab_list to see available tabs.`);
@@ -390,8 +415,8 @@ async function handle(name, args) {
 
     if (name === 'tab_wait') {
       if (!args.tabId) return fail('Missing required parameter: tabId');
-      const snap = loadSnapshot();
-      if (!findTab(snap.tabs, args.tabId)) {
+      const { tab, snap } = await findOpenTab(args.tabId);
+      if (!tab) {
         // Already closed: the wait is over, as it would be for a tab closed
         // during it.
         const trace = findClosedTab(snap.closed, args.tabId);

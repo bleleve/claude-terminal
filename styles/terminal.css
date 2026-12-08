@@ -1098,15 +1098,21 @@
   outline-offset: 2px;
 }
 
-/* A folded group is its chip alone: no line, and a dimmed chip says so. The
-   colour is dimmed rather than the chip faded, so what its sessions are doing
-   stays at full strength inside it. */
-.tab-group-label.collapsed::after {
+/* The bar holds one chip per topic. The open one (the active tab's topic)
+   carries its line, which the row of its sessions below picks up; the others
+   are dimmed. Dimmed by mixing the colour rather than fading the chip, so what
+   their sessions are doing stays at full strength inside them. */
+.tab-group-label:not(.open)::after {
   display: none;
 }
 
-.tab-group-label.collapsed .topic-chip {
+.tab-group-label:not(.open) .topic-chip {
   background: color-mix(in srgb, var(--topic-color, var(--accent)) 78%, var(--bg-primary));
+}
+
+/* A tab dragged over a chip joins that topic when dropped. */
+.tab-group-label.drop-into .topic-chip {
+  box-shadow: 0 0 0 2px var(--text-primary);
 }
 
 /* The chip a topic is named by: the tab bar's group label and Control Tower's
@@ -1223,28 +1229,49 @@
   font-weight: 600;
 }
 
-.terminal-tab.in-topic {
-  position: relative;
-}
-
-.terminal-tab.in-topic::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: -3px;
-  bottom: -2px;
-  height: 2px;
-  background: var(--topic-color, var(--accent));
-  pointer-events: none;
-}
-
-.terminal-tab.in-topic.topic-last::after {
-  right: 0;
-  border-radius: 0 2px 2px 0;
-}
-
-.terminal-tab.topic-collapsed {
+/* A topic's sessions stay in the bar's DOM, where the code that orders,
+   saves and filters tabs reads them, but show on the topic row below. */
+#terminals-tabs .terminal-tab.in-topic {
   display: none;
+}
+
+/* The open topic's sessions, under the bar, the pilot first and pinned to the
+   row's left edge as the rest scrolls. No coloured rule across it: the open
+   chip, the only one at full colour, says which topic this is. It scrolls
+   like the bar above (no scrollbar-width, which would swap the app's
+   scrollbar for the platform's light one). */
+.topic-session-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  overflow-x: auto;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.topic-session-row[hidden],
+body.ct-layout-focus .topic-session-row {
+  display: none;
+}
+
+.topic-session-row .terminal-tab {
+  flex-shrink: 0;
+}
+
+.topic-session-row .terminal-tab.topic-pilot {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border-color);
+}
+
+/* Opaque, since the other sessions scroll under it: the active tab's tint
+   mixed onto the row's surface rather than laid over what passes beneath. */
+.topic-session-row .terminal-tab.topic-pilot.active {
+  background: color-mix(in srgb, var(--ct-text, var(--text-primary)) 12%, var(--bg-secondary));
 }
 
 /* Premium-model tag, set from the chat footer (TerminalManager._setChatTabModelTag) */

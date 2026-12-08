@@ -134,3 +134,58 @@ describe('the MCP tool (resources/mcp-servers/tools/terminal.js)', () => {
     expect(JSON.parse(res.content[0].text)).toMatchObject({ tabId: 'tab-9', topic: 'Evals' });
   });
 });
+
+describe('the first message to a tab just opened (tabs.js tab_send)', () => {
+  let dataDir;
+  let tabs;
+  const snapshotFile = () => path.join(dataDir, 'tabs.json');
+  const writeSnapshot = (openTabs, closed = []) => fs.writeFileSync(snapshotFile(), JSON.stringify({ updatedAt: Date.now(), tabs: openTabs, closed }));
+  const triggerDir = () => path.join(dataDir, 'tabs', 'triggers');
+
+  async function answerNextTrigger(payload) {
+    for (let i = 0; i < 200; i++) {
+      const [file] = fs.existsSync(triggerDir()) ? fs.readdirSync(triggerDir()) : [];
+      if (file) {
+        const trigger = JSON.parse(fs.readFileSync(path.join(triggerDir(), file), 'utf8'));
+        const respDir = path.join(dataDir, 'tabs', 'responses');
+        fs.mkdirSync(respDir, { recursive: true });
+        fs.writeFileSync(path.join(respDir, `${trigger.requestId}.json`), JSON.stringify(payload));
+        return trigger;
+      }
+      await new Promise(r => setTimeout(r, 20));
+    }
+    throw new Error('the tool never wrote a trigger');
+  }
+
+  beforeEach(() => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ct-tab-send-'));
+    process.env.CT_DATA_DIR = dataDir;
+    jest.resetModules();
+    tabs = require('../../resources/mcp-servers/tools/tabs.js');
+  });
+
+  afterEach(() => {
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  test('is sent once the snapshot lists the tab, instead of "Tab not found"', async () => {
+    // The pilot sends its brief before the app rewrote tabs.json.
+    writeSnapshot([]);
+    const sending = tabs.handle('tab_send', { tabId: 'tab-new', content: 'Relaunch the nightly evals' });
+    await new Promise(r => setTimeout(r, 400));
+    writeSnapshot([{ tabId: 'tab-new', mode: 'chat', status: 'idle' }]);
+    const trigger = await answerNextTrigger({ ok: true, mode: 'chat' });
+    expect(trigger).toMatchObject({ action: 'send', tabId: 'tab-new', content: 'Relaunch the nightly evals' });
+    const res = await sending;
+    expect(res.isError).toBeUndefined();
+    expect(res.content[0].text).toContain('Sent to tab tab-new');
+  });
+
+  test('a tab closed meanwhile is answered at once, without waiting', async () => {
+    writeSnapshot([], [{ tabId: 'tab-gone', closedBy: 'user', closedAt: new Date().toISOString() }]);
+    const started = Date.now();
+    const res = await tabs.handle('tab_send', { tabId: 'tab-gone', content: 'x' });
+    expect(res.isError).toBe(true);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});

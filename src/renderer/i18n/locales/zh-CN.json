@@ -46,6 +46,7 @@
     "code": "zh-CN"
   },
   "common": {
+    "nothingMatches": "没有匹配项",
     "close": "关闭",
     "cancel": "取消",
     "confirm": "确认",
@@ -3371,6 +3372,11 @@
     "topicTooltip": "主题：{name}",
     "topicAddTo": "加入主题“{name}”",
     "topicMoveTo": "移到主题“{name}”",
+    "topicAddToMenu": "添加到主题",
+    "topicMoveToMenu": "移动到主题",
+    "topicFilter": "查找主题…",
+    "topicsHere": "本项目",
+    "topicsElsewhere": "其他项目",
     "topicNew": "用此标签页新建主题…",
     "topicRemove": "移出主题“{name}”",
     "topicGroupTooltip": "{name}：单击折叠或展开，右键查看更多",

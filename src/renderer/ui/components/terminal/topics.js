@@ -16,11 +16,10 @@
  * made from). An empty topic would already be one whose sessions are all
  * closed.
  *
- * The tab bar draws a topic like a Chrome tab group (TerminalManager): its tabs
- * side by side behind a label in its colour, a line under them, foldable from
- * the label; dragging a tab into a group joins it, out of one leaves it. The
- * fold is part of the topic, so it is saved with the tabs and survives a
- * restart like the name and the colour.
+ * The tab bar draws a topic as a chip in its colour (TerminalManager); the
+ * sessions of the open topic, the active tab's, sit on a row under the bar,
+ * the pilot first. A tab dropped on a chip joins its topic. The name and the
+ * colour are saved with the tabs and survive a restart.
  *
  * Pure: no DOM, no state module, so the rules are testable on their own.
  */
@@ -32,26 +31,21 @@ const NAME_MAX = 80;
 // A topic keeps the colour it was given, so it does not change when another
 // topic opens or closes, nor across a restart.
 const COLORS = ['blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'];
-// The tab menu lists the other topics inline (ContextMenu has no submenus).
-// Past this many the menu stops being a menu.
-const MENU_TOPICS_MAX = 6;
 
 /**
  * A topic as stored, or null when it is not one. Names are trimmed and capped
  * so a pasted paragraph cannot become a tab label. A colour outside the
- * palette is dropped, not refused: the tab gets a new one. `collapsed` is
- * stored only when true, so an unfolded topic keeps the short shape.
+ * palette is dropped, not refused: the tab gets a new one. The `collapsed`
+ * flag of the folding era is dropped too: the open topic is the active tab's.
  * @param {*} raw
- * @returns {{ id: string, name: string, color?: string, collapsed?: true }|null}
+ * @returns {{ id: string, name: string, color?: string }|null}
  */
 function normalizeTopic(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
   const name = typeof raw.name === 'string' ? raw.name.trim().replace(/\s+/g, ' ').slice(0, NAME_MAX) : '';
   if (!id || !name) return null;
-  const topic = COLORS.includes(raw.color) ? { id, name, color: raw.color } : { id, name };
-  if (raw.collapsed === true) topic.collapsed = true;
-  return topic;
+  return COLORS.includes(raw.color) ? { id, name, color: raw.color } : { id, name };
 }
 
 /**
@@ -167,25 +161,44 @@ function topicAfterDrop(own, prev, next, ownGroupSize) {
  * The topic entries of a tab's context menu: join or move to another topic,
  * start a new one from this tab, leave the current one.
  *
+ * The other topics sit in one submenu, however many there are: each with its
+ * colour and its number of sessions, the topics of this tab's project first
+ * under their own heading, and a filter field once the list is long
+ * (ContextMenu). Inline, past a handful, the menu stopped being a menu. Each
+ * row also carries `paletteLabel`, the one-line wording Ctrl+P lists it by.
+ *
  * @param {Object} termData the tab
- * @param {Array<{ id: string, name: string }>} topics every open topic
+ * @param {Array<{ id: string, name: string, color?: string, tabIds?: Array }>} topics every open topic
  * @param {Object} deps
  * @param {(key: string, params?: Object) => string} deps.t
  * @param {(topic: Object) => void} deps.onMove
  * @param {() => void} deps.onNew
  * @param {() => void} deps.onRemove
+ * @param {(topic: Object) => boolean} [deps.inProject] whether a topic has a tab in this tab's project
  * @returns {Array<Object>} ContextMenu items, empty for a tab that cannot hold one
  */
-function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot = null }) {
+function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot = null, inProject = () => true }) {
   if (!canHoldTopic(termData)) return [];
   const current = normalizeTopic(termData.topic);
-  const others = topics.filter(tp => !current || tp.id !== current.id).slice(0, MENU_TOPICS_MAX);
+  const others = topics.filter(tp => !current || tp.id !== current.id);
   const icon = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-  const items = others.map(tp => ({
-    label: t(current ? 'tabs.topicMoveTo' : 'tabs.topicAddTo', { name: tp.name }),
-    icon,
-    onClick: () => onMove(normalizeTopic(tp)),
-  }));
+  const items = [];
+  if (others.length) {
+    const row = (tp) => ({
+      label: tp.name,
+      paletteLabel: t(current ? 'tabs.topicMoveTo' : 'tabs.topicAddTo', { name: tp.name }),
+      // The colour key is the palette's (normalizeTopic drops any other), never the user's text.
+      icon: `<span class="context-menu-topic-dot" data-topic-color="${COLORS.includes(tp.color) ? tp.color : ''}"></span>`,
+      count: Array.isArray(tp.tabIds) ? tp.tabIds.length : null,
+      onClick: () => onMove(normalizeTopic(tp)),
+    });
+    const here = others.filter(tp => inProject(tp));
+    const elsewhere = others.filter(tp => !inProject(tp));
+    const submenu = here.length && elsewhere.length
+      ? [{ header: t('tabs.topicsHere') }, ...here.map(row), { header: t('tabs.topicsElsewhere') }, ...elsewhere.map(row)]
+      : others.map(row);
+    items.push({ label: t(current ? 'tabs.topicMoveToMenu' : 'tabs.topicAddToMenu'), icon, submenu, filterPlaceholder: t('tabs.topicFilter') });
+  }
   items.push({ label: t('tabs.topicNew'), icon, onClick: onNew });
   if (current) {
     // The session that runs the topic: the one that cut it into tickets.
@@ -208,7 +221,6 @@ module.exports = {
   NAME_MAX,
   COLORS,
   pickColor,
-  MENU_TOPICS_MAX,
   normalizeTopic,
   newTopic,
   ticketTopic,

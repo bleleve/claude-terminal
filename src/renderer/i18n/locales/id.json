@@ -46,6 +46,7 @@
     "code": "id"
   },
   "common": {
+    "nothingMatches": "Tidak ada yang cocok",
     "close": "Tutup",
     "cancel": "Batal",
     "confirm": "Konfirmasi",
@@ -3371,6 +3372,11 @@
     "topicTooltip": "Topik: {name}",
     "topicAddTo": "Tambahkan ke topik “{name}”",
     "topicMoveTo": "Pindahkan ke topik “{name}”",
+    "topicAddToMenu": "Tambahkan ke topik",
+    "topicMoveToMenu": "Pindahkan ke topik",
+    "topicFilter": "Cari topik…",
+    "topicsHere": "Proyek ini",
+    "topicsElsewhere": "Proyek lain",
     "topicNew": "Topik baru dari tab ini…",
     "topicRemove": "Keluarkan dari topik “{name}”",
     "topicGroupTooltip": "{name}: klik untuk melipat atau membuka, klik kanan untuk opsi lain",
