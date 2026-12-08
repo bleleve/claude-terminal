@@ -6,9 +6,17 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 // Only Electron is available in this sandbox. All I/O stays behind guarded IPC.
 const bootstrap = ipcRenderer.sendSync('renderer-bootstrap');
+// contextBridge copies a thrown Error with its message and stack only: a
+// custom property such as `code` never reaches the renderer. The code is
+// therefore also written at the head of the message, the way Node words its
+// own fs errors ("ENOENT: no such file..."), and the renderer reads it back
+// with `errorCode()` from src/renderer/utils/fsErrors.js.
 function unwrap(reply) {
-  if (!reply?.ok) throw Object.assign(new Error(reply?.error?.message || 'Access denied'), { code: reply?.error?.code });
-  return reply.value;
+  if (reply?.ok) return reply.value;
+  const code = reply?.error?.code;
+  let message = reply?.error?.message || 'Access denied';
+  if (typeof code === 'string' && code && !message.startsWith(code + ':')) message = code + ': ' + message;
+  throw Object.assign(new Error(message), { code });
 }
 function restore(method, value, args) {
   const entry = item => ({ ...item, isDirectory: () => item.directory, isFile: () => item.file });
@@ -47,12 +55,33 @@ contextBridge.exposeInMainWorld('electron_nodeModules', {
   __dirname: bootstrap.appRoot
 });
 
-// Helper to create safe IPC listener that returns unsubscribe function
+// Helper to create safe IPC listener that returns unsubscribe function.
+//
+// One ipcRenderer listener per channel, fanned out here to every subscriber.
+// Each chat tab subscribes to the same handful of channels (chat-message,
+// chat-task-update, issue-links-changed...), so attaching one ipcRenderer
+// listener per subscriber tripped Node's MaxListenersExceededWarning as soon
+// as eleven chat tabs were open, without anything leaking. A throwing
+// subscriber is logged and no longer keeps the ones after it from running.
+const channelSubscribers = new Map();
 function createListener(channel) {
   return (callback) => {
-    const subscription = (event, ...args) => callback(...args);
-    ipcRenderer.on(channel, subscription);
-    return () => ipcRenderer.removeListener(channel, subscription);
+    let subscribers = channelSubscribers.get(channel);
+    if (!subscribers) {
+      subscribers = new Set();
+      channelSubscribers.set(channel, subscribers);
+      ipcRenderer.on(channel, (event, ...args) => {
+        for (const deliver of [...subscribers]) {
+          if (!subscribers.has(deliver)) continue;
+          try { deliver(...args); } catch (error) { console.error(`[preload] ${channel} listener failed:`, error); }
+        }
+      });
+    }
+    // A fresh wrapper per subscription, so the same callback subscribed twice
+    // is delivered twice and unsubscribing one leaves the other, as before.
+    const deliver = (...args) => callback(...args);
+    subscribers.add(deliver);
+    return () => { subscribers.delete(deliver); };
   };
 }
 
@@ -68,6 +97,10 @@ contextBridge.exposeInMainWorld('electron_api', {
     kill: (params) => ipcRenderer.send('terminal-kill', params),
     // Remote (SSH) tabs only: reopen one whose connection dropped, by its id.
     respawn: (params) => ipcRenderer.invoke('terminal-respawn', params),
+    // Settings: the shells and terminal applications installed here.
+    shellOptions: () => ipcRenderer.invoke('terminal-shell-options'),
+    // The terminal application chosen in Settings, on a local folder.
+    openExternal: (params) => ipcRenderer.invoke('terminal-open-external', params),
     onData: createListener('terminal-data'),
     onExit: createListener('terminal-exit'),
     // A remote tab's ssh exited 255: the connection was lost, the tab stays.
@@ -78,6 +111,7 @@ contextBridge.exposeInMainWorld('electron_api', {
   git: {
     info: (projectPath) => ipcRenderer.invoke('git-info', projectPath),
     infoFull: (projectPath) => ipcRenderer.invoke('git-info-full', projectPath),
+    availability: (force) => ipcRenderer.invoke('git-availability', { force: !!force }),
     statusQuick: (params) => ipcRenderer.invoke('git-status-quick', params),
     nestedRepos: (params) => ipcRenderer.invoke('git-nested-repos', params),
     statusDetailed: (params) => ipcRenderer.invoke('git-status-detailed', params),
@@ -244,7 +278,7 @@ contextBridge.exposeInMainWorld('electron_api', {
 
   // ==================== DIALOG & SYSTEM ====================
   dialog: {
-    selectFolder: () => ipcRenderer.invoke('select-folder'),
+    selectFolder: (options) => ipcRenderer.invoke('select-folder', options),
     selectFile: (params) => ipcRenderer.invoke('select-file', params),
     saveFileDialog: (params) => ipcRenderer.invoke('save-file-dialog', params),
     openInExplorer: (path) => ipcRenderer.send('open-in-explorer', path),
@@ -299,6 +333,7 @@ contextBridge.exposeInMainWorld('electron_api', {
     startAuth: () => ipcRenderer.invoke('github-start-auth'),
     openAuthUrl: (url) => ipcRenderer.invoke('github-open-auth-url', url),
     pollToken: (params) => ipcRenderer.invoke('github-poll-token', params),
+    cancelAuth: () => ipcRenderer.invoke('github-cancel-auth'),
     authStatus: () => ipcRenderer.invoke('github-auth-status'),
     logout: () => ipcRenderer.invoke('github-logout'),
     setToken: (token) => ipcRenderer.invoke('github-set-token', token),
@@ -404,6 +439,20 @@ contextBridge.exposeInMainWorld('electron_api', {
   },
 
   // ==================== KNOWLEDGE (global memory) ====================
+  vault: {
+    status: (opts) => ipcRenderer.invoke('vault-status', opts || {}),
+    known: () => ipcRenderer.invoke('vault-known'),
+    connect: (knownId) => ipcRenderer.invoke('vault-connect', knownId ? { knownId } : {}),
+    disconnect: () => ipcRenderer.invoke('vault-disconnect'),
+    setOptions: (opts) => ipcRenderer.invoke('vault-set-options', opts),
+    search: (query, opts) => ipcRenderer.invoke('vault-search', { query, ...(opts || {}) }),
+    read: (path) => ipcRenderer.invoke('vault-read', { path }),
+    resolve: (target, from) => ipcRenderer.invoke('vault-resolve', { target, from }),
+    appendDaily: (text, heading) => ipcRenderer.invoke('vault-append-daily', { text, heading }),
+    createNote: (params) => ipcRenderer.invoke('vault-create-note', params),
+    openInObsidian: (path) => ipcRenderer.invoke('vault-open-in-obsidian', { path }),
+    reveal: () => ipcRenderer.invoke('vault-reveal'),
+  },
   knowledge: {
     list: () => ipcRenderer.invoke('knowledge-list'),
     get: (ref) => ipcRenderer.invoke('knowledge-get', { ref }),
@@ -458,7 +507,9 @@ contextBridge.exposeInMainWorld('electron_api', {
     exportSession: (params) => ipcRenderer.invoke('claude-export-session', params),
     moveSession: (params) => ipcRenderer.invoke('claude-move-session', params),
     sessionBrief: (params) => ipcRenderer.invoke('claude-session-brief', params),
-    generateSessionBrief: (params) => ipcRenderer.invoke('claude-session-brief-generate', params)
+    generateSessionBrief: (params) => ipcRenderer.invoke('claude-session-brief-generate', params),
+    // Folders Claude Code was already used in here: { success, folders: [{ path, name, lastActivity, sessionCount }] }
+    discoverProjects: (exclude) => ipcRenderer.invoke('claude-discover-projects', { exclude })
   },
 
   // ==================== ACCOUNTS (multi Claude OAuth) ====================
@@ -644,6 +695,7 @@ contextBridge.exposeInMainWorld('electron_api', {
     syncStart: () => ipcRenderer.invoke('cloud:sync-start'),
     syncStop: () => ipcRenderer.invoke('cloud:sync-stop'),
     syncStatus: () => ipcRenderer.invoke('cloud:sync-status'),
+    syncItems: () => ipcRenderer.invoke('cloud:sync-items'),
     syncForce: () => ipcRenderer.invoke('cloud:sync-force'),
     syncPush: (type) => ipcRenderer.invoke('cloud:sync-push', type),
     getConflicts: () => ipcRenderer.invoke('cloud:sync-get-conflicts'),

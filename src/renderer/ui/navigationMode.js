@@ -93,13 +93,13 @@ function isSidebarNavigation(doc = typeof document !== 'undefined' ? document : 
 }
 
 /**
- * True when the projects popover is open over the content.
+ * True when the projects popover is open as a popover.
  *
- * In sidebar navigation the same node is docked as a column and always
- * displayed, so its inline style says nothing about a popover: there is none
- * to be open. Answering from the style alone made the capture-phase Escape
- * handler in renderer.js believe a popover was open on every keypress, and it
- * stopped the propagation of every Escape in the app.
+ * In sidebar mode the same element is the docked column, always visible, so it
+ * is never "open" in the sense its close handlers mean. Answering true there
+ * let the capture-phase Escape handler in renderer.js stop every Escape in the
+ * app, terminals and modals included, to close a popover that does not exist.
+ * @param {Document} [doc]
  */
 function isProjectsPopoverOpen(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc || isSidebarNavigation(doc)) return false;
