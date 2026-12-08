@@ -60,6 +60,7 @@ const projectFs = require('../../utils/projectFs');
 const { showContextMenu } = require('./ContextMenu');
 const { showConfirm, showPrompt } = require('./Modal');
 const tabTopics = require('./terminal/topics');
+const { topicActivity } = require('../../services/dashboard/moves');
 const ContextPromptService = require('../../services/ContextPromptService');
 const { registerOsc52Handler } = require('./terminal/osc52');
 const { attachProgramStatus, attentionOf, attentionSource } = require('./terminal/programStatus');
@@ -221,6 +222,10 @@ class TerminalManager extends BaseComponent {
     this._remoteTabs = this._createRemoteTabs();
     // Several tabs of one project side by side (terminal/splitLayout.js).
     this._split = this._createSplitLayout();
+    // A group's chip says what its sessions are doing, folded or not: a
+    // session starting, finishing or asking changes it (State notifies once
+    // per frame).
+    terminalsState.subscribe(() => this._repaintTopicChips());
     this._callbacks = {
       onNotification: null,
       onRenderProjects: null,
@@ -1635,6 +1640,7 @@ class TerminalManager extends BaseComponent {
     // the user sees.
     const visible = Array.from(bar.querySelectorAll('.terminal-tab')).filter(tab => tab.style.display !== 'none');
     const activeId = getActiveTerminal();
+    const topicsById = new Map(this.listTopics().map(tp => [tp.id, tp]));
     let run = null;
     const closeRun = () => {
       if (run) run.tabs[run.tabs.length - 1].classList.add('topic-last');
@@ -1660,9 +1666,17 @@ class TerminalManager extends BaseComponent {
         // which starts under the chip as in Chrome.
         const chip = document.createElement('span');
         chip.className = 'topic-chip';
-        chip.textContent = topic.name;
-        label.appendChild(chip);
-        label.title = t('tabs.topicGroupTooltip', { name: topic.name });
+        const name = document.createElement('span');
+        name.className = 'topic-chip-name';
+        name.textContent = topic.name;
+        const count = document.createElement('span');
+        count.className = 'topic-chip-count';
+        chip.append(name, count);
+        // What its sessions are doing, readable with the group folded (_paintTopicChip).
+        const state = document.createElement('span');
+        state.className = 'topic-chip-state';
+        label.append(chip, state);
+        this._paintTopicChip(label, topicsById.get(topic.id) || { ...topic, tabIds: [] });
         label.setAttribute('role', 'button');
         label.tabIndex = 0;
         label.setAttribute('aria-expanded', String(!collapsed));
@@ -1689,6 +1703,53 @@ class TerminalManager extends BaseComponent {
       }
     }
     closeRun();
+  }
+
+  /**
+   * Write on a group's label what its sessions are doing: how many there are,
+   * on the chip; then a dot while one works, a dot for a result nobody has
+   * read, and a badge counting those waiting on the user, red when one failed
+   * (the dashboard badge's colours). The same reading as the board's
+   * (dashboard/moves.js topicActivity). Only touches the label when that
+   * changed, since it runs on every change to the tabs.
+   * @param {HTMLElement} label a `.tab-group-label`
+   * @param {{ id: string, name: string, tabIds: Array }} topic
+   */
+  _paintTopicChip(label, topic) {
+    const a = topicActivity(terminalsState.get().terminals, topic.tabIds);
+    const sig = `${topic.name}|${a.sessions}|${a.waiting}|${a.error}|${a.working}|${a.unread}`;
+    if (label.dataset.activity === sig) return;
+    label.dataset.activity = sig;
+    const count = label.querySelector('.topic-chip-count');
+    if (count) count.textContent = String(a.sessions);
+    const state = label.querySelector('.topic-chip-state');
+    if (state) {
+      state.innerHTML = [
+        a.working ? '<span class="topic-state-working"></span>' : '',
+        a.unread ? '<span class="topic-state-unread"></span>' : '',
+        a.waiting ? `<span class="topic-state-waiting${a.error ? ' error' : ''}">${a.waiting}</span>` : '',
+      ].join('');
+      state.hidden = !state.innerHTML;
+    }
+    const summary = [
+      t('tabs.topicGroupSessions', { count: a.sessions }),
+      a.waiting ? t('tabs.topicGroupWaiting', { count: a.waiting }) : null,
+      a.working ? t('tabs.topicGroupWorking', { count: a.working }) : null,
+      a.unread ? t('tabs.topicGroupUnread', { count: a.unread }) : null,
+    ].filter(Boolean).join(' · ');
+    label.title = `${t('tabs.topicGroupTooltip', { name: topic.name })}\n${summary}`;
+    label.setAttribute('aria-label', `${topic.name}, ${summary}`);
+  }
+
+  /** Repaint every group label from the tabs, on any change to them. */
+  _repaintTopicChips() {
+    const labels = document.querySelectorAll('#terminals-tabs .tab-group-label');
+    if (!labels.length) return;
+    const topicsById = new Map(this.listTopics().map(tp => [tp.id, tp]));
+    for (const label of labels) {
+      const topic = topicsById.get(label.dataset.topicId);
+      if (topic) this._paintTopicChip(label, topic);
+    }
   }
 
   /** The wings before a pilot's name, with what it means on hover. */
@@ -1734,7 +1795,9 @@ class TerminalManager extends BaseComponent {
   /**
    * Fold a topic's tabs behind its label, or unfold them, like a browser's tab
    * group. Folding a group that holds the active tab moves to the nearest tab
-   * outside it first; with none left outside, nothing folds.
+   * outside it first. With none left outside (every other tab sits in a folded
+   * group), it folds all the same and the active tab stays beside its chip:
+   * refusing left the last open group impossible to fold.
    */
   toggleTopicCollapsed(topicId) {
     const topic = this.listTopics().find(tp => tp.id === topicId);
@@ -1752,13 +1815,10 @@ class TerminalManager extends BaseComponent {
       const at = visible.findIndex(tab => this._resolveTabId(tab.dataset.id) === activeId);
       const outside = (tab) => tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic)?.id !== topicId;
       const next = visible.slice(at + 1).find(outside) || visible.slice(0, Math.max(at, 0)).reverse().find(outside);
-      if (!next) return false;
       // Move first: the fold redraws the bar, and the active tab never hides.
-      this.setActiveTerminal(this._resolveTabId(next.dataset.id));
-      this._setTopicCollapsed(topicId, true);
-    } else {
-      this._setTopicCollapsed(topicId, true);
+      if (next) this.setActiveTerminal(this._resolveTabId(next.dataset.id));
     }
+    this._setTopicCollapsed(topicId, true);
     return true;
   }
 

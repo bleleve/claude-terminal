@@ -1119,6 +1119,77 @@
   flex-shrink: 0;
 }
 
+/* In the tab bar the chip carries its session count after the name, which
+   gives way first when the name is long. Control Tower's chips hold the name
+   alone and keep the plain inline-block. */
+.tab-group-label .topic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 200px;
+}
+
+.topic-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topic-chip-count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+/* What the group's sessions are doing, beside its chip so a folded group
+   still says it: a pulse while one works, a dot for a result to read, and the
+   number waiting on the user in the dashboard badge's colours. Not faded with
+   a folded chip: that is when it matters. */
+.topic-chip-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 5px;
+}
+
+.topic-chip-state[hidden] {
+  display: none;
+}
+
+.topic-state-working,
+.topic-state-unread {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.topic-state-working {
+  background: var(--accent);
+  animation: pulse 1.5s infinite;
+}
+
+.topic-state-unread {
+  background: var(--success);
+}
+
+.topic-state-waiting {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--warning);
+  color: var(--bg-primary);
+  font-size: var(--font-2xs);
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.topic-state-waiting.error {
+  background: var(--danger);
+}
+
 /* A topic's pilot leads its group, a pilot's wings in the topic's colour before its name. */
 .tab-pilot-mark {
   display: inline-flex;
