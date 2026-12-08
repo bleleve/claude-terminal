@@ -84,10 +84,9 @@ describe('topics (pure)', () => {
     expect(topics.normalizeTopic({ id: 'a', name: 'A', color: '#ff0000' })).toEqual({ id: 'a', name: 'A' });
   });
 
-  test('the fold is stored only when on', () => {
-    expect(topics.normalizeTopic({ id: 'a', name: 'A', collapsed: true })).toEqual({ id: 'a', name: 'A', collapsed: true });
-    expect(topics.normalizeTopic({ id: 'a', name: 'A', collapsed: false })).toEqual({ id: 'a', name: 'A' });
-    expect(topics.normalizeTopic({ id: 'a', name: 'A', collapsed: 'yes' })).toEqual({ id: 'a', name: 'A' });
+  test('a fold saved by the folding era is dropped: the open topic is the active tab\'s', () => {
+    expect(topics.normalizeTopic({ id: 'a', name: 'A', collapsed: true })).toEqual({ id: 'a', name: 'A' });
+    expect(topics.normalizeTopic({ id: 'a', name: 'A', color: 'red', collapsed: true })).toEqual({ id: 'a', name: 'A', color: 'red' });
   });
 
   test('a new topic takes the first colour no open topic uses, like Chrome', () => {
@@ -220,6 +219,8 @@ describe('TerminalManager tab topics', () => {
     .map(el => (el.classList.contains('tab-group-label') ? `[${el.querySelector('.topic-chip-name').textContent}]` : el.dataset.id));
   const A = { id: 'a', name: 'Auth' };
   const B = { id: 'b', name: 'Billing' };
+  /** The topic row as the user reads it: the ids its copies stand for. */
+  const rowIds = () => Array.from(document.querySelectorAll('#topic-session-row .topic-row-tab')).map(el => el.dataset.proxyId);
 
   beforeEach(() => {
     jest.resetModules();
@@ -228,6 +229,7 @@ describe('TerminalManager tab topics', () => {
     window.electron_api = makeApiMock();
     document.body.innerHTML = `
       <div id="terminals-tabs"></div>
+      <div id="topic-session-row" hidden></div>
       <div id="terminals-container"></div>
       <div id="empty-terminals"></div>
       <div id="terminals-filter"><span id="filter-project-name"></span></div>
@@ -253,7 +255,6 @@ describe('TerminalManager tab topics', () => {
       expect(label.dataset.topicColor).toBe('blue');
       expect(label.title).toContain('Auth');
       expect(tabEl('t1').classList.contains('in-topic')).toBe(true);
-      expect(tabEl('t1').classList.contains('topic-last')).toBe(true);
       expect(manager.listTopics()).toEqual([{ ...A, color: 'blue', tabIds: ['t1'] }]);
       expect(sessions.saveTerminalSessions).toHaveBeenCalled();
     });
@@ -263,8 +264,6 @@ describe('TerminalManager tab topics', () => {
       manager.setTabTopic('t1', A);
       manager.setTabTopic('t3', A);
       expect(bar()).toEqual(['[Auth]', 't1', 't3', 't2']);
-      expect(tabEl('t1').classList.contains('topic-last')).toBe(false);
-      expect(tabEl('t3').classList.contains('topic-last')).toBe(true);
     });
 
     test('two topics get two colours, and a tab joining an open topic takes its colour', () => {
@@ -306,15 +305,16 @@ describe('TerminalManager tab topics', () => {
       expect(state.getTerminal('t2').topic.id).toBe('a'); // still in the topic
     });
 
-    test('a tab hidden by the project filter does not split the run on screen', () => {
+    test('a tab hidden by the project filter is left off the topic row, and one chip remains', () => {
       seedTab('t1'); seedTab('t2'); seedTab('t3');
       manager.setTabTopic('t1', A);
       manager.setTabTopic('t2', A);
       manager.setTabTopic('t3', A);
       tabEl('t2').style.display = 'none';
+      state.setActiveTerminal('t1');
       manager._refreshTopicGroups();
       expect(document.querySelectorAll('.tab-group-label')).toHaveLength(1);
-      expect(tabEl('t3').classList.contains('topic-last')).toBe(true);
+      expect(rowIds()).toEqual(['t1', 't3']);
     });
 
     test("a tab's slot is the tab before it, never the label", () => {
@@ -332,114 +332,117 @@ describe('TerminalManager tab topics', () => {
     });
   });
 
-  describe('folding a group', () => {
-    test('a click folds the group behind its label, a second unfolds it', () => {
-      seedTab('t0'); seedTab('t1'); seedTab('t2');
-      state.setActiveTerminal('t0');
-      manager.setTabTopic('t1', A);
-      manager.setTabTopic('t2', A);
+  describe('the topic row', () => {
+    const label = (id) => document.querySelector(`.tab-group-label[data-topic-id="${id}"]`);
+    const row = () => document.getElementById('topic-session-row');
+    const copy = (id) => row().querySelector(`[data-proxy-id="${id}"]`);
+    const activate = (id) => manager.setActiveTerminal(id);
 
-      document.querySelector('.tab-group-label').click();
-      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(true);
-      expect(tabEl('t2').classList.contains('topic-collapsed')).toBe(true);
-      expect(document.querySelector('.tab-group-label').classList.contains('collapsed')).toBe(true);
-      expect(document.querySelector('.tab-group-label').getAttribute('aria-expanded')).toBe('false');
-
-      document.querySelector('.tab-group-label').click();
-      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(false);
+    test("the active tab's topic opens its row under the bar, the pilot first", () => {
+      seedTab('t0'); seedTab('t1'); seedTab('t2'); seedTab('t3');
+      for (const id of ['t1', 't2', 't3']) manager.setTabTopic(id, A);
+      manager.setTopicPilot('t2');
+      activate('t3');
+      expect(row().hidden).toBe(false);
+      expect(rowIds()).toEqual(['t2', 't1', 't3']);
+      expect(copy('t2').classList.contains('topic-pilot')).toBe(true);
+      expect(label('a').classList.contains('open')).toBe(true);
+      expect(label('a').getAttribute('aria-expanded')).toBe('true');
+      // The bar keeps the tabs, hidden: a copy has no data-id, so a lookup by id finds the real one.
+      expect(tabEl('t3').classList.contains('in-topic')).toBe(true);
+      expect(copy('t3').hasAttribute('data-id')).toBe(false);
+      expect(document.querySelector('.terminal-tab[data-id="t3"]')).toBe(tabEl('t3'));
+      expect(copy('t3').classList.contains('active')).toBe(true);
     });
 
-    test('folding the group of the active tab moves to the nearest tab outside it', () => {
-      seedTab('t0'); seedTab('t1'); seedTab('t2');
+    test('picking a session outside any topic puts the row away', () => {
+      seedTab('t0'); seedTab('t1');
       manager.setTabTopic('t1', A);
-      manager.setTabTopic('t2', A);
-      const activate = jest.spyOn(manager, 'setActiveTerminal').mockImplementation((id) => state.setActiveTerminal(id));
-      state.setActiveTerminal('t1');
-
-      expect(manager.toggleTopicCollapsed('a')).toBe(true);
-      expect(activate).toHaveBeenCalledWith('t0');
-      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(true);
+      activate('t1');
+      expect(row().hidden).toBe(false);
+      activate('t0');
+      expect(row().hidden).toBe(true);
+      expect(label('a').classList.contains('open')).toBe(false);
     });
 
-    test('with nothing outside the group, it folds all the same and the active tab stays beside its chip', () => {
+    test('a chip opens its topic on the session last used in it, its pilot the first time', () => {
+      seedTab('t0'); seedTab('t1'); seedTab('t2'); seedTab('t3'); seedTab('t4');
+      manager.setTabTopic('t1', A); manager.setTabTopic('t2', A); manager.setTopicPilot('t2');
+      manager.setTabTopic('t3', B); manager.setTabTopic('t4', B);
+      activate('t0');
+      label('b').click();
+      expect(state.getActiveTerminal()).toBe('t3'); // no pilot: its first session
+      activate('t4');
+      label('a').click();
+      expect(state.getActiveTerminal()).toBe('t2'); // the pilot
+      label('b').click();
+      expect(state.getActiveTerminal()).toBe('t4'); // where the user left it
+      // The open topic's chip changes nothing.
+      label('b').click();
+      expect(state.getActiveTerminal()).toBe('t4');
+    });
+
+    test('a copy acts on its tab: a click activates, its cross closes, a right click opens its menu', () => {
+      seedTab('t0'); seedTab('t1'); seedTab('t2');
+      manager.setTabTopic('t1', A); manager.setTabTopic('t2', A);
+      activate('t1');
+      copy('t2').click();
+      expect(state.getActiveTerminal()).toBe('t2');
+      const closed = jest.fn();
+      tabEl('t1').querySelector('.tab-close').onclick = closed;
+      copy('t1').querySelector('.tab-close').click();
+      expect(closed).toHaveBeenCalled();
+      const menu = jest.spyOn(manager, '_showTabContextMenu').mockImplementation(() => {});
+      copy('t1').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+      expect(menu).toHaveBeenCalledWith(expect.any(MouseEvent), 't1');
+    });
+
+    test('a copy follows its tab: status, attention and name', async () => {
       seedTab('t1'); seedTab('t2');
-      manager.setTabTopic('t1', A);
-      manager.setTabTopic('t2', A);
-      const activate = jest.spyOn(manager, 'setActiveTerminal');
-      state.setActiveTerminal('t1');
-      expect(manager.toggleTopicCollapsed('a')).toBe(true);
-      expect(activate).not.toHaveBeenCalled();
-      expect(tabEl('t2').classList.contains('topic-collapsed')).toBe(true);
-      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(false);
-      expect(document.querySelector('.tab-group-label').classList.contains('collapsed')).toBe(true);
+      manager.setTabTopic('t1', A); manager.setTabTopic('t2', A);
+      activate('t1');
+      tabEl('t2').classList.add('status-working');
+      tabEl('t2').querySelector('.tab-name').textContent = 'Renamed';
+      await Promise.resolve();
+      expect(copy('t2').classList.contains('status-working')).toBe(true);
+      expect(copy('t2').querySelector('.tab-name').textContent).toBe('Renamed');
     });
 
-    test('the last open group folds when every other tab sits in a folded group', () => {
-      seedTab('t1'); seedTab('t2'); seedTab('t3');
+    test('renaming a session on the row happens in its copy, where the user sees it', () => {
+      seedTab('t1');
       manager.setTabTopic('t1', A);
-      manager.setTabTopic('t2', B);
-      manager.setTabTopic('t3', B);
-      state.setActiveTerminal('t1');
-      manager.toggleTopicCollapsed('b');
-      expect(manager.toggleTopicCollapsed('a')).toBe(true);
-      expect(manager.listTopics().every(tp => tp.collapsed)).toBe(true);
-      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(false); // the active tab never hides
+      activate('t1');
+      manager._startRenameTab('t1');
+      expect(copy('t1').querySelector('.tab-name-input')).not.toBeNull();
+      expect(tabEl('t1').querySelector('.tab-name-input')).toBeNull();
     });
 
-    test('reaching a tab of a folded group unfolds it, and that is saved too', () => {
+    test('a tab dropped on a chip joins its topic', () => {
       seedTab('t0'); seedTab('t1');
-      state.setActiveTerminal('t0');
       manager.setTabTopic('t1', A);
-      manager.toggleTopicCollapsed('a');
-      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(true);
-      manager.setActiveTerminal('t1');
-      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(false);
-      expect(state.getTerminal('t1').topic).not.toHaveProperty('collapsed');
+      manager._draggedTab = tabEl('t0');
+      const ev = (type) => Object.assign(new Event(type, { cancelable: true }), { dataTransfer: { dropEffect: 'none' } });
+      label('a').ondragover(ev('dragover'));
+      expect(label('a').classList.contains('drop-into')).toBe(true);
+      label('a').ondrop(ev('drop'));
+      expect(state.getTerminal('t0').topic).toEqual({ ...A, color: 'blue' });
+      manager._draggedTab = null;
     });
 
-    test('the fold is written on every tab of the topic and saved, so it survives a restart', () => {
-      seedTab('t0'); seedTab('t1'); seedTab('t2');
-      state.setActiveTerminal('t0');
-      manager.setTabTopic('t1', A);
-      manager.setTabTopic('t2', A);
-      sessions.saveTerminalSessions.mockClear();
-      manager.toggleTopicCollapsed('a');
-      expect(state.getTerminal('t1').topic.collapsed).toBe(true);
-      expect(state.getTerminal('t2').topic.collapsed).toBe(true);
-      expect(sessions.saveTerminalSessions).toHaveBeenCalled();
-    });
-
-    test('a topic restored folded comes back folded', () => {
-      seedTab('t0'); seedTab('t1'); seedTab('t2');
-      state.setActiveTerminal('t0');
-      const saved = { ...A, color: 'green', collapsed: true };
-      manager.setTabTopic('t1', saved, { restore: true });
-      manager.setTabTopic('t2', saved, { restore: true });
-      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(true);
-      expect(tabEl('t2').classList.contains('topic-collapsed')).toBe(true);
-      expect(document.querySelector('.tab-group-label').classList.contains('collapsed')).toBe(true);
-      expect(state.getTerminal('t2').topic).toEqual(saved);
-    });
-
-    test('outside a restore, a tab joining a folded topic unfolds it', () => {
-      seedTab('t0'); seedTab('t1'); seedTab('t2');
-      state.setActiveTerminal('t0');
-      manager.setTabTopic('t1', A);
-      manager.toggleTopicCollapsed('a');
-      manager.setTabTopic('t2', { ...A, collapsed: true }); // a caller's fold is not trusted
-      expect(state.getTerminal('t1').topic).not.toHaveProperty('collapsed');
-      expect(state.getTerminal('t2').topic).not.toHaveProperty('collapsed');
-      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(false);
-    });
-
-    test('renaming a folded topic keeps it folded', () => {
+    test('a topic restored with an old fold opens like any other', () => {
       seedTab('t0'); seedTab('t1');
-      state.setActiveTerminal('t0');
+      manager.setTabTopic('t1', { ...A, color: 'green', collapsed: true }, { restore: true });
+      expect(state.getTerminal('t1').topic).toEqual({ ...A, color: 'green' });
+      activate('t1');
+      expect(rowIds()).toEqual(['t1']);
+    });
+
+    test('toggleTopicCollapsed, kept for older callers, opens the topic', () => {
+      seedTab('t0'); seedTab('t1');
       manager.setTabTopic('t1', A);
-      manager.toggleTopicCollapsed('a');
-      manager.renameTopic('a', 'Login');
-      expect(state.getTerminal('t1').topic).toEqual({ id: 'a', name: 'Login', color: 'blue', collapsed: true });
-      expect(tabEl('t1').classList.contains('topic-collapsed')).toBe(true);
+      activate('t0');
+      expect(manager.toggleTopicCollapsed('a')).toBe(true);
+      expect(state.getActiveTerminal()).toBe('t1');
     });
   });
 
@@ -448,13 +451,13 @@ describe('TerminalManager tab topics', () => {
     const states = () => Array.from(label().querySelectorAll('.topic-chip-state > span')).map(el => el.className + (el.textContent ? `:${el.textContent}` : ''));
     const frame = () => new Promise(r => setTimeout(r, 0));
 
-    test('it counts the sessions, folded or not', () => {
+    test('it counts the sessions, open or not', () => {
       seedTab('t0'); seedTab('t1'); seedTab('t2');
       state.setActiveTerminal('t0');
       manager.setTabTopic('t1', A);
       manager.setTabTopic('t2', A);
       expect(label().querySelector('.topic-chip-count').textContent).toBe('2');
-      manager.toggleTopicCollapsed('a');
+      manager.openTopic('a');
       expect(label().querySelector('.topic-chip-count').textContent).toBe('2');
       expect(label().querySelector('.topic-chip-state').hidden).toBe(true); // nothing going on
     });
@@ -480,7 +483,6 @@ describe('TerminalManager tab topics', () => {
       seedTab('t0'); seedTab('t1', { mode: 'chat' });
       state.setActiveTerminal('t0');
       manager.setTabTopic('t1', A);
-      manager.toggleTopicCollapsed('a');
       const before = label();
       state.updateTerminal('t1', { pendingPermission: { tool: 'AskUserQuestion' } });
       await frame();
@@ -493,17 +495,6 @@ describe('TerminalManager tab topics', () => {
   });
 
   describe('dragging a tab', () => {
-    test('dropped inside a group, it joins it', () => {
-      seedTab('t1'); seedTab('t2'); seedTab('t3');
-      manager.setTabTopic('t1', A);
-      manager.setTabTopic('t2', A);
-      const bar_ = document.getElementById('terminals-tabs');
-      bar_.insertBefore(tabEl('t3'), tabEl('t2'));
-      manager._applyDropToTopic(tabEl('t3'));
-      expect(state.getTerminal('t3').topic).toEqual({ ...A, color: 'blue' });
-      expect(bar()).toEqual(['[Auth]', 't1', 't3', 't2']);
-    });
-
     test('dragged out of its group, it leaves it', () => {
       seedTab('t1'); seedTab('t2'); seedTab('t3');
       manager.setTabTopic('t1', A);

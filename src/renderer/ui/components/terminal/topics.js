@@ -16,11 +16,10 @@
  * made from). An empty topic would already be one whose sessions are all
  * closed.
  *
- * The tab bar draws a topic like a Chrome tab group (TerminalManager): its tabs
- * side by side behind a label in its colour, a line under them, foldable from
- * the label; dragging a tab into a group joins it, out of one leaves it. The
- * fold is part of the topic, so it is saved with the tabs and survives a
- * restart like the name and the colour.
+ * The tab bar draws a topic as a chip in its colour (TerminalManager); the
+ * sessions of the open topic, the active tab's, sit on a row under the bar,
+ * the pilot first. A tab dropped on a chip joins its topic. The name and the
+ * colour are saved with the tabs and survive a restart.
  *
  * Pure: no DOM, no state module, so the rules are testable on their own.
  */
@@ -36,19 +35,17 @@ const COLORS = ['blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'ora
 /**
  * A topic as stored, or null when it is not one. Names are trimmed and capped
  * so a pasted paragraph cannot become a tab label. A colour outside the
- * palette is dropped, not refused: the tab gets a new one. `collapsed` is
- * stored only when true, so an unfolded topic keeps the short shape.
+ * palette is dropped, not refused: the tab gets a new one. The `collapsed`
+ * flag of the folding era is dropped too: the open topic is the active tab's.
  * @param {*} raw
- * @returns {{ id: string, name: string, color?: string, collapsed?: true }|null}
+ * @returns {{ id: string, name: string, color?: string }|null}
  */
 function normalizeTopic(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
   const name = typeof raw.name === 'string' ? raw.name.trim().replace(/\s+/g, ' ').slice(0, NAME_MAX) : '';
   if (!id || !name) return null;
-  const topic = COLORS.includes(raw.color) ? { id, name, color: raw.color } : { id, name };
-  if (raw.collapsed === true) topic.collapsed = true;
-  return topic;
+  return COLORS.includes(raw.color) ? { id, name, color: raw.color } : { id, name };
 }
 
 /**
