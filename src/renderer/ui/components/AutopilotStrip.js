@@ -144,7 +144,10 @@ function agentHtml(agent, store, projectId, proposals) {
       <span>${escapeHtml(kinds)}</span>
       ${teachable ? `<button type="button" class="autopilot-rules">${escapeHtml(rules ? t('autopilot.lessons.count', { count: rules }) : t('autopilot.lessons.none'))}</button>` : ''}
     </div>
-    <div class="autopilot-agent-stats">${escapeHtml(state === 'asleep' ? t('autopilot.asleep') : plate.thinking ? t('autopilot.thinking') : meta)}</div>
+    <div class="autopilot-agent-foot">
+      <div class="autopilot-agent-stats">${escapeHtml(state === 'asleep' ? t('autopilot.asleep') : plate.thinking ? t('autopilot.thinking') : meta)}</div>
+      ${agent.template || agent.agentRef ? `<button type="button" class="autopilot-edit" title="${escapeHtml(t(teachable ? 'autopilot.editTitle' : 'autopilot.howTitle'))}">${escapeHtml(t(teachable ? 'autopilot.edit' : 'autopilot.how'))}</button>` : ''}
+    </div>
     ${earned ? nudgeHtml(earned, projectId) : ''}
     </div>
     ${removable ? `<button type="button" class="autopilot-remove" title="${escapeHtml(t('autopilot.remove'))}" aria-label="${escapeHtml(t('autopilot.remove'))}">×</button>` : ''}
@@ -201,6 +204,8 @@ function mount(host, { projectId = null } = {}) {
       api()?.removeAgent({ projectId, agentId });
     } else if (e.target.closest('.autopilot-mode')) {
       api()?.setMode({ projectId, agentId, mode: e.target.closest('.autopilot-mode').dataset.next });
+    } else if (e.target.closest('.autopilot-edit')) {
+      openAgentsScreen(agentId, A.agentIn(autopilotState.get().store, projectId, agentId)?.agentRef || null);
     } else if (e.target.closest('.autopilot-rules')) {
       openRulesModal({ projectId, agentId, label: agentEl.querySelector('.autopilot-agent-name')?.textContent || agentId });
     } else if (nudge && e.target.closest('.autopilot-go-auto')) {
@@ -262,13 +267,30 @@ function openTodayModal(projectId) {
   }));
 }
 
-/** Add an agent: a template not in the pack yet, or one of the user's own. */
-function openAddModal(projectId) {
+/**
+ * Open Capacités > Agents where an agent of the pack is edited: the Autopilot's
+ * section for a role, the user's own agent card for one of theirs.
+ */
+function openAgentsScreen(agentId = null, agentRef = null) {
+  document.querySelector('.nav-tab[data-tab="agents"]')?.click();
+  setTimeout(() => document.dispatchEvent(new CustomEvent('ct-open-autopilot-agent', { detail: { agentId, agentRef } })), 50);
+}
+
+/**
+ * Add an agent: a template not in the pack yet, or one of the user's own
+ * agents (Capacités > Agents), picked by name. The pack keeps the reference;
+ * its instructions and model are read from its file each time it proposes.
+ */
+async function openAddModal(projectId) {
   const { createModal, showModal, closeModal } = require('./Modal');
   const store = autopilotState.get().store;
   if (!store) return;
   const inPack = new Set((projectId ? A.packFor(store, projectId) : store.defaults.agents).map((a) => a.id));
+  const refsInPack = new Set((projectId ? A.packFor(store, projectId) : store.defaults.agents).map((a) => a.agentRef).filter(Boolean));
   const templates = Object.keys(A.TEMPLATES).filter((id) => !inPack.has(id));
+  let own = [];
+  try { own = (await require('../../services/AgentService').loadAgents()) || []; } catch (e) { /* none readable */ }
+  own = own.filter((a) => A.AGENT_REF.test(a.id) && !refsInPack.has(a.id));
   const kindBoxes = A.PROMPT_KINDS.map((k) => `<label class="autopilot-kind"><input type="checkbox" value="${k}" checked> ${escapeHtml(t(`autopilot.kind.${k}`))}</label>`).join('');
   const modal = createModal({
     id: 'autopilot-add-modal',
@@ -284,9 +306,15 @@ function openAddModal(projectId) {
       </div>` : ''}
       <div class="autopilot-custom">
         <div class="autopilot-section-label">${escapeHtml(t('autopilot.custom'))}</div>
-        <input type="text" class="input autopilot-custom-name" maxlength="60" placeholder="${escapeHtml(t('autopilot.customName'))}">
-        <textarea class="input autopilot-custom-instructions" rows="5" maxlength="4000" placeholder="${escapeHtml(t('autopilot.customInstructions'))}"></textarea>
-        <div class="autopilot-kinds">${escapeHtml(t('autopilot.customKinds'))} ${kindBoxes}</div>
+        ${own.length
+          ? `<div class="autopilot-own-list" role="radiogroup">${own.map((a, i) => `<label class="autopilot-own">
+              <input type="radio" name="autopilot-own" value="${escapeHtml(a.id)}"${i === 0 ? ' checked' : ''}>
+              <span><strong>${escapeHtml(a.name || a.id)}</strong><span>${escapeHtml(a.description || '')}</span></span>
+              <span class="autopilot-own-model">${escapeHtml(a.model || '')}</span>
+            </label>`).join('')}</div>
+            <div class="autopilot-kinds">${escapeHtml(t('autopilot.customKinds'))} ${kindBoxes}</div>`
+          : `<p class="autopilot-own-none">${escapeHtml(t('autopilot.customNone'))}</p>`}
+        <button type="button" class="btn-secondary btn-sm autopilot-create-agent">${escapeHtml(t('autopilot.createAgent'))}</button>
         <div class="autopilot-custom-error" hidden></div>
       </div>`,
     buttons: [
@@ -296,9 +324,11 @@ function openAddModal(projectId) {
         action: 'confirm',
         primary: true,
         onClick: async (m) => {
+          const ref = m.querySelector('input[name="autopilot-own"]:checked')?.value || '';
+          const picked = own.find((a) => a.id === ref);
           const agent = {
-            name: m.querySelector('.autopilot-custom-name').value,
-            instructions: m.querySelector('.autopilot-custom-instructions').value,
+            agentRef: ref,
+            name: picked?.name || ref,
             kinds: [...m.querySelectorAll('.autopilot-kinds input:checked')].map((i) => i.value),
           };
           const res = await api()?.addAgent({ projectId, agent });
@@ -310,6 +340,12 @@ function openAddModal(projectId) {
       },
     ],
   });
+  modal.querySelector('.autopilot-create-agent')?.addEventListener('click', () => {
+    closeModal(modal);
+    document.querySelector('.nav-tab[data-tab="agents"]')?.click();
+    setTimeout(() => document.getElementById('btn-new-agent')?.click(), 80);
+  });
+  if (!own.length) modal.querySelector('[data-action="confirm"]')?.setAttribute('disabled', '');
   modal.querySelectorAll('.autopilot-template').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const res = await api()?.addAgent({ projectId, agent: { template: btn.dataset.template } });
@@ -319,4 +355,4 @@ function openAddModal(projectId) {
   showModal(modal);
 }
 
-module.exports = { mount, stripHtml, statsOf, autoEarned, todayHtml, openAddModal };
+module.exports = { mount, stripHtml, statsOf, autoEarned, todayHtml, openAddModal, openAgentsScreen };

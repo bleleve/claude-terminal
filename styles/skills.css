@@ -1810,3 +1810,123 @@
 .sa-chip.more {
   color: var(--text-muted);
 }
+
+/* ── The Autopilot's agents (Capacités > Agents) ──
+   Above the user's own: the Navigator, editable, and the two rules of the
+   app, read-only, each saying what it really does. */
+.ap-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.ap-agents-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.ap-agents-head h3 {
+  margin: 0;
+  font-size: var(--font-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ap-agents-hint {
+  font-size: var(--font-xs);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.ap-agents-card {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+  transition: border-color 0.3s ease;
+}
+
+.ap-agents-card.ap-agents-flash,
+.sa-card.ap-agents-flash {
+  border-color: var(--accent);
+}
+
+.ap-agents-face {
+  flex: 0 0 auto;
+}
+
+.ap-agents-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ap-agents-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-sm);
+  color: var(--text-primary);
+}
+
+.ap-agents-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-2xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ap-agents-badge.llm {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  color: var(--accent);
+}
+
+.ap-agents-badge.edited {
+  border-color: var(--border-color);
+  color: var(--text-secondary);
+}
+
+.ap-agents-how {
+  margin: 0;
+  font-size: var(--font-xs);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.ap-agents-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ap-agents-row > .btn-sm.btn-secondary {
+  flex: none;
+  width: auto;
+}
+
+.ap-agents-model-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+}
+
+.ap-agents-model {
+  padding: 3px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  font: inherit;
+  color: var(--text-primary);
+}

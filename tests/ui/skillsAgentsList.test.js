@@ -122,3 +122,101 @@ describe('agents list', () => {
     expect(document.querySelector('#agents-list .sa-card').hidden).toBe(false);
   });
 });
+
+describe("the Autopilot's agents", () => {
+  const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); };
+  const FILE = '/home/me/.claude-terminal/agents/autopilot/navigator.md';
+  let files;
+  function panelWithFiles() {
+    files = new Map();
+    const api = {
+      dialog: { openInExplorer: jest.fn() },
+      path: { join: (...p) => p.join('/'), dirname: (p) => p.slice(0, p.lastIndexOf('/')) },
+      os: { homedir: () => '/home/me' },
+      fs: { promises: {
+        readFile: jest.fn(async (f) => { if (!files.has(f)) throw new Error('ENOENT'); return files.get(f); }),
+        writeFile: jest.fn(async (f, c) => { files.set(f, c); }),
+        mkdir: jest.fn(async () => {}),
+        unlink: jest.fn(async (f) => { files.delete(f); }),
+        rm: jest.fn(async () => {}),
+      } },
+    };
+    const panel = new SkillsAgentsPanel(null, { api });
+    panel._showEditorModal = jest.fn();
+    return { panel, api };
+  }
+  const card = (id) => document.querySelector(`#agents-autopilot .ap-agents-card[data-agent-id="${id}"]`);
+
+  test('a section above the user\'s agents: the Navigator editable, the two rules read-only and explained', async () => {
+    const { panel } = panelWithFiles();
+    await panel.loadAgents();
+    await flush();
+    const section = document.getElementById('agents-autopilot');
+    expect(section.nextElementSibling.id).toBe('agents-list');
+    expect([...section.querySelectorAll('.ap-agents-card')].map((c) => c.dataset.agentId)).toEqual(['navigator', 'mechanic', 'ground-crew']);
+    expect(card('navigator').querySelector('.ap-agents-model')).not.toBeNull();
+    expect(card('navigator').querySelector('.ap-agents-edit')).not.toBeNull();
+    expect(card('navigator').querySelector('.ap-agents-restore')).toBeNull();
+    for (const id of ['mechanic', 'ground-crew']) {
+      expect(card(id).querySelector('button, select, input')).toBeNull();
+      expect(card(id).querySelector('.ap-agents-badge').textContent).toBe('Rule · read-only');
+    }
+    expect(card('mechanic').querySelector('.ap-agents-how').textContent).toMatch(/without a model/);
+    expect(card('ground-crew').querySelector('.ap-agents-how').textContent).toMatch(/never their volumes/);
+  });
+
+  test('still there when the user has no agent of their own', async () => {
+    mockAgents.splice(0, mockAgents.length);
+    const { panel } = panelWithFiles();
+    await panel.loadAgents();
+    await flush();
+    expect(document.querySelector('#agents-list .empty-list')).not.toBeNull();
+    expect(card('navigator')).not.toBeNull();
+  });
+
+  test("a model for the Navigator writes its own copy, from the template; restoring drops it", async () => {
+    const { panel, api } = panelWithFiles();
+    await panel.loadAgents();
+    await flush();
+    const select = card('navigator').querySelector('.ap-agents-model');
+    select.value = 'opus';
+    select.dispatchEvent(new Event('change'));
+    await flush();
+    const A = require('../../src/shared/autopilot');
+    const copy = A.parseAgentFile(files.get(FILE));
+    expect(copy.model).toBe('opus');
+    expect(copy.instructions).toBe(A.TEMPLATES.navigator.instructions.trim());
+    expect(card('navigator').querySelector('.ap-agents-badge.edited')).not.toBeNull();
+    expect(card('navigator').querySelector('.ap-agents-model').value).toBe('opus');
+
+    card('navigator').querySelector('.ap-agents-restore').click();
+    await flush();
+    expect(showConfirm).toHaveBeenCalled();
+    expect(api.fs.promises.unlink).toHaveBeenCalledWith(FILE);
+    expect(files.has(FILE)).toBe(false);
+    expect(card('navigator').querySelector('.ap-agents-restore')).toBeNull();
+  });
+
+  test('editing opens the editor on the copy and saves through it, never into ~/.claude/agents', async () => {
+    const { panel } = panelWithFiles();
+    await panel.loadAgents();
+    await flush();
+    card('navigator').querySelector('.ap-agents-edit').click();
+    await flush();
+    expect(panel._showEditorModal).toHaveBeenCalledWith('agent', 'autopilot-navigator', FILE, expect.objectContaining({ write: expect.any(Function) }));
+    const { write } = panel._showEditorModal.mock.calls[0][3];
+    await write('---\nname: Navigator\n---\nAnswer as I would.');
+    expect(files.get(FILE)).toBe('---\nname: Navigator\n---\nAnswer as I would.');
+    expect([...files.keys()]).toEqual([FILE]);
+  });
+
+  test("from the Cockpit: a role's card, or the user's own agent card", async () => {
+    const { panel } = panelWithFiles();
+    await panel.loadAgents();
+    await flush();
+    panel._focusAutopilotAgent('mechanic');
+    expect(card('mechanic').classList.contains('ap-agents-flash')).toBe(true);
+    panel._focusAutopilotAgent('custom-x', 'explore');
+    expect(document.querySelector('#agents-list .sa-card[data-id="explore"]').classList.contains('ap-agents-flash')).toBe(true);
+  });
+});

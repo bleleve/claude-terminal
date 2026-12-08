@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { AutopilotService } = require('../../src/main/services/AutopilotService');
+const A = require('../../src/shared/autopilot');
 
 const question = { questions: [{ question: 'Which runner?', options: [{ label: 'Jest' }, { label: 'Vitest' }] }] };
 const session = { cwd: '/repo', projectId: 'p1', accountId: 'acc-1', cliSessionId: 'cli-1' };
@@ -219,7 +220,7 @@ describe('AUTO', () => {
 
   test('past its hourly cap an agent waits for the user', async () => {
     auto(service);
-    const A = require('../../src/shared/autopilot');
+    // (A is the module's)
     for (let i = 0; i < A.AUTO_CAP_PER_HOUR; i++) A.logHandled(service.store, { projectId: 'p2', agentId: 'navigator', kind: 'plan' });
     ask(service);
     await flush();
@@ -360,5 +361,60 @@ describe('the journal (Cockpit)', () => {
     const again = makeService();
     expect(again.store.journal).toHaveLength(1);
     again.destroy();
+  });
+});
+
+describe('real agents: instructions and model read from a file', () => {
+  const agentsDir = () => path.join(dir, 'claude-agents');
+  const fresh = () => {
+    const s = new AutopilotService();
+    s.init({
+      chatService: chat,
+      mainWindow: { isDestroyed: () => false, webContents: { send: () => {} } },
+      loadHistory: jest.fn().mockResolvedValue({ messages: [] }),
+      file,
+      agentsDir: agentsDir(),
+    });
+    return s;
+  };
+
+  test("the Navigator runs on the user's copy when there is one: its instructions, its model", async () => {
+    service.destroy();
+    service = fresh();
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    expect(service.resolveAgent(A.templateAgent('navigator'))).toEqual({ instructions: A.TEMPLATES.navigator.instructions, model: null });
+    fs.mkdirSync(path.join(dir, 'agents', 'autopilot'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'agents', 'autopilot', 'navigator.md'), '---\nname: Navigator\nmodel: claude-haiku-4-5\n---\n\nAlways pick the smallest change.\n');
+    ask(service);
+    await flush();
+    const call = chat.runSinglePrompt.mock.calls[0][0];
+    expect(call.model).toBe('claude-haiku-4-5');
+    expect(call.prompt).toContain('Always pick the smallest change.');
+    expect(call.prompt).not.toContain('You are the navigator of the developer');
+  });
+
+  test("a custom agent is one of the user's agents, by name: read each time, a model of inherit is the session's", () => {
+    service.destroy();
+    service = fresh();
+    fs.mkdirSync(path.join(agentsDir(), 'reviewer'), { recursive: true });
+    fs.writeFileSync(path.join(agentsDir(), 'strict.md'), '---\nname: Strict\nmodel: inherit\n---\nRefuse plans without tests.');
+    fs.writeFileSync(path.join(agentsDir(), 'reviewer', 'AGENT.md'), '---\nname: Reviewer\nmodel: opus\n---\nReview it.');
+    expect(service.addAgent({ projectId: 'p1', agent: { agentRef: 'strict', kinds: ['plan'] } }).success).toBe(true);
+    const added = A.packFor(service.store, 'p1').find((a) => a.agentRef === 'strict');
+    expect(added).toMatchObject({ name: 'strict', kinds: ['plan'] });
+    expect(service.resolveAgent(added)).toEqual({ instructions: 'Refuse plans without tests.', model: null });
+    expect(service.resolveAgent({ agentRef: 'reviewer' })).toEqual({ instructions: 'Review it.', model: 'opus' });
+    expect(() => service.resolveAgent({ agentRef: 'gone' })).toThrow(/not in/);
+    expect(service.addAgent({ projectId: 'p1', agent: { agentRef: '../../etc/passwd', kinds: ['plan'] } }).success).toBe(false);
+    // The same agent of the user's joins a pack once.
+    expect(service.addAgent({ projectId: 'p1', agent: { agentRef: 'strict', kinds: ['question'] } }).success).toBe(false);
+  });
+
+  test('no second agent of an Autopilot role, under any name', () => {
+    const before = A.packFor(service.store, 'p1').length;
+    expect(service.addAgent({ projectId: 'p1', agent: { template: 'mechanic', name: 'Mechanic 2' } }).success).toBe(false);
+    expect(service.addAgent({ projectId: 'p1', agent: { template: 'ground-crew' } }).success).toBe(false);
+    expect(service.addAgent({ projectId: 'p1', agent: { template: 'pilot', name: 'x', instructions: 'y', kinds: ['plan'] } }).success).toBe(false);
+    expect(A.packFor(service.store, 'p1')).toHaveLength(before);
   });
 });
