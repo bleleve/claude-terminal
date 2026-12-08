@@ -510,6 +510,13 @@
     "nothingToCommit": "Nada que commitear. El árbol de trabajo está limpio."
   },
   "dashboard": {
+    "views": {
+      "cockpit": "Cockpit",
+      "project": "Proyecto",
+      "projects": "Proyectos",
+      "noSessions": "Ninguna sesión de Claude abierta aquí: el tablero se llena cuando empiezan sesiones.",
+      "handledToday": "Hechos solos hoy"
+    },
     "moves": {
       "title": "Temas",
       "count": "{count} esperan tu acción",
@@ -4883,6 +4890,25 @@
     "stats": "Aceptadas tal cual: {right} de {proposed}",
     "statsNone": "Sin propuestas todavía",
     "aloneToday": "Respondidas solo hoy: {count}",
+    "journal": {
+      "title": "Diario de los agentes",
+      "subtitle": "Lo que cada agente miró e hizo, lo más reciente arriba",
+      "empty": "Nada por ahora: cada agente anota aquí lo que mira, propone o hace, y lo que espera.",
+      "open": "Abrir la sesión",
+      "waitsForRest": "cuando la sesión esté en reposo",
+      "mechanicWaits": "{agent}: cuando la sesión esté en reposo",
+      "event": {
+        "proposed": "propone",
+        "unchanged": "aceptado tal cual",
+        "changed": "aceptado con cambios",
+        "rejected": "descartado",
+        "handled": "lo hizo solo",
+        "held": "propone, espera tu confirmación",
+        "abstained": "no tenía nada que proponer",
+        "failed": "no pudo responder",
+        "waiting": "espera"
+      }
+    },
     "land": {
       "sessions": "Sesiones a cerrar: {count}",
       "worktrees": "Worktrees a quitar: {count}",

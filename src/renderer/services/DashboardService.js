@@ -952,20 +952,70 @@ function buildChangedFilesHtml(files) {
  * @returns {string}
  */
 const VIEW_TABS = [
-  { view: 'overview', icon: 'projects', labelKey: 'kanban.overview' },
+  { view: 'cockpit', icon: 'cockpit', labelKey: 'dashboard.views.cockpit' },
+  { view: 'overview', icon: 'projects', labelKey: 'dashboard.views.project' },
   { view: 'kanban', icon: 'board', labelKey: 'kanban.tab' },
   { view: 'timeline', icon: 'timeline', labelKey: 'timeline.tab' },
 ];
 
-/** Glyphs for the three views, drawn beside their label in the switch. */
+/**
+ * The all-projects dashboard's views: what is going on now (the Cockpit) and
+ * the projects themselves. Kanban and Timeline are a project's.
+ */
+const OVERVIEW_VIEW_TABS = [
+  { view: 'cockpit', icon: 'cockpit', labelKey: 'dashboard.views.cockpit' },
+  { view: 'projects', icon: 'projects', labelKey: 'dashboard.views.projects' },
+];
+/** The all-projects dashboard's key wherever a project's id keys a view. */
+const OVERVIEW_KEY = '*';
+
+/** Glyphs for the views, drawn beside their label in the switch. */
 const VIEW_ICONS = {
+  // A gauge: the Cockpit is where what is going on now is read.
+  cockpit: '<path d="M12 4a9 9 0 00-9 9c0 1.9.6 3.7 1.6 5.2l1.6-1.2A7 7 0 1119 13a7 7 0 01-1.2 4l1.6 1.2A9 9 0 0012 4zm4.2 4.4l-5.2 4.1a1.6 1.6 0 102.3 2.2z"/>',
   board: '<path d="M4 4h5v16H4zm6.5 0h5v10h-5zM17 4h3v13h-3z"/>',
   timeline: '<path d="M4 5h2v14H4zm4.5 2H20v3H8.5zm0 7H16v3H8.5z"/>',
 };
 
-function buildViewTabsHtml(projectId) {
-  const view = _dashViews.get(projectId) || 'overview';
-  const tabs = VIEW_TABS.map(tab => {
+/**
+ * The view a dashboard shows: the one last picked there, kept across
+ * restarts in settings (`dashboardViews`, keyed by project id, `*` for the
+ * all-projects one), else the Cockpit.
+ */
+function viewOf(key, tabs = key === OVERVIEW_KEY ? OVERVIEW_VIEW_TABS : VIEW_TABS) {
+  let view = _dashViews.get(key);
+  if (!view) {
+    try { view = require('../state/settings.state').getSetting('dashboardViews')?.[key]; } catch (e) { /* default below */ }
+  }
+  if (tabs.some(tab => tab.view === view)) return view;
+  return _defaultViews[key === OVERVIEW_KEY ? 'overview' : 'project'];
+}
+
+/** The view a dashboard opens on when none was picked there: the Cockpit. */
+const _defaultViews = { project: 'cockpit', overview: 'cockpit' };
+
+function setView(key, view) {
+  _dashViews.set(key, view);
+  try {
+    const settings = require('../state/settings.state');
+    settings.setSetting('dashboardViews', { ...(settings.getSetting('dashboardViews') || {}), [key]: view });
+  } catch (e) { /* kept for the session only */ }
+}
+
+/**
+ * Open the Cockpit next time the dashboard is shown, wherever it opens: the
+ * Dashboard tab's badge counts what waits on the user, which is the Cockpit's.
+ */
+function focusCockpit() {
+  setView(OVERVIEW_KEY, 'cockpit');
+  const state = projectsState.get();
+  const project = state.projects?.[state.selectedProjectFilter];
+  if (project?.id) setView(project.id, 'cockpit');
+}
+
+function buildViewTabsHtml(projectId, tabsList = projectId === OVERVIEW_KEY ? OVERVIEW_VIEW_TABS : VIEW_TABS) {
+  const view = viewOf(projectId, tabsList);
+  const tabs = tabsList.map(tab => {
     const glyph = VIEW_ICONS[tab.icon]
       ? `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${VIEW_ICONS[tab.icon]}</svg>`
       : Brief.icon(tab.icon);
@@ -1927,7 +1977,7 @@ async function renderTimelineView(container, project, data, options, isRefreshin
   const wireViewTabs = () => {
     container.querySelectorAll('.dashboard-view-tab').forEach(btn => {
       btn.addEventListener('click', async () => {
-        _dashViews.set(project.id, btn.dataset.view);
+        setView(project.id, btn.dataset.view);
         await renderDashboard(container, project, options);
       });
     });
@@ -1950,7 +2000,7 @@ async function renderTimelineView(container, project, data, options, isRefreshin
     _timelineCache.set(project.id, cached);
 
     // The user may have switched away while the six sources were loading.
-    if (!isCurrent() || (_dashViews.get(project.id) || 'overview') !== 'timeline') return;
+    if (!isCurrent() || viewOf(project.id) !== 'timeline') return;
   }
 
   const windowed = Timeline.groupByDay(cached.events, { days });
@@ -2283,7 +2333,16 @@ function renderDashboardHtml(container, project, data, options, isRefreshing = f
     onCopyPath,
   } = options;
 
-  const currentView = _dashViews.get(project.id) || 'overview';
+  const currentView = viewOf(project.id);
+
+  if (currentView === 'cockpit') {
+    renderCockpitView(container, {
+      projectId: project.id,
+      tabsHtml: buildViewTabsHtml(project.id),
+      onView: (view) => { setView(project.id, view); renderDashboard(container, project, options); },
+    });
+    return;
+  }
 
   if (currentView === 'timeline') {
     void renderTimelineView(container, project, data, options, isRefreshing, isCurrent).catch(error => {
@@ -2304,7 +2363,7 @@ function renderDashboardHtml(container, project, data, options, isRefreshing = f
     });
     container.querySelectorAll('.dashboard-view-tab').forEach(btn => {
       btn.addEventListener('click', async () => {
-        _dashViews.set(project.id, btn.dataset.view);
+        setView(project.id, btn.dataset.view);
         await renderDashboard(container, project, options);
       });
     });
@@ -2388,7 +2447,6 @@ function renderDashboardHtml(container, project, data, options, isRefreshing = f
     </div>
 
     ${typeStatsHtml.trim() ? `<div class="dashboard-quick-stats dash-type-stats" data-animate="1">${typeStatsHtml}</div>` : ''}
-    <section class="autopilot-host" hidden></section>
 
     <div class="dash-brief" data-animate="1">
       ${buildProjectMetricsHtml(project, data)}
@@ -2441,10 +2499,6 @@ function renderDashboardHtml(container, project, data, options, isRefreshing = f
       ${buildProjectInsightsHtml(data, project.id)}
     </details>
   `;
-
-  // This project's Autopilot pack (AutopilotStrip).
-  const autopilotHost = container.querySelector('.autopilot-host');
-  if (autopilotHost) require('../ui/components/AutopilotStrip').mount(autopilotHost, { projectId: project.id });
 
   // A refresh must display final values too (entrance animations only run once).
   container.querySelectorAll('[data-count-to]').forEach(el => {
@@ -2568,7 +2622,7 @@ function renderDashboardHtml(container, project, data, options, isRefreshing = f
   // View tab switcher
   container.querySelectorAll('.dashboard-view-tab').forEach(btn => {
     btn.addEventListener('click', async () => {
-      _dashViews.set(project.id, btn.dataset.view);
+      setView(project.id, btn.dataset.view);
       await renderDashboard(container, project, options);
     });
   });
@@ -2683,7 +2737,7 @@ async function renderDashboard(container, project, options = {}) {
   const paint = () => {
     if (!isCurrent()) return;
     // Do not rebuild an active sub-view when background dashboard data arrives.
-    if (painted && (_dashViews.get(project.id) || 'overview') !== 'overview') return;
+    if (painted && viewOf(project.id) !== 'overview') return;
     renderDashboardHtml(container, project, data, options, pending > 0, isCurrent);
     if (!painted) animateDashboardIn(container);
     painted = true;
@@ -2693,7 +2747,7 @@ async function renderDashboard(container, project, options = {}) {
     // Includes type-only disk caches and cold starts: header/actions need no IPC.
     paint();
     // The timeline collects its own sources; overview scans would duplicate them.
-    if (_dashViews.get(project.id) === 'timeline') return;
+    if (viewOf(project.id) === 'timeline') return;
     if (cacheValid) {
       if (pending) {
         await ensureCommitHistory(project, data);
@@ -2908,6 +2962,46 @@ const TONE_ORDER = { danger: 0, warning: 1, purple: 2, info: 3, muted: 4 };
  * How long Claude sessions waited on the user this week (dashboard/waitLog),
  * against the same span of last week. Less is better, so a fall is green.
  */
+/**
+ * The Cockpit: what is going on now. The Autopilot pack (a project's, or the
+ * default one with End shift), the sessions in columns by who has the move,
+ * grouped by topic, and the agents' journal. A project's Cockpit shows that
+ * project's sessions alone.
+ * @param {HTMLElement} container
+ * @param {{ projectId: string|null, tabsHtml: string, headHtml?: string, onView: (view: string) => void }} opts
+ */
+function renderCockpitView(container, { projectId, tabsHtml, headHtml = '', onView }) {
+  container.innerHTML = `${tabsHtml}<div class="cockpit-view">
+    ${headHtml}
+    <section class="autopilot-host" hidden></section>
+    <section class="move-board-host" hidden></section>
+    <div class="cockpit-board-empty" hidden>${escapeHtml(t('dashboard.views.noSessions'))}</div>
+    <section class="autopilot-journal-host"></section>
+  </div>`;
+  container.querySelectorAll('.dashboard-view-tab').forEach(btn => {
+    btn.addEventListener('click', () => onView(btn.dataset.view));
+  });
+  require('../ui/components/AutopilotStrip').mount(container.querySelector('.autopilot-host'), { projectId });
+  const boardHost = container.querySelector('.move-board-host');
+  require('../ui/components/MoveBoard').mount(boardHost, { projectId });
+  // The board hides itself with no session; say so rather than leave a gap.
+  const empty = container.querySelector('.cockpit-board-empty');
+  const syncEmpty = () => { if (empty) empty.hidden = !boardHost.hidden; };
+  syncEmpty();
+  if (typeof MutationObserver !== 'undefined') new MutationObserver(syncEmpty).observe(boardHost, { attributes: true, attributeFilter: ['hidden'] });
+  require('../ui/components/AutopilotJournal').mount(container.querySelector('.autopilot-journal-host'), { projectId });
+}
+
+/** What the agents answered alone today, every project: AUTO's audit, on the Cockpit. */
+function handledMetric() {
+  let count = 0;
+  try {
+    const store = require('../state/autopilot.state').autopilotState.get().store;
+    count = store ? require('../../shared/autopilot').handledToday(store.log, {}).length : 0;
+  } catch (e) { /* none */ }
+  return { key: 'handled', icon: 'activity', value: String(count), label: t('dashboard.views.handledToday') };
+}
+
 function waitedMetric() {
   const w = require('./dashboard/waitLog').summary();
   const delta = w.change === null ? null : {
@@ -2964,13 +3058,10 @@ function buildOverviewTopHtml(projects, dataMap, timesMap) {
       <h2>${escapeHtml(t('dashboard.overview'))}</h2>
       <span class="dash-muted">${escapeHtml(t('dashboard.brief.overview.week', { date: weekLabel }))}</span>
     </div>
-    <section class="autopilot-host" hidden></section>
-    <section class="move-board-host" hidden></section>
     <div class="dash-brief">
       ${Brief.buildMetricsHtml([
         { key: 'cost', icon: 'cost', value: costs === undefined ? '…' : Brief.formatUsd(costs?.weekTotal || 0), pending: costs === undefined, label: t('dashboard.brief.metrics.costWeek'), spark: costSpark },
         { key: 'time', icon: 'time', value: formatDuration(timeTotal), label: t('dashboard.brief.metrics.timeWeek') },
-        waitedMetric(),
         { key: 'active', icon: 'projects', value: `${active} / ${projects.length}`, label: t('dashboard.brief.overview.activeProjects') },
         { key: 'todo', icon: 'attention', value: String(items.length), label: t('dashboard.brief.overview.toHandle'), tone: items.some(i => i.tone === 'danger') ? 'danger' : items.length ? 'warning' : 'success' },
       ])}
@@ -3102,7 +3193,22 @@ function renderOverview(container, projects, options = {}) {
     return;
   }
 
-  container.innerHTML = `<div class="dash-overview">${buildOverviewTopHtml(projects, dataMap, timesMap)}${buildOverviewHtml(projects, options)}</div>`;
+  // The Cockpit first: what is going on now. Projets is the rest of this page.
+  const tabsHtml = buildViewTabsHtml(OVERVIEW_KEY);
+  if (viewOf(OVERVIEW_KEY) === 'cockpit') {
+    renderCockpitView(container, {
+      projectId: null,
+      tabsHtml,
+      headHtml: `<div class="dash-brief">${Brief.buildMetricsHtml([waitedMetric(), handledMetric()])}</div>`,
+      onView: (view) => { setView(OVERVIEW_KEY, view); renderOverview(container, projects, options); },
+    });
+    return;
+  }
+
+  container.innerHTML = `${tabsHtml}<div class="dash-overview">${buildOverviewTopHtml(projects, dataMap, timesMap)}${buildOverviewHtml(projects, options)}</div>`;
+  container.querySelectorAll('.dashboard-view-tab').forEach(btn => {
+    btn.addEventListener('click', () => { setView(OVERVIEW_KEY, btn.dataset.view); renderOverview(container, projects, options); });
+  });
 
   container.querySelectorAll('.dash-todo-item[data-project-index]').forEach(item => {
     item.addEventListener('click', () => onCardClick?.(parseInt(item.dataset.projectIndex, 10)));
@@ -3112,13 +3218,6 @@ function renderOverview(container, projects, options = {}) {
       require('../ui/components/GitHubConnectModal').connectGitHub({ reconnect: btn.dataset.expired === 'true' });
     });
   });
-
-  // Every Claude session by who has the move, across projects (MoveBoard).
-  const boardHost = container.querySelector('.move-board-host');
-  if (boardHost) require('../ui/components/MoveBoard').mount(boardHost);
-  // The default Autopilot pack, and End shift for every pack (AutopilotStrip).
-  const autopilotHost = container.querySelector('.autopilot-host');
-  if (autopilotHost) require('../ui/components/AutopilotStrip').mount(autopilotHost, { projectId: null });
 
   // Costs come from the transcripts and land after the first paint.
   const costs = Brief.loadAllProjectsCost();
@@ -3322,6 +3421,10 @@ function setupRateLimitListener() {
 }
 
 module.exports = {
+  focusCockpit,
+  // Tests of the Project and Projects pages open them by default, as they did
+  // before the Cockpit came first.
+  _setDefaultViews: (views) => Object.assign(_defaultViews, views),
   getGitInfo,
   getGitInfoFull,
   getProjectStats,

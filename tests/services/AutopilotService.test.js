@@ -310,3 +310,55 @@ describe('the crew reports', () => {
     expect(sent.some(([c]) => c === 'autopilot-changed')).toBe(true);
   });
 });
+
+describe('the journal (Cockpit)', () => {
+  const journal = () => service.store.journal.map((e) => [e.agentId, e.event, e.subject]);
+
+  test('every prompt the Navigator takes leaves a line: proposed, then how the user took it', async () => {
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    service.onRequest({ requestId: 'r1', sessionId: 'chat-1', toolName: 'AskUserQuestion', input: question, session: { ...session, tabId: 'tab-7' } });
+    await flush();
+    service.dismiss('r1');
+    expect(journal()).toEqual([['navigator', 'proposed', 'Which runner?'], ['navigator', 'rejected', 'Which runner?']]);
+    expect(service.store.journal[0]).toMatchObject({ projectId: 'p1', tabId: 'tab-7', proposal: { decision: 'answer', answers: { 'Which runner?': 'Jest' } } });
+  });
+
+  test('an agent with nothing to say, or held by a gate, says so too', async () => {
+    service = makeService({ answer: { decision: 'abstain', reason: 'no idea' } });
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    ask(service);
+    await flush();
+    expect(journal()).toEqual([['navigator', 'abstained', 'Which runner?']]);
+  });
+
+  test('the crew writes through main: its proposals, the answers, what it did alone, what it waits for', () => {
+    service.setAgentEnabled({ projectId: 'p1', agentId: 'ground-crew', enabled: true });
+    service.setAgentEnabled({ projectId: 'p1', agentId: 'mechanic', enabled: true });
+    const entry = { kind: 'landed', proposal: { decision: 'finish', topic: 'Checkout', sessions: ['ENG-12'] }, tabId: 'tab-12', subject: 'Checkout' };
+    service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'proposed', key: 'k1', entry });
+    service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'proposed', key: 'k2', entry: { ...entry, held: { reason: 'noTicket' } } });
+    service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'unchanged', key: 'k1', entry });
+    service.crewWaiting({ projectId: 'p1', agentId: 'mechanic', entry: { kind: 'pr', proposal: { code: 'conflicts', pr: { number: 160, title: 'Crew', url: 'https://x/160' } }, subject: '#160 Crew' } });
+    expect(journal()).toEqual([
+      ['ground-crew', 'proposed', 'Checkout'],
+      ['ground-crew', 'held', 'Checkout'],
+      ['ground-crew', 'unchanged', 'Checkout'],
+      ['mechanic', 'waiting', '#160 Crew'],
+    ]);
+    expect(service.store.journal[1].held).toEqual({ reason: 'noTicket' });
+    expect(service.crewWaiting({ projectId: 'p1', agentId: 'navigator' }).success).toBe(false);
+  });
+
+  test('kept with the store, a week of it, and dropped when unreadable entries come back from disk', () => {
+    service.setAgentEnabled({ projectId: 'p1', agentId: 'ground-crew', enabled: true });
+    service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'proposed', key: 'k1', entry: { kind: 'landed', subject: 'Checkout' } });
+    service.saveNow();
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(raw.journal).toHaveLength(1);
+    raw.journal.push({ at: 1, projectId: 'p1', agentId: 'x', event: 'nonsense' });
+    fs.writeFileSync(file, JSON.stringify(raw));
+    const again = makeService();
+    expect(again.store.journal).toHaveLength(1);
+    again.destroy();
+  });
+});

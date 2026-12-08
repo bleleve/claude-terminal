@@ -192,7 +192,7 @@ describe('finished sessions', () => {
     expect(TerminalManager.closeTerminal).toHaveBeenCalledWith(2, { background: true, closedBy: 'ground-crew' });
     expect(api.git.worktreeRemove).toHaveBeenCalledWith({ projectPath: '/code/acme', worktreePath: '/code/acme-eng-12', force: false });
     expect(api.git.deleteBranch).toHaveBeenCalledWith({ projectPath: '/code/acme', branch: 'feat/41', force: false });
-    expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith({ projectId: 'p1', agentId: 'ground-crew', outcome: 'unchanged', key: requestId });
+    expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'ground-crew', outcome: 'unchanged', key: requestId }));
     const toast = Toast.showToast.mock.calls[0][0];
     expect(toast).toMatchObject({ type: 'success', title: 'Ground crew closed the finished sessions of Checkout redesign' });
     expect(toast.message).toContain('Processes stopped: 1');

@@ -141,7 +141,7 @@ describe('ChatService permission prompts', () => {
         sessionId: 's1',
         toolName: 'AskUserQuestion',
         input: { command: 'ls' },
-        session: { cwd: '/repo', projectId: 'p1', accountId: 'acc', cliSessionId: 'cli-1' },
+        session: { cwd: '/repo', projectId: 'p1', accountId: 'acc', cliSessionId: 'cli-1', tabId: null },
       });
       const answer = { behavior: 'allow', updatedInput: { answers: { q: 'a' } } };
       chatService.resolvePermission(requestId, answer);
