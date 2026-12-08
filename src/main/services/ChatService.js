@@ -383,7 +383,7 @@ class ChatService {
     this._childQueries = new Map();
     // One pull request per ticket session, the rest reported to its pilot.
     this._pilotGuard = createPilotGuard({
-      askChild: (tabId) => this._askChild(tabId),
+      askChild: (tabId, opts) => this._askChild(tabId, opts),
       emit: (data) => this._send('chat-pilot-report', data),
     });
     /** @type {BrowserWindow|null} */
@@ -1278,7 +1278,7 @@ class ChatService {
    * in time is a "no", so a hook never holds a session up.
    * @returns {Promise<{ ticket: string, pilot: string }|null>}
    */
-  _askChild(tabId, { timeoutMs = 3000 } = {}) {
+  _askChild(tabId, { timeoutMs = 3000, topic = null } = {}) {
     if (!this.mainWindow || this.mainWindow.isDestroyed?.()) return Promise.resolve(null);
     const requestId = `child-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     return new Promise((resolve) => {
@@ -1289,9 +1289,11 @@ class ChatService {
       this._childQueries.set(requestId, (child) => {
         clearTimeout(timer);
         this._childQueries.delete(requestId);
-        resolve(child && typeof child === 'object' && child.ticket ? { ticket: String(child.ticket), pilot: String(child.pilot || '') } : null);
+        resolve(child && typeof child === 'object'
+          ? { ticket: String(child.ticket || ''), pilot: String(child.pilot || ''), ticketSession: child.ticketSession === true }
+          : null);
       });
-      this._send('chat-pilot-child-query', { requestId, tabId });
+      this._send('chat-pilot-child-query', { requestId, tabId, ...(topic ? { topic } : {}) });
     });
   }
 

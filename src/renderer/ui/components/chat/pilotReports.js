@@ -45,7 +45,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
     const from = r.from?.ticket || r.from?.name || '';
     const disabled = busy.has(r.id) ? ' disabled' : '';
     return `<div class="pilot-report${r.kind === 'pr' ? ' refused-pr' : ''}" data-id="${escapeHtml(r.id)}">
-      <div class="pilot-report-head">${escapeHtml(t(r.kind === 'pr' ? 'pilotReports.headPr' : 'pilotReports.head', { session: from }))}</div>
+      <div class="pilot-report-head">${escapeHtml(t(r.kind === 'pr' ? 'pilotReports.headPr' : r.kind === 'done' ? 'pilotReports.headDone' : 'pilotReports.head', { session: from }))}</div>
       ${r.title ? `<div class="pilot-report-title">${escapeHtml(r.title)}</div>` : ''}
       ${r.details ? `<div class="pilot-report-details">${escapeHtml(r.details)}</div>` : ''}
       ${r.head ? `<div class="pilot-report-branch">${escapeHtml(t('pilotReports.branch', { branch: r.head }))}</div>` : ''}

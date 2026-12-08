@@ -61,12 +61,12 @@ function load() {
   return { service, query, sent };
 }
 
-test('a tab\'s session gets the hooks, on Bash and MCP tools only; a session without a tab does not', async () => {
+test('a tab\'s session gets the hook, on MCP tools only; a session without a tab does not', async () => {
   const { service, query } = load();
   await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
   const { hooks } = query.mock.calls[0][0].options;
-  expect(hooks.PreToolUse[0].matcher).toBe('Bash|mcp__.*');
-  expect(hooks.PostToolUse[0].matcher).toBe('Bash|mcp__.*');
+  expect(hooks.PreToolUse[0].matcher).toBe('mcp__.*');
+  expect(hooks).not.toHaveProperty('PostToolUse');
 
   await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's2' });
   expect(query.mock.calls[1][0].options).not.toHaveProperty('hooks');
@@ -95,4 +95,23 @@ test('a renderer that does not answer, or no window: the tab is not a child', as
   expect(await service._askChild('t-12', { timeoutMs: 10 })).toBeNull();
   service.mainWindow = null;
   expect(await service._askChild('t-12')).toBeNull();
+});
+
+test('a member of the topic the pilot did not start from a ticket is answered too, as no ticket session', async () => {
+  const { service, sent } = load();
+  const pending = service._askChild('t-relaunched');
+  await new Promise((r) => setImmediate(r));
+  const q = sent.find((e) => e.channel === 'chat-pilot-child-query');
+  service.resolveChildQuery(q.data.requestId, { ticket: '', pilot: 'Checkout plan', ticketSession: false });
+  expect(await pending).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
+});
+
+test('a report naming a topic: the name goes to the renderer with the question', async () => {
+  const { service, sent } = load();
+  const pending = service._askChild('t-loose', { topic: 'Switch Desktop' });
+  await new Promise((r) => setImmediate(r));
+  const q = sent.find((e) => e.channel === 'chat-pilot-child-query');
+  expect(q.data).toMatchObject({ tabId: 't-loose', topic: 'Switch Desktop' });
+  service.resolveChildQuery(q.data.requestId, null);
+  expect(await pending).toBeNull();
 });

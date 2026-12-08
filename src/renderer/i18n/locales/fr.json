@@ -5550,9 +5550,11 @@
   "pilotReports": {
     "toast": "{session} a remonté quelque chose à la pilote",
     "toastPr": "{session} a tenté une 2e pull request : remontée à la pilote",
+    "toastDone": "{session} a atterri : {pilot} prend la suite",
     "show": "Voir",
     "head": "Remonté par {session}, hors de son ticket. Que fait la pilote ?",
     "headPr": "{session} a tenté une 2e pull request, refusée. Que fait la pilote ?",
+    "headDone": "{session} dit que son travail a atterri. Que doit faire la pilote ensuite ?",
     "branch": "Ses changements sont peut-être sur {branch}",
     "openSession": "Nouveau ticket et session",
     "sendToPilot": "Demander à Claude ici",
