@@ -286,10 +286,10 @@ function journalAdd(store, entry, now = Date.now()) {
   return store.journal;
 }
 
-/** The journal's lines for a project (all of them without one), newest first. */
-function journalFor(store, { projectId = null, limit = 60 } = {}) {
+/** The journal's lines for a project, or a session's tab (all of them without either), newest first. */
+function journalFor(store, { projectId = null, tabId = null, limit = 60 } = {}) {
   const list = Array.isArray(store?.journal) ? store.journal : [];
-  return list.filter((e) => !projectId || e.projectId === projectId).slice(-limit).reverse();
+  return list.filter((e) => (!projectId || e.projectId === projectId) && (!tabId || e.tabId === tabId)).slice(-limit).reverse();
 }
 
 /** What a session's prompt is about, in a line: the question asked, or the plan's first line. */

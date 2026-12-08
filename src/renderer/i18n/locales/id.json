@@ -4878,6 +4878,17 @@
     "stats": "Diterima apa adanya: {right} dari {proposed}",
     "statsNone": "Belum ada usulan",
     "aloneToday": "Dijawab sendiri hari ini: {count}",
+    "session": {
+      "onDuty": "Autopilot · {count}",
+      "offShift": "Autopilot tidak bertugas",
+      "chipTitle": "Agen Autopilot yang mengawasi sesi ini, dan apa yang mereka lakukan untuknya",
+      "watching": "Bertugas untuk proyek ini",
+      "offShiftLong": "Tidak bertugas: agen tidak melakukan apa pun untuk Anda sampai tugas dimulai lagi",
+      "forThisSession": "Untuk sesi ini",
+      "nothingYet": "Belum ada untuk sesi ini: agen mencatat di sini apa yang dilihat, diusulkan, atau dikerjakan.",
+      "didAlone": "{agent} mengerjakannya sendiri: {what}",
+      "didOnConfirm": "{agent} mengerjakannya atas persetujuan Anda: {what}"
+    },
     "journal": {
       "title": "Jurnal agen",
       "subtitle": "Apa yang dilihat dan dilakukan setiap agen, terbaru di atas",

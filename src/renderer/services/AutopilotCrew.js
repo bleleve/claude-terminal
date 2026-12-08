@@ -533,6 +533,16 @@ function crewProposals() {
   return Object.values(autopilotState.get().proposals || {}).filter((p) => A.CREW_KINDS.includes(p.kind));
 }
 
+/**
+ * The crew's proposals about one session, by its terminal id: the Mechanic's
+ * for its pull requests, the Ground crew's that close it.
+ */
+function proposalsForTab(id) {
+  if (id == null) return [];
+  const same = (x) => x != null && String(x) === String(id);
+  return crewProposals().filter((p) => same(p.plan?.tabId) || (p.plan?.sessions || []).some((s) => same(s.tabId)));
+}
+
 function setProposal(p) {
   autopilotState.set({ proposals: { ...autopilotState.get().proposals, [p.requestId]: p } });
 }
@@ -786,6 +796,7 @@ module.exports = {
   land,
   proposalForTopic,
   proposalForPr,
+  proposalsForTab,
   mechanicWaits,
   prKey,
   mechanicPlan,

@@ -37,6 +37,7 @@ const { extractResultText, parseResultJson, parseCreatedTaskId } = require('./ch
 const { createContextSuggestions } = require('./chat/contextSuggestions');
 const { createFollowupChips } = require('./chat/followupChips');
 const { createPilotReports } = require('./chat/pilotReports');
+const { createAutopilotSession } = require('./chat/autopilotSession');
 const { createGitTab, ciStatusText } = require('./chat/gitTab');
 const { createElapsedTimer } = require('./chat/elapsedTimer');
 const { createLightbox } = require('./chat/lightbox');
@@ -415,6 +416,8 @@ class ChatView extends BaseComponent {
         <div class="chat-mention-dropdown" style="display:none"></div>
         <div class="chat-slash-dropdown" style="display:none"></div>
         <div class="chat-pilot-reports" hidden></div>
+        <!-- The Autopilot crew's proposals about this session (chat/autopilotSession.js). -->
+        <div class="chat-autopilot-dock" hidden></div>
         <div class="chat-followup-suggestions" style="display:none"></div>
         <div class="chat-image-preview" style="display:none"></div>
         <!-- Shown when a new tab inherits a premium model from the stored
@@ -467,6 +470,7 @@ class ChatView extends BaseComponent {
             <button class="chat-remote-btn" title="${escapeHtml(t('claudeRemote.mirrorOff') || 'Mirror this conversation to claude.ai')}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
             </button>
+            <button type="button" class="chat-autopilot-chip" hidden></button>
           </div>
           <div class="chat-footer-right">
             <!-- One pill for model + effort, so the footer reads "Opus 5 · High"
@@ -1985,6 +1989,13 @@ class ChatView extends BaseComponent {
   const followupChips = createFollowupChips(api, followupSuggestionsEl, inputAdapter, project, () => projectMentions.mayRead(project));
   // On a topic's pilot: what its ticket sessions reported (services/PilotReports.js).
   const pilotReports = createPilotReports({ hostEl: chatView.querySelector('.chat-pilot-reports'), getTerminalId: () => terminalId });
+  // The Autopilot seen from here: who watches, what the crew proposes, what an agent did.
+  const autopilotSession = createAutopilotSession({
+    dockEl: chatView.querySelector('.chat-autopilot-dock'),
+    chipEl: chatView.querySelector('.chat-autopilot-chip'),
+    getTerminalId: () => terminalId,
+    onNotice: (text) => appendSystemNotice(text),
+  });
 
   // ── Turn elapsed time (the footer's wall clock) ──
   const elapsedTimer = createElapsedTimer(statusElapsedEl);
@@ -9806,6 +9817,7 @@ class ChatView extends BaseComponent {
       }
       idleHibernation?.destroy();
       pilotReports.destroy();
+      autopilotSession.destroy();
       if (sessionId) api.chat.close({ sessionId });
       remoteChat.destroy();
       // Persist whatever the debounce was still holding, before the view goes.

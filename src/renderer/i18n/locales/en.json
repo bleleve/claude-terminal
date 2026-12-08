@@ -4878,6 +4878,17 @@
     "stats": "Taken as proposed: {right} of {proposed}",
     "statsNone": "No proposal yet",
     "aloneToday": "Answered alone today: {count}",
+    "session": {
+      "onDuty": "Autopilot · {count}",
+      "offShift": "Autopilot off shift",
+      "chipTitle": "The Autopilot agents watching this session, and what they did for it",
+      "watching": "On duty for this project",
+      "offShiftLong": "Off shift: the agents do nothing for you until the shift starts again",
+      "forThisSession": "For this session",
+      "nothingYet": "Nothing yet for this session: an agent writes here what it looks at, proposes or does.",
+      "didAlone": "{agent} did this alone: {what}",
+      "didOnConfirm": "{agent} did this on your Confirm: {what}"
+    },
     "journal": {
       "title": "Agents’ journal",
       "subtitle": "What each agent looked at and did, newest first",
