@@ -61,12 +61,12 @@ function load() {
   return { service, query, sent };
 }
 
-test('a tab\'s session gets the hooks, on Bash and MCP tools only; a session without a tab does not', async () => {
+test('a tab\'s session gets the hook, on MCP tools only; a session without a tab does not', async () => {
   const { service, query } = load();
   await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
   const { hooks } = query.mock.calls[0][0].options;
-  expect(hooks.PreToolUse[0].matcher).toBe('Bash|mcp__.*');
-  expect(hooks.PostToolUse[0].matcher).toBe('Bash|mcp__.*');
+  expect(hooks.PreToolUse[0].matcher).toBe('mcp__.*');
+  expect(hooks).not.toHaveProperty('PostToolUse');
 
   await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's2' });
   expect(query.mock.calls[1][0].options).not.toHaveProperty('hooks');

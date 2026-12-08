@@ -20,7 +20,7 @@
 const tools = [
   {
     name: 'pilot_report',
-    description: 'For a session in a topic that has a pilot session (the session that plans the topic). Two uses. (1) With done: true, tell the pilot that your work landed, once your pull request is merged (and deployed, if it ships): say what landed and what it unblocks. The pilot is told at once and starts what comes next. (2) Otherwise, report work you found outside your own, such as a bug, a follow-up or a change another part of the code needs, instead of doing it here; the user decides whether it gets its own ticket and session, and you carry on with your work. A ticket session opens one pull request, for its own ticket. A session outside any topic names the topic it works for with `topic`. Fails when there is no pilot to report to.',
+    description: 'For a session in a topic that has a pilot session (the session that plans the topic). Two uses. (1) With done: true, tell the pilot that your work landed, once your pull request is merged (and deployed, if it ships): say what landed and what it unblocks. The pilot is told at once and starts what comes next. (2) Otherwise, report work you found outside your own, such as a bug, a follow-up or a change another part of the code needs, instead of doing it here; the user decides whether it gets its own ticket and session, and you carry on with your work. A session outside any topic names the topic it works for with `topic`. Fails when there is no pilot to report to.',
     inputSchema: {
       type: 'object',
       properties: {

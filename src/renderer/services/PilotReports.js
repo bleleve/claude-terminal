@@ -12,9 +12,8 @@
  *   - **done**: the session's work landed (its pull request merged, deployed).
  *     It goes straight to the pilot as a message, so the pilot takes the
  *     topic's next step without waiting on the user: that is the handoff.
- *   - **found work** (a bug, a follow-up outside the session's ticket) and a
- *     **refused second pull request** (a ticket session opens one, for its
- *     ticket): they land on the pilot's tab as a card
+ *   - **found work** (a bug, a follow-up outside the session's own): it lands
+ *     on the pilot's tab as a card
  *     (`termData.pilotReports`, ui/components/chat/pilotReports.js), and
  *     nothing goes further without the user: a ticket and a session of its
  *     own, a message to the pilot, or dismissed.
@@ -40,8 +39,9 @@ const keyOf = (ref) => String(ref || '').slice(String(ref || '').indexOf(':') + 
 
 /**
  * Whether a tab is a session of a topic with a pilot (the pilot aside), and
- * which pilot. `ticketSession` when the pilot started it from a ticket: only
- * those are held to one pull request.
+ * which pilot. `ticketSession` when the pilot started it from a ticket.
+ * Cards of kind `pr` (a ticket session's second pull request, refused until
+ * that rule was lifted) can still be in saved tabs and are drawn as before.
  * @returns {{ pilotId: any, pilotTd: Object, ticket: string, ticketSession: boolean }|null}
  */
 function childOf(id) {
