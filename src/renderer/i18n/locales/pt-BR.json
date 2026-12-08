@@ -4890,6 +4890,17 @@
     "stats": "Aceitas como propostas: {right} de {proposed}",
     "statsNone": "Nenhuma proposta ainda",
     "aloneToday": "Respondidas sozinho hoje: {count}",
+    "session": {
+      "onDuty": "Autopilot · {count}",
+      "offShift": "Autopilot fora de serviço",
+      "chipTitle": "Os agentes do Autopilot que observam esta sessão, e o que fizeram por ela",
+      "watching": "Em serviço para este projeto",
+      "offShiftLong": "Fora de serviço: os agentes não fazem nada por você até o serviço voltar",
+      "forThisSession": "Para esta sessão",
+      "nothingYet": "Nada para esta sessão por enquanto: um agente anota aqui o que olha, propõe ou faz.",
+      "didAlone": "{agent} fez isso sozinho: {what}",
+      "didOnConfirm": "{agent} fez isso com a sua confirmação: {what}"
+    },
     "journal": {
       "title": "Diário dos agentes",
       "subtitle": "O que cada agente olhou e fez, o mais recente no topo",

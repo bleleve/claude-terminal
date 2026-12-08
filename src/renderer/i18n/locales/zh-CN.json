@@ -4890,6 +4890,17 @@
     "stats": "原样采纳：{right}/{proposed}",
     "statsNone": "暂无建议",
     "aloneToday": "今日自行回答：{count}",
+    "session": {
+      "onDuty": "Autopilot · {count}",
+      "offShift": "Autopilot 已下班",
+      "chipTitle": "正在关注此会话的 Autopilot 代理，以及它们为此会话做了什么",
+      "watching": "本项目值班中",
+      "offShiftLong": "已下班：在重新上班前，代理不会代你做任何事",
+      "forThisSession": "此会话",
+      "nothingYet": "此会话暂无记录：代理会在这里记录它查看、建议或执行的事。",
+      "didAlone": "{agent} 自行完成：{what}",
+      "didOnConfirm": "{agent} 经你确认后完成：{what}"
+    },
     "journal": {
       "title": "代理日志",
       "subtitle": "每个代理查看和做过的事，最新的在上",
