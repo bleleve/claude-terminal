@@ -168,11 +168,12 @@ function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot 
 }
 
 /**
- * The pilot's mark: a compass. One session per topic may be its pilot, the
- * one that plans it and hands each ticket to a session of its own
+ * The pilot's mark: a pilot's wings with a star, the badge an aviator wears,
+ * read as "pilot" where a compass was not. One session per topic may be its pilot,
+ * the one that plans it and hands each ticket to a session of its own
  * (services/TicketSessions.js); it leads its group in the tab bar.
  */
-const PILOT_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>';
+const PILOT_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M10 9C6.5 8.6 3.6 6.6 1.2 3.2C1.4 6.8 2.8 9.4 4.6 10.6C3.4 10.7 2.4 10.5 1.6 10.1C2.6 12.7 4.6 14.1 6.8 14.3C6 14.9 5.2 15.2 4.4 15.3C6.4 16.9 8.4 17.3 10 16.6Z"/><path d="M14 9C17.5 8.6 20.4 6.6 22.8 3.2C22.6 6.8 21.2 9.4 19.4 10.6C20.6 10.7 21.6 10.5 22.4 10.1C21.4 12.7 19.4 14.1 17.2 14.3C18 14.9 18.8 15.2 19.6 15.3C17.6 16.9 15.6 17.3 14 16.6Z"/><path d="M12 8.6l1.15 2.35 2.6.38-1.88 1.83.44 2.59L12 14.53l-2.31 1.22.44-2.59-1.88-1.83 2.6-.38z"/></svg>';
 
 module.exports = {
   PILOT_ICON,
