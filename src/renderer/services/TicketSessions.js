@@ -82,7 +82,11 @@ function briefFor(issue, { topicName, dir, branch, pilot = false }) {
   ];
   if (dir) lines.push(`It runs in its own git worktree, \`${dir}\`, on the branch \`${branch}\`. Other sessions work on the other tickets in theirs: leave their work alone.`);
   // With a pilot to report to, held by the app (main/services/PilotGuard.js).
-  if (pilot) lines.push('It opens one pull request, for this ticket only. If you come across work outside it (a bug, a follow-up, a change another part of the code needs), do not do it here: report it to the topic\'s pilot session with the `mcp__claude-terminal__pilot_report` tool, then carry on with this ticket. A second pull request is refused and goes to the pilot the same way.');
+  if (pilot) {
+    lines.push('Open as many pull requests as this ticket needs (a migration shipped ahead of the change that uses it, a change split in two), all of them for this ticket. If you come across work outside it (a bug, a follow-up, a change another part of the code needs), do not do it here: report it to the topic\'s pilot session with the `mcp__claude-terminal__pilot_report` tool, then carry on with this ticket.');
+    // The handoff (services/PilotReports.js): the pilot starts what comes next.
+    lines.push('Once the ticket\'s work has landed (its pull requests merged, and deployed if it ships), tell the pilot with the same tool and `done: true`: what landed, how you checked it, and what it unblocks. The pilot takes the next step from there. Keep the ticket open until then: its state is what says this session is finished.');
+  }
   lines.push('When the work is done and tested, push the branch and open a pull request for it.', '', issueAsText(issue));
   return lines.join('\n');
 }

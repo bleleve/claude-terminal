@@ -80,9 +80,10 @@ const TEMPLATES = {
       'If the conversation does not tell you what they would choose, abstain.',
     ].join(' '),
   },
-  // The Ground crew clears the runway after landing: a topic whose pull
-  // requests are all merged is closed, its worktrees removed, its tickets
-  // moved to Done. A rule, no model: nothing to instruct, nothing to teach.
+  // The Ground crew clears the runway after landing: a topic's sessions close
+  // once their tickets are all done (with no ticket, once their pull requests
+  // are merged), their worktrees removed. It never moves a ticket. A rule, no
+  // model: nothing to instruct, nothing to teach.
   'ground-crew': {
     id: 'ground-crew',
     kinds: ['landed'],

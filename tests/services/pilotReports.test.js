@@ -7,6 +7,7 @@
 
 jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({
   pilotOf: jest.fn(),
+  listTopics: jest.fn(() => [{ id: 'tp1', name: 'Checkout', color: 'blue', tabIds: [1, 2, 4] }]),
   sendToTab: jest.fn(() => ({ ok: true })),
   revealTab: jest.fn(),
 }));
@@ -33,6 +34,8 @@ beforeEach(() => {
     [1, { project, mode: 'chat', name: 'Checkout plan', tabId: 't-pilot', topic, topicRole: 'pilot' }],
     [2, { project, mode: 'chat', name: 'ENG-12 Fix the export', tabId: 't-12', topic, ticketRef: 'linear:ENG-12', ticketConnectionId: 'c1' }],
     [3, { project, mode: 'chat', name: 'Loose', tabId: 't-loose' }],
+    // Relaunched after an update, then filed in the topic by hand: no ticket the pilot gave it.
+    [4, { project, mode: 'chat', name: 'XCP-6765', tabId: 't-relaunched', topic }],
   ]) });
   TM.pilotOf.mockImplementation((topicId) => (topicId === 'tp1' ? 1 : null));
   api = {
@@ -49,8 +52,9 @@ beforeEach(() => {
 const REPORT = { kind: 'report', title: 'parseDate is off by one', details: 'src/date.js:40' };
 
 describe('who is whose', () => {
-  test('a ticket session of a topic with a pilot is a child of that pilot; nobody else is', () => {
-    expect(Reports.answerFor('t-12')).toEqual({ ticket: 'ENG-12', pilot: 'Checkout plan' });
+  test('every session of a topic with a pilot reports to that pilot; only one it started from a ticket is a ticket session', () => {
+    expect(Reports.answerFor('t-12')).toEqual({ ticket: 'ENG-12', pilot: 'Checkout plan', ticketSession: true });
+    expect(Reports.answerFor('t-relaunched')).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
     expect(Reports.answerFor('t-pilot')).toBeNull();
     expect(Reports.answerFor('t-loose')).toBeNull();
     expect(Reports.answerFor('t-gone')).toBeNull();
@@ -61,7 +65,7 @@ describe('who is whose', () => {
   test('main\'s questions are answered, its reports filed', () => {
     Reports.init();
     api.chat.onPilotChildQuery.mock.calls[0][0]({ requestId: 'q1', tabId: 't-12' });
-    expect(api.chat.answerPilotChild).toHaveBeenCalledWith({ requestId: 'q1', child: { ticket: 'ENG-12', pilot: 'Checkout plan' } });
+    expect(api.chat.answerPilotChild).toHaveBeenCalledWith({ requestId: 'q1', child: { ticket: 'ENG-12', pilot: 'Checkout plan', ticketSession: true } });
     api.chat.onPilotReport.mock.calls[0][0]({ tabId: 't-12', report: REPORT });
     expect(getTerminal(1).pilotReports).toHaveLength(1);
   });
@@ -82,6 +86,39 @@ describe('a report', () => {
     expect(TM.revealTab).toHaveBeenCalledWith(1);
     expect(onConversation).toHaveBeenCalled();
     document.body.innerHTML = '';
+  });
+
+  test('from a session outside any topic, naming one: to that topic\'s pilot; a wrong name or a session in another topic gets nothing', () => {
+    expect(Reports.answerFor('t-loose', { topic: 'checkout' })).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
+    expect(Reports.answerFor('t-loose', { topic: 'Billing' })).toBeNull();
+    expect(Reports.answerFor('t-loose')).toBeNull();
+    // A session in a topic reports to its own pilot, whatever name it gives.
+    expect(Reports.answerFor('t-12', { topic: 'Billing' })).toMatchObject({ pilot: 'Checkout plan', ticketSession: true });
+    // The pilot cannot report to itself.
+    expect(Reports.answerFor('t-pilot', { topic: 'Checkout' })).toBeNull();
+    const res = Reports.deliver({ tabId: 't-loose', report: { kind: 'done', title: 'Factory run never dispatched', details: 'staging', topic: 'Checkout' } });
+    expect(res).toMatchObject({ targetId: 1, sent: true });
+    expect(TM.sendToTab.mock.calls[0][1]).toContain('The session "Loose" of this topic reports that its work landed');
+  });
+
+  test('done: handed straight to the pilot as a message, no card, and the toast says the pilot takes over', () => {
+    const res = Reports.deliver({ tabId: 't-relaunched', report: { kind: 'done', title: 'B45 is deployed: B15 can start', details: '#8841 merged, apply run green' } });
+    expect(res).toMatchObject({ targetId: 1, sent: true });
+    const [tabId, text, opts] = TM.sendToTab.mock.calls[0];
+    expect(tabId).toBe('t-pilot');
+    expect(opts).toEqual({ background: true });
+    expect(text).toContain('The session "XCP-6765" of this topic reports that its work landed');
+    expect(text).toContain('**B45 is deployed: B15 can start**');
+    expect(text).toContain('start what comes next');
+    expect(getTerminal(1).pilotReports || []).toEqual([]);
+    expect(showToast.mock.calls[0][0].title).toBe('XCP-6765 landed: Checkout plan takes the next step');
+  });
+
+  test('done, when the pilot cannot take the message: a card on the pilot instead', () => {
+    TM.sendToTab.mockReturnValueOnce({ ok: false, error: 'busy' });
+    const res = Reports.deliver({ tabId: 't-12', report: { kind: 'done', title: 'Landed', details: 'x' } });
+    expect(res.sent).toBeUndefined();
+    expect(getTerminal(1).pilotReports.map(r => r.kind)).toEqual(['done']);
   });
 
   test('whose pilot left meanwhile stays on the session that made it', () => {

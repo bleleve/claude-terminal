@@ -4878,20 +4878,17 @@
     "statsNone": "暂无建议",
     "aloneToday": "今日自行回答：{count}",
     "land": {
-      "tickets": "{keys} → Done",
       "sessions": "待关闭会话：{count}",
       "worktrees": "待移除工作树：{count}",
       "kept": "保留（有改动或在用）：{count}",
       "landed": "{agent} 已让 {topic} 落地",
       "closed": "已关闭会话：{count}",
       "removed": "已移除工作树：{count}",
-      "moved": "{keys} 已移至 Done",
       "keptDirs": "已保留：{dirs}",
-      "ticketErrors": "无法移动 {keys}",
       "sessionNames": "会话：{names}",
       "cleanup": "其进程、Docker 栈和已合并的分支也会一并清理",
       "pilotWhyTickets": "它的工单都已完成",
-      "pilotWhyPrs": "它的拉取请求已合并",
+      "pilotWhyPrs": "它没有工单，且其拉取请求已合并",
       "finishedTitle": "{agent} 已关闭 {topic} 中已完成的会话",
       "pilotTitle": "{agent} 已关闭 {topic} 的领航会话",
       "processes": "已停止的进程：{count}",
@@ -4923,6 +4920,7 @@
       "gate": "等你处理：这涉及{gate}",
       "cap": "等你处理：{agent} 本小时已自行回答 {count} 次",
       "unread": "等你处理：还有未读的结果",
+      "noTicket": "等你确认：没有工单，无法确定不会再有拉取请求",
       "active": "等你处理：这是当前显示的标签页",
       "pilot": "关闭领航会话总是需要你确认"
     },
@@ -4968,7 +4966,7 @@
     "kind": {
       "question": "问题",
       "plan": "计划",
-      "landed": "已合并的主题",
+      "landed": "已完成的主题",
       "pr": "拉取请求"
     },
     "template": {
@@ -4978,7 +4976,7 @@
       },
       "ground-crew": {
         "name": "地勤",
-        "description": "落地后清理跑道：主题的拉取请求全部合并后，关闭该主题，移除已合并的工作树，并将其工单移至 Done。"
+        "description": "落地后清理跑道：主题中会话的工单全部完成后关闭这些会话（没有工单的会话则在其拉取请求合并后关闭），并移除已合并的工作树。它从不更改工单状态。"
       },
       "mechanic": {
         "name": "机械师",
@@ -5564,9 +5562,11 @@
   "pilotReports": {
     "toast": "{session} 向领航会话发送了一项内容",
     "toastPr": "{session} 试图创建第二个拉取请求：已转给领航会话",
+    "toastDone": "{session} 已落地：{pilot} 接手下一步",
     "show": "查看",
     "head": "来自 {session}，超出其工单范围。领航会话要怎么处理？",
     "headPr": "{session} 试图创建第二个拉取请求，已拒绝。领航会话要怎么处理？",
+    "headDone": "{session} 报告其工作已落地。领航会话接下来该做什么？",
     "branch": "其改动可能在 {branch} 上",
     "openSession": "新建工单和会话",
     "sendToPilot": "在这里问 Claude",

@@ -117,6 +117,34 @@ function listTopics(terminals) {
 }
 
 /**
+ * The topic of a session another session opens (the MCP `terminal_create`
+ * tool). By default the caller's own, so what a session spawns lands in its
+ * group; `none` for no topic; any other text names one, the open topic of
+ * that name (case aside) or a new one. The caller is known only for a chat
+ * session, whose call the app stamps on its way (main/services/PilotGuard.js).
+ * @param {{ topic?: string, callerTabId?: string }} request
+ * @param {Map<string|number, Object>} terminals
+ * @returns {{ id: string, name: string, color?: string }|null}
+ */
+function topicForSpawn(request, terminals) {
+  const want = typeof request?.topic === 'string' ? request.topic.trim() : '';
+  const key = want.toLowerCase();
+  if (key === 'none') return null;
+  if (!want || key === 'inherit') {
+    const caller = request?.callerTabId;
+    if (!caller || !terminals) return null;
+    for (const td of terminals.values()) {
+      if (td?.tabId !== caller) continue;
+      const topic = normalizeTopic(td.topic);
+      return topic ? normalizeTopic({ id: topic.id, name: topic.name, color: topic.color }) : null;
+    }
+    return null;
+  }
+  const open = listTopics(terminals).find(tp => tp.name.toLowerCase() === key);
+  return open ? normalizeTopic({ id: open.id, name: open.name, color: open.color }) : newTopic(want);
+}
+
+/**
  * The topic a tab has once dropped between two others, the way Chrome's tab
  * groups behave: dropped inside another group it joins it, dragged away from
  * its own it leaves it, and a group of one moves as a whole rather than
@@ -188,4 +216,5 @@ module.exports = {
   listTopics,
   topicAfterDrop,
   topicMenuItems,
+  topicForSpawn,
 };
