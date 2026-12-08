@@ -3230,6 +3230,7 @@
     "topicRemove": "Remove from topic “{name}”",
     "topicGroupTooltip": "{name}: click to collapse or expand, right-click for more",
     "topicGroupNewSession": "New session in topic",
+    "topicGroupColor": "Colour",
     "topicGroupRename": "Rename topic…",
     "topicGroupUngroup": "Ungroup",
     "topicGroupClose": "Close topic",
