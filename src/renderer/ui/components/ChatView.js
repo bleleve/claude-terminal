@@ -68,6 +68,7 @@ const { PERMISSION_MODES, permissionModeInfo, modeFromSetting, settingFromMode }
 const { contextTokensFromMessage, contextTokensFromUsage, contextWindowFromResult } = require('../../../shared/context-usage');
 const { parseTerminalCommand } = require('../../../shared/terminal-commands');
 const ModelCatalog = require('../../services/ModelCatalogClient');
+const Discovery = require('../../services/discovery');
 
 // Catalog access is shared with the project-settings and parallel-run pickers
 // (see ModelCatalogClient), so all three always agree on which models exist.
@@ -342,29 +343,33 @@ class ChatView extends BaseComponent {
           <div class="chat-side-scroll">
             <section class="chat-side-section chat-side-brief" data-section="brief">
               <div class="chat-side-section-head" role="button" tabindex="0">
-                <svg class="chat-side-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                <svg class="chat-side-section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>
                 <span class="chat-side-section-title">${escapeHtml(t('chat.side.brief'))}</span>
+                <svg class="chat-side-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
               </div>
               <div class="chat-brief-body"></div>
             </section>
             <section class="chat-side-section chat-side-git" data-section="git" hidden>
               <div class="chat-side-section-head" role="button" tabindex="0">
-                <svg class="chat-side-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                <svg class="chat-side-section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-11.5 8.5"/></svg>
                 <span class="chat-side-section-title">${escapeHtml(t('chat.side.branches'))}<span class="chat-side-count"></span></span>
+                <svg class="chat-side-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
               </div>
               <div class="chat-side-git-body"></div>
             </section>
             <section class="chat-side-section chat-side-tickets" data-section="tickets" hidden>
               <div class="chat-side-section-head" role="button" tabindex="0">
-                <svg class="chat-side-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                <svg class="chat-side-section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></svg>
                 <span class="chat-side-section-title">${escapeHtml(t('chat.side.tickets'))}<span class="chat-side-count"></span></span>
+                <svg class="chat-side-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
               </div>
               <div class="chat-side-tickets-body"></div>
             </section>
             <section class="chat-side-section chat-side-tasks" data-section="tasks" hidden>
               <div class="chat-side-section-head" role="button" tabindex="0">
-                <svg class="chat-side-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                <svg class="chat-side-section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"/></svg>
                 <span class="chat-side-section-title">${escapeHtml(t('tasks.navTitle') || 'Background tasks')}</span>
+                <svg class="chat-side-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
                 <button class="chat-tasks-clear" title="${escapeHtml(t('tasks.clearFinished') || 'Clear finished tasks')}" hidden>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>
                 </button>
@@ -375,10 +380,11 @@ class ChatView extends BaseComponent {
         </aside>
         <button class="chat-side-rail" title="${escapeHtml(t('chat.side.expand'))}">
           <svg class="chat-side-rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+          <span class="chat-side-rail-sep" aria-hidden="true"></span>
           <span class="chat-side-rail-brief"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span>
           <span class="chat-side-rail-git" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-11.5 8.5"/></svg></span>
           <span class="chat-side-rail-tickets" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></svg></span>
-          <span class="chat-side-rail-tasks" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          <span class="chat-side-rail-tasks" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-5-6-5M12 19h8"/></svg></span>
         </button>
       </div>
       <div class="chat-changes-panel" hidden></div>
@@ -525,7 +531,6 @@ class ChatView extends BaseComponent {
       tabbarEl.hidden = false;
     },
     openGitScreen: () => document.querySelector('.nav-tab[data-tab="git"]')?.click(),
-    openSettings: (tab) => document.dispatchEvent(new CustomEvent('ct-open-settings', { detail: { tab } })),
     showToast: (opts) => require('./Toast').showToast(opts),
     onCiStatus: (ci) => {
       gitTabCiEl.hidden = !ci;
@@ -670,6 +675,7 @@ class ChatView extends BaseComponent {
     // A cloud session's transcript is not on this machine to read.
     getSessionId: () => (project.isCloud ? null : sdkSessionId || (resumeSessionId && !forkSession ? resumeSessionId : null)),
     getProjectPath: () => project.path,
+    getProjectName: () => project.name || '',
     // Read collapsed too: the strip's dot says when the brief is behind.
     isOnScreen: () => briefEnabled() && sideOnScreen(),
     onChange: ({ behind }) => sidePanel.setBriefBehind(behind),
@@ -2787,7 +2793,9 @@ class ChatView extends BaseComponent {
     const availableMentions = project.isCloud
       ? MENTION_TYPES.filter(m => !LOCAL_ONLY_MENTIONS.includes(m.type))
       : !localMentionsOk ? MENTION_TYPES.filter(m => !REMOTE_EXCLUDED_MENTIONS.includes(m.type)) : MENTION_TYPES;
-    const filtered = availableMentions.filter(m => m.type.includes(query));
+    // On the keyword as typed too: `@doc` is the workspaceDoc source, and the
+    // query is lowercased while `ParallelTask` is not.
+    const filtered = availableMentions.filter(m => m.type.toLowerCase().includes(query) || String(m.label || '').toLowerCase().startsWith('@' + query));
     if (filtered.length === 0) {
       hideMentionDropdown();
       return;
@@ -3772,6 +3780,8 @@ class ChatView extends BaseComponent {
     // What the user typed may name a ticket. After the mentions, so a ticket
     // cited with @tickets is already linked and not suggested again.
     if (text && api.issueLinks?.observeText) api.issueLinks.observeText(ticketsTab.getKey(), text, 'prompt').catch(() => {});
+    // A prompt sent again and again is an automation waiting to happen.
+    if (text) Discovery.report('prompt:sent', { text, source: 'chat' });
 
     // Prepare images payload (without dataUrl to reduce IPC size)
     const imagesPayload = images.map(({ base64, mediaType }) => ({ base64, mediaType }));
@@ -4383,13 +4393,15 @@ class ChatView extends BaseComponent {
         try { localImage = await projectFs.mediaPath(remoteReadPath); } catch { /* too large or host away */ }
         if (!localImage) return `<div class="chat-tool-content-path">${escapeHtml(path)} ${_openFileBtn(path)}</div>`;
         return `<div class="chat-tool-content-path">${escapeHtml(path)} ${_openFileBtn(path)}</div>
-          <div class="chat-inline-images"><div class="chat-inline-img-wrap"><img src="${escapeHtml(projectFs.fileUrl(localImage))}" class="chat-inline-img" alt="${escapeHtml(path)}" loading="lazy"></div></div>`;
+          <div class="chat-inline-images"><div class="chat-inline-img-wrap"><img src="${escapeHtml(projectFs.fileUrl(localImage, { fresh: true }))}" class="chat-inline-img" alt="${escapeHtml(path)}" loading="lazy"></div></div>`;
       }
 
       if (IMAGE_EXTS.has(ext) && path) {
-        const fileUrl = 'file:///' + path.replace(/\\/g, '/');
+        // Fresh URL: a Read of a file rewritten since an earlier Read must
+        // show the new bytes, not Blink's cached decode of the same URL.
+        const fileUrl = projectFs.fileUrl(path, { fresh: true });
         return `<div class="chat-tool-content-path">${escapeHtml(path)} ${_openFileBtn(path)}</div>
-          <div class="chat-inline-images"><div class="chat-inline-img-wrap"><img src="${fileUrl}" class="chat-inline-img" alt="${escapeHtml(path)}" loading="lazy"></div></div>`;
+          <div class="chat-inline-images"><div class="chat-inline-img-wrap"><img src="${escapeHtml(fileUrl)}" class="chat-inline-img" alt="${escapeHtml(path)}" loading="lazy"></div></div>`;
       }
 
       if (BINARY_EXTS.has(ext)) {
@@ -4845,12 +4857,12 @@ class ChatView extends BaseComponent {
     const wrap = document.createElement('div');
     wrap.className = 'chat-inline-images';
     paths.forEach(p => {
-      const fileUrl = 'file:///' + p.replace(/\\/g, '/').replace(/^\/\//, '/');
+      const fileUrl = projectFs.fileUrl(p.replace(/^\/\//, '/'), { fresh: true });
       const imgWrap = document.createElement('div');
       imgWrap.className = 'chat-inline-img-wrap';
       // No `onerror` here: the capturing 'error' listener on messagesEl owns
       // it, because a property does not survive the pruner's rebuild.
-      imgWrap.innerHTML = `<img src="${fileUrl}" class="chat-inline-img" alt="${escapeHtml(p)}" loading="lazy">`;
+      imgWrap.innerHTML = `<img src="${escapeHtml(fileUrl)}" class="chat-inline-img" alt="${escapeHtml(p)}" loading="lazy">`;
       wrap.appendChild(imgWrap);
     });
     container.appendChild(wrap);
@@ -7042,6 +7054,7 @@ class ChatView extends BaseComponent {
     // that is worth seeing without opening the breakdown.
     statusTokens.classList.toggle('warn', ratio >= 0.75 && ratio < 0.9);
     statusTokens.classList.toggle('danger', ratio >= 0.9);
+    if (ratio > 0) Discovery.report('context:usage', { ratio, used, limit });
     statusTokens.setAttribute(
       'aria-label',
       `${t('chat.contextWindowUsage') || 'Context window'}: ${contextSummaryText(used, limit)}`
@@ -8184,7 +8197,7 @@ class ChatView extends BaseComponent {
         : '';
       const text = errorTextForCode(msg.error, recorded);
       removeThinkingIndicator();
-      appendError(text);
+      appendError(text, msg.error === 'authentication_failed' ? reconnectErrorAction() : null);
       turnErrorShown = true;
       setStreaming(false);
       return;
@@ -8366,7 +8379,8 @@ class ChatView extends BaseComponent {
     // The dedicated chat-account-limit handler will surface the switch modal
     // and replay the turn — suppress the generic error banner in that case.
     if (!isAborting && !switchingAccount && errorType !== 'usage_limit') {
-      appendError(error);
+      if (errorType === 'auth') appendError(t('chat.errorAuth'), reconnectErrorAction());
+      else appendError(error);
     }
     isAborting = false;
     setStreaming(false);
@@ -8393,9 +8407,11 @@ class ChatView extends BaseComponent {
    *
    * @param {string} newId - the account to run as
    * @param {boolean} resumeTurn - whether a turn was cut off mid-flight
+   * @param {{ reconnected?: boolean }} [opts] - the same account signed back
+   *   in rather than another one, which the notice says instead of "switched"
    * @returns {Promise<boolean>} whether the tab is now on `newId`
    */
-  async function restartOnAccount(newId, resumeTurn) {
+  async function restartOnAccount(newId, resumeTurn, { reconnected = false } = {}) {
     if (destroyed) return false;
     // Tell main to close the SDK process so the new credentials take effect
     const prep = await api.chat.prepareSwitchAccount({ sessionId });
@@ -8406,7 +8422,9 @@ class ChatView extends BaseComponent {
     }
     // Re-launch the same session with the new account
     if (!lastStartOpts) {
-      appendSystemNotice(t('accounts.switched') || 'Account switched. Send a message to continue.', 'info');
+      appendSystemNotice(reconnected
+        ? t('accounts.reconnectedSend')
+        : (t('accounts.switched') || 'Account switched. Send a message to continue.'), 'info');
       sessionId = null;
       return true;
     }
@@ -8465,7 +8483,11 @@ class ChatView extends BaseComponent {
     const replayed = Boolean(
       (restartOpts.prompt || '').trim() || restartOpts.images.length || restartOpts.mentions.length
     );
-    const notice = queued.length
+    const notice = reconnected && !queued.length
+      ? (continueTurn
+        ? t('accounts.reconnectedResumed')
+        : replayed ? t('accounts.reconnectedResent') : t('accounts.reconnectedSend'))
+      : queued.length
       ? (t('accounts.switchedQueuedResent') || 'Account switched. Your last message never reached the previous account, so it is being sent again.')
       : continueTurn
         ? (t('accounts.switchedResumed') || 'Account switched. Picking the interrupted turn back up.')
@@ -8567,16 +8589,40 @@ class ChatView extends BaseComponent {
     return true;
   }
 
-  async function switchAccountAndRestart(accountId, { resumeTurn = turnCutByLimit } = {}) {
+  async function switchAccountAndRestart(accountId, { resumeTurn = turnCutByLimit, reconnected = false } = {}) {
     // `null` is a target of its own — the project following the default account
     // rather than pinning one — so only an absent argument is refused.
     if (destroyed || accountId === undefined || switchingAccount) return false;
     switchingAccount = true;
     try {
-      return await restartOnAccount(accountId, resumeTurn);
+      return await restartOnAccount(accountId, resumeTurn, { reconnected });
     } finally {
       switchingAccount = false;
     }
+  }
+
+  /**
+   * The way out of a refused login: sign the conversation's account back in
+   * from here, then bring the tab back up on it, picking the refused turn up
+   * again. The CLI that was refused holds the dead credentials it started
+   * with, so the restart is what makes the new login count.
+   *
+   * Local sessions only: a remote CLI runs on its host's own login.
+   *
+   * @returns {{label: string, onClick: Function}|null}
+   */
+  function reconnectErrorAction() {
+    if (remoteChat.isRemote) return null;
+    return {
+      label: t('chat.reconnectAccount'),
+      onClick: async () => {
+        const accountId = conversationAccountId();
+        const { reconnectForConversation } = require('./AccountLoginModal');
+        const account = await reconnectForConversation({ accountId, projectId: project.id });
+        if (!account || destroyed) return;
+        await switchAccountAndRestart(accountId ?? null, { resumeTurn: true, reconnected: true });
+      }
+    };
   }
 
   /**
@@ -8970,9 +9016,15 @@ class ChatView extends BaseComponent {
     return listTasksForOwner(taskOwnerKey);
   }
 
+  // The CLI reports a shell task as `shell` from some feeds and `local_bash`
+  // from others; both are a command line, drawn in monospace.
+  function isShellTask(task) {
+    return task.type === 'shell' || /bash|shell/i.test(task.type || '');
+  }
+
   function taskTypeLabel(task) {
     if (task.type === 'subagent') return task.agentType || t('tasks.typeAgent') || 'Agent';
-    if (task.type === 'shell') return t('tasks.typeShell') || 'Bash';
+    if (isShellTask(task)) return t('tasks.typeShell') || 'Bash';
     if (task.type === 'workflow') return task.workflowName || t('tasks.typeWorkflow') || 'Workflow';
     if (task.type === 'monitor') return t('tasks.typeMonitor') || 'Monitor';
     return task.type || t('tasks.typeTask') || 'Task';
@@ -8983,6 +9035,16 @@ class ChatView extends BaseComponent {
     if (typeof total !== 'number') return '';
     return total >= 1000 ? `${(total / 1000).toFixed(1)}k` : String(total);
   }
+
+  const TASKS_FINISHED_PREVIEW = 6;
+  let tasksShowAll = false;
+  const TASK_STATUS_GLYPHS = {
+    running: '<span class="chat-task-row-spinner"></span>',
+    completed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    failed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+    stopped: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>',
+    ended: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="3.5"/></svg>',
+  };
 
   function renderTasks() {
     const tasks = tabTasks();
@@ -9013,34 +9075,43 @@ class ChatView extends BaseComponent {
       // export from utils/format counts milliseconds and reads these as "0m".
       const secs = Math.max(0, Math.round((end - task.startedAt) / 1000));
       const tokens = taskTokens(task.usage);
+      const desc = task.description || taskTypeLabel(task);
       return `
         <div class="chat-task-row ${escapeHtml(task.status)}" data-task-id="${escapeHtml(task.taskId)}">
+          <span class="chat-task-row-status" aria-hidden="true">${TASK_STATUS_GLYPHS[task.status] || TASK_STATUS_GLYPHS.ended}</span>
           <div class="chat-task-row-main">
-            <div class="chat-task-row-desc">${escapeHtml(task.description || taskTypeLabel(task))}</div>
+            <div class="chat-task-row-desc${isShellTask(task) ? ' mono' : ''}" title="${escapeHtml(desc)}">${escapeHtml(desc)}</div>
             <div class="chat-task-row-meta">
               <span class="chat-task-row-type">${escapeHtml(taskTypeLabel(task))}</span>
-              <span class="chat-task-row-time">${escapeHtml(fmtDur(secs))}</span>
               ${tokens ? `<span class="chat-task-row-tokens">${escapeHtml(tokens)}</span>` : ''}
+              <span class="chat-task-row-time">${escapeHtml(fmtDur(secs))}</span>
             </div>
           </div>
           ${live ? `<button class="chat-task-row-stop" data-task-id="${escapeHtml(task.taskId)}" title="${escapeHtml(t('chat.stopTask') || 'Stop task')}">
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
           </button>` : ''}
         </div>`;
     };
 
+    // Running work first and only when there is some: an empty "Running 0"
+    // group above thirty finished rows said nothing. The finished list keeps
+    // its first few rows; the rest are one click away.
     const finished = tasks.filter(task => task.status !== 'running');
-    tasksBodyEl.innerHTML = `
+    const shownFinished = tasksShowAll ? finished : finished.slice(0, TASKS_FINISHED_PREVIEW);
+    const hiddenCount = finished.length - shownFinished.length;
+    const group = (title, count, rows) => `
       <div class="chat-tasks-group">
-        <div class="chat-tasks-group-title">${escapeHtml(t('tasks.running') || 'Running')} <span>${running.length}</span></div>
-        ${running.length ? running.map(row).join('')
-          : `<div class="chat-tasks-empty">${escapeHtml(t('tasks.noneRunning') || 'Nothing running.')}</div>`}
-      </div>
-      ${finished.length ? `
-      <div class="chat-tasks-group">
-        <div class="chat-tasks-group-title">${escapeHtml(t('tasks.finished') || 'Finished')} <span>${finished.length}</span></div>
-        ${finished.map(row).join('')}
-      </div>` : ''}`;
+        <div class="chat-tasks-group-title">${escapeHtml(title)}<span class="chat-tasks-group-count">${count}</span></div>
+        <div class="chat-tasks-list">${rows}</div>
+      </div>`;
+    tasksBodyEl.innerHTML = [
+      running.length ? group(t('tasks.running') || 'Running', running.length, running.map(row).join('')) : '',
+      finished.length ? group(t('tasks.finished') || 'Finished', finished.length, shownFinished.map(row).join('')) : '',
+      hiddenCount > 0
+        ? `<button class="chat-tasks-more">${escapeHtml(t('tasks.showMore', { count: hiddenCount }))}</button>`
+        : (tasksShowAll && finished.length > TASKS_FINISHED_PREVIEW
+          ? `<button class="chat-tasks-more">${escapeHtml(t('tasks.showLess'))}</button>` : ''),
+    ].join('');
   }
 
   // Clearing forgets this tab's finished tasks only: another conversation's
@@ -9087,6 +9158,11 @@ class ChatView extends BaseComponent {
   }
 
   tasksBodyEl.addEventListener('click', (e) => {
+    if (e.target.closest('.chat-tasks-more')) {
+      tasksShowAll = !tasksShowAll;
+      renderTasks();
+      return;
+    }
     const stop = e.target.closest('.chat-task-row-stop');
     if (stop) {
       const task = getStoredTask(stop.dataset.taskId);
@@ -9870,6 +9946,13 @@ class ChatView extends BaseComponent {
     focus() {
       inputEl?.focus({ preventScroll: true });
       if (!userHasScrolled) scrollToBottom();
+    },
+    /** Add a mention chip from outside the composer (the Notes screen's "Discuss in chat"). */
+    addMention(type, data) {
+      if (destroyed) return false;
+      addMentionChip(type, data);
+      inputEl?.focus({ preventScroll: true });
+      return true;
     },
     /**
      * @param {{ background?: boolean }} [opts] - `background`: sent by an agent

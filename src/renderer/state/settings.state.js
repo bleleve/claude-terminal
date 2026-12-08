@@ -24,6 +24,17 @@ const defaultSettings = {
   // atlas faults behind #207 (ghost characters, caret a column off). There is
   // no way to detect those, so this stays a user decision.
   terminalWebglRenderer: true,
+  // The shell a plain shell tab runs (issue #255). '' = PowerShell on Windows,
+  // $SHELL elsewhere; else an id from main's terminalShells.detectShells(), or
+  // 'custom' with the two fields below. Read in main, never sent over IPC.
+  terminalShell: '',
+  terminalShellCustomPath: '',
+  terminalShellCustomArgs: '',
+  // The terminal application "Open in external terminal" starts. '' = this
+  // platform's usual one; 'custom' runs the command below, {path} = the folder.
+  externalTerminal: '',
+  externalTerminalProfile: '', // Windows Terminal profile name (-p)
+  externalTerminalCustomCommand: '',
   notificationsEnabled: true,
   closeAction: 'ask', // 'ask', 'minimize', 'quit'
   shortcuts: {}, // Custom keyboard shortcuts overrides
@@ -94,12 +105,23 @@ const defaultSettings = {
   // loops a finished Bash command backgrounded, tool shells whose CLI died).
   // Read by the main-process OrphanReaper straight from settings.json.
   orphanReaperEnabled: true,
-  telemetryEnabled: false, // Opt-in anonymous telemetry
+  // Anonymous telemetry is opt-out: on for a fresh install, and the first launch
+  // says so in a notice that carries its own Disable button (see
+  // showTelemetryNotice in renderer.js). Nothing is ever sent before that notice
+  // has been shown, and nothing re-enables telemetry a user turned off - an
+  // existing install already carries an explicit `telemetryEnabled` in
+  // settings.json, so changing this default cannot flip a past decision.
+  telemetryEnabled: true,
   telemetryUuid: null, // Random UUID for anonymous tracking
-  telemetryCategories: { app: true, features: true, errors: true }, // Granular event categories
-  telemetryConsentShown: false, // Whether consent prompt was shown
+  // Error reports stay off unless the user asks for them: a stack trace is the
+  // one payload that can carry something of theirs even with paths stripped.
+  telemetryCategories: { app: true, features: true, errors: false },
+  telemetryConsentShown: false, // Whether the telemetry notice has been shown
   agentColors: {}, // Custom colors per tool/agent name: { 'Grep': '#ff0000', 'my-agent': '#00ff00' }
   enableFollowupSuggestions: true, // Show AI-generated follow-up suggestion chips after Claude responds (uses Haiku)
+  // Contextual feature suggestions (services/discovery): at most one a day, at the
+  // moment a feature would help. Per-suggestion dismissals live in discovery.json.
+  discoverySuggestionsEnabled: true,
   enhancePrompts: false, // Opt-in: reformulate prompts via Haiku for better prompt engineering before sending
   chromeBridgeEnabled: false, // Opt-in: let chat sessions drive Chrome via the Claude browser extension
   // Opt-in: let the MCP chat_respond_permission tool grant, not only deny, another
@@ -118,6 +140,8 @@ const defaultSettings = {
   // panel, which is why an existing project list is what tells an upgrade from
   // a fresh install — see WhatsNew.shouldShow.
   lastSeenVersion: null,
+  accountOnboardingDone: false, // First-launch "connect your Claude account" prompt, asked once (AccountLoginModal.maybeShowAccountOnboarding)
+  projectImportDone: false, // First-launch "add the folders Claude Code was already used in" prompt, asked once (ProjectImportModal.maybeShowProjectImport)
   openProjectIds: [], // Projects with a tab in the project bar, in tab order (restored on restart)
   navigationMode: null, // 'tabs' | 'sidebar' | null = never chosen, ask once on next launch
   tabsOrder: null, // null = canonical order, otherwise array of all tabIds in custom order
@@ -136,6 +160,31 @@ const defaultSettings = {
   personaInstructions: '', // Custom instructions for Claude persona (optional, appended to system prompt)
   discordRpcEnabled: true, // Discord Rich Presence ("Coding in {project} - Claude Terminal")
   discordRpcShowProject: true, // Include the project name in the Discord presence (off = generic)
+  // Terminal colour scheme (src/renderer/ui/themes/terminal-themes.js), 'ambient' = derived from the app theme.
+  // Declared here so a settings import keeps it: the import only copies keys present in these defaults.
+  terminalTheme: 'claude',
+  reduceMotion: false, // Freeze every animation, including the ambient scene (body.reduce-motion)
+  // ── App theme and ambience (src/renderer/ambience/ThemeEngine.js) ──
+  appTheme: 'classic', // Built-in theme id or a custom theme id; 'classic' = the original look, no scene
+  customThemes: [], // User themes, same shape as the built-ins (themes.js): [{ id, name, scene, sceneParams, palette, glass, terminal, sound }]
+  ambientMotion: true, // Animate the scene; off paints one still frame
+  ambientQuality: 'medium', // Scene render resolution: 'low' (0.5x), 'medium' (0.75x), 'high' (1x device pixels)
+  ambientFps: 30, // Frame cap while the window is focused (12 when unfocused)
+  ambientPauseUnfocused: false, // Stop the scene entirely while the window is unfocused
+  ambientBrightness: 0.7, // Scene brightness under the UI, 0.3..1 (a CSS brightness() on the canvas; the theme's scrim still applies)
+  ambientSoundEnabled: false, // Play the ambient soundscape
+  ambientSoundVolume: 0.5, // 0..1
+  ambientSoundTrack: 'auto', // 'auto' = the theme's soundscape, or a soundscape id (AmbientSound.SOUNDSCAPES)
+  layoutStyle: 'classic', // 'classic' | 'floating' (panes as rounded islands over the scene)
+  layoutMode: 'standard', // 'standard' | 'focus' (one header, sidebar and tab rows hidden, Cmd/Ctrl+K for everything; src/renderer/ui/focusLayout.js)
+  uiFont: 'system', // 'system' | 'rounded' | 'serif' | 'mono'
+  chatWidth: 'full', // 'full' (edge to edge) | 'comfortable' (880px, centred, the scene shows on both sides) | 'narrow' (720px)
+  chatWidthFullDefault: true, // Latch for the one-time move off the old 'comfortable' default (_migrateSettings); true from the first save on
+  uiRadius: 'normal', // 'sharp' | 'normal' | 'round'
+  uiBorders: 'subtle', // 'normal' | 'subtle' (faint borders, no structural separators) | 'none' (only form fields keep one)
+  zenMode: false, // Hide the sidebar, project bar and titlebar stats: the conversation over the scene
+  companionEnabled: true, // The pixel Claude along the bottom of the window (src/renderer/ui/companion/ClaudeCompanion.js)
+  companionPromptDone: false, // Asked once whether they want it (setup wizard or src/renderer/ui/companion/prompt.js); hidden until then
 };
 
 const settingsState = new State({ ...defaultSettings });
@@ -239,6 +288,15 @@ function _migrateSettings(saved) {
   if (Array.isArray(saved.tabsOrder) && saved.tabsOrder.length && !saved.tabsOrder.includes('tickets')) {
     const after = saved.tabsOrder.indexOf('git');
     saved.tabsOrder.splice(after === -1 ? saved.tabsOrder.length : after + 1, 0, 'tickets');
+  }
+
+  // The centred 880px column was the default until full width replaced it,
+  // and the whole settings object is saved, so that old default sits in every
+  // settings.json written meanwhile as if it had been chosen. Move it to full
+  // width once; the latch keeps a column picked after this from being undone.
+  if (saved.chatWidthFullDefault !== true) {
+    if (saved.chatWidth === 'comfortable') saved.chatWidth = 'full';
+    saved.chatWidthFullDefault = true;
   }
 }
 

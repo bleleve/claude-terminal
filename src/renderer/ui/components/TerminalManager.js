@@ -63,6 +63,7 @@ const tabTopics = require('./terminal/topics');
 const ContextPromptService = require('../../services/ContextPromptService');
 const { registerOsc52Handler } = require('./terminal/osc52');
 const { attachProgramStatus, attentionOf, attentionSource } = require('./terminal/programStatus');
+const { registerFileLinks } = require('./terminal/fileLinks');
 const {
   detectCompletionSignal,
   parseClaudeTitle,
@@ -2494,6 +2495,25 @@ class TerminalManager extends BaseComponent {
   }
 
   /**
+   * Make file paths printed in a terminal clickable. A click opens the file in
+   * the Files screen; relative paths resolve against the tab's cwd.
+   * @param {import('@xterm/xterm').Terminal} terminal
+   * @param {number|string} id - key of the tab in terminalsState
+   * @param {Object} project
+   */
+  _registerFileLinks(terminal, id, project) {
+    try {
+      registerFileLinks(terminal, {
+        getCwd: () => getTerminal(id)?.cwd || project?.path || null,
+        onOpen: (filePath, info) => this._callbacks.onOpenFile?.(filePath, { project, ...info }),
+        onOpenUrl: (url) => this._api.dialog.openExternal(url),
+      });
+    } catch (err) {
+      console.warn('File links unavailable for this terminal:', err);
+    }
+  }
+
+  /**
    * Resolve the lazily-loaded emulator, or degrade.
    *
    * A load that fails leaves nothing able to draw a terminal, so the caller has
@@ -2708,6 +2728,7 @@ class TerminalManager extends BaseComponent {
     terminal.open(wrapper);
     attachWebglAddon(terminal, { enabled: getSetting('terminalWebglRenderer') !== false });
     registerOsc52Handler(terminal);
+    this._registerFileLinks(terminal, id, project);
     setTimeout(() => {
       const fitContainer = wrapper.closest('.terminal-wrapper') || wrapper;
       if (fitContainer.offsetWidth > 0 && fitContainer.offsetHeight > 0) {
@@ -3286,7 +3307,11 @@ class TerminalManager extends BaseComponent {
 
     const itemsHtml = templates.map(tmpl => `
     <button class="prompts-dropdown-item" data-prompt-id="${tmpl.id}" title="${escapeHtml(tmpl.description || '')}">
-      <span class="prompts-item-name">${escapeHtml(tmpl.name)}</span>
+      <span class="actions-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg></span>
+      <span class="menu-item-text">
+        <span class="menu-item-name prompts-item-name">${escapeHtml(tmpl.name)}</span>
+        ${tmpl.description ? `<span class="menu-item-meta">${escapeHtml(tmpl.description)}</span>` : ''}
+      </span>
       ${tmpl.scope === 'project' ? '<span class="prompts-item-badge">project</span>' : ''}
     </button>
   `).join('');
@@ -4246,6 +4271,7 @@ class TerminalManager extends BaseComponent {
     terminal.open(wrapper);
     attachWebglAddon(terminal, { enabled: getSetting('terminalWebglRenderer') !== false });
     registerOsc52Handler(terminal);
+    this._registerFileLinks(terminal, id, project);
     setTimeout(() => {
       const fitContainer = wrapper.closest('.terminal-wrapper') || wrapper;
       if (fitContainer.offsetWidth > 0 && fitContainer.offsetHeight > 0) {
@@ -4411,6 +4437,7 @@ class TerminalManager extends BaseComponent {
     terminal.open(wrapper);
     attachWebglAddon(terminal, { enabled: getSetting('terminalWebglRenderer') !== false });
     registerOsc52Handler(terminal);
+    this._registerFileLinks(terminal, id, project);
     setTimeout(() => {
       const fitContainer = wrapper.closest('.terminal-wrapper') || wrapper;
       if (fitContainer.offsetWidth > 0 && fitContainer.offsetHeight > 0) {
@@ -4601,7 +4628,11 @@ class TerminalManager extends BaseComponent {
     wrapper.dataset.id = id;
 
     let viewerBody;
-    const fileUrl = `file:///${(mediaLocalPath || filePath).replace(/\\/g, '/').replace(/^\//, '')}`;
+    const fileUrl = projectFs.fileUrl(mediaLocalPath || filePath);
+    // Fresh for the <img>/<video>/<audio> tags: Blink caches them by URL, so a
+    // file reopened after a rewrite would show the old bytes. The PDF and 3D
+    // loaders resolve sibling resources from the plain URL and keep it.
+    const mediaUrl = projectFs.fileUrl(mediaLocalPath || filePath, { fresh: true });
 
     if (isRemoteFile && isMedia && !mediaLocalPath) {
       // The preview download failed (too large, host away): say why.
@@ -4612,18 +4643,18 @@ class TerminalManager extends BaseComponent {
     } else if (isImage) {
       viewerBody = `
     <div class="file-viewer-media">
-      <img src="${fileUrl}" alt="${escapeHtml(fileName)}" draggable="false" />
+      <img src="${escapeHtml(mediaUrl)}" alt="${escapeHtml(fileName)}" draggable="false" />
     </div>`;
     } else if (isVideo) {
       viewerBody = `
     <div class="file-viewer-media">
-      <video controls src="${fileUrl}"></video>
+      <video controls src="${escapeHtml(mediaUrl)}"></video>
     </div>`;
     } else if (isAudio) {
       viewerBody = `
     <div class="file-viewer-media file-viewer-media-audio">
       <svg viewBox="0 0 24 24" fill="currentColor" width="64" height="64" style="opacity:0.3"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
-      <audio controls src="${fileUrl}"></audio>
+      <audio controls src="${escapeHtml(mediaUrl)}"></audio>
     </div>`;
     } else if (isPdf) {
       viewerBody = `
@@ -5404,6 +5435,7 @@ class TerminalManager extends BaseComponent {
       terminal.open(wrapper);
       attachWebglAddon(terminal, { enabled: getSetting('terminalWebglRenderer') !== false });
       registerOsc52Handler(terminal);
+      this._registerFileLinks(terminal, id, project);
 
       updateTerminal(id, {
         mode: 'terminal',

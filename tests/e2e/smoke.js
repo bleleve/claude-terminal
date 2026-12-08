@@ -117,6 +117,16 @@ function makeProfile() {
       restoreTerminalSessions: false,
       globalShortcutsEnabled: false,
       notificationsEnabled: false,
+      // The first-launch prompts, for the same reason as navigationMode: this
+      // profile has no projects and no Claude login, so "Connect your Claude
+      // account" opened over the app and took every click. The import has
+      // nothing to offer from an empty home, but it is asked once all the same.
+      accountOnboardingDone: true,
+      projectImportDone: true,
+      // The first-launch question about the desk companion (ui/companion/prompt.js),
+      // answered no: its modal would sit over every tab this test opens.
+      companionPromptDone: true,
+      companionEnabled: false,
     }, null, 2)
   );
 

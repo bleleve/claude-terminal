@@ -196,6 +196,40 @@ describe('loadSettings', () => {
     expect(order.indexOf('tickets')).toBe(order.indexOf('git') + 1);
   });
 
+  test('moves a saved comfortable width left by the old default to full width, once', async () => {
+    window.electron_nodeModules.fs.promises.access.mockResolvedValue(undefined);
+    window.electron_nodeModules.fs.promises.readFile.mockResolvedValue(
+      JSON.stringify({ chatWidth: 'comfortable' })
+    );
+
+    await loadSettings();
+
+    expect(getSetting('chatWidth')).toBe('full');
+    expect(getSetting('chatWidthFullDefault')).toBe(true);
+  });
+
+  test('keeps a column width chosen after the migration', async () => {
+    window.electron_nodeModules.fs.promises.access.mockResolvedValue(undefined);
+    window.electron_nodeModules.fs.promises.readFile.mockResolvedValue(
+      JSON.stringify({ chatWidth: 'comfortable', chatWidthFullDefault: true })
+    );
+
+    await loadSettings();
+
+    expect(getSetting('chatWidth')).toBe('comfortable');
+  });
+
+  test('leaves a saved narrow width alone', async () => {
+    window.electron_nodeModules.fs.promises.access.mockResolvedValue(undefined);
+    window.electron_nodeModules.fs.promises.readFile.mockResolvedValue(
+      JSON.stringify({ chatWidth: 'narrow' })
+    );
+
+    await loadSettings();
+
+    expect(getSetting('chatWidth')).toBe('narrow');
+  });
+
   test('handles missing file gracefully', async () => {
     const enoent = Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
     window.electron_nodeModules.fs.promises.access.mockRejectedValue(enoent);
@@ -555,8 +589,16 @@ describe('setting default values', () => {
     expect(getSetting('parallelMaxAgents')).toBe(3);
   });
 
-  test('telemetryEnabled defaults to false', () => {
-    expect(getSetting('telemetryEnabled')).toBe(false);
+  test('telemetryEnabled defaults to true, but the notice has not been shown', () => {
+    // Telemetry is opt-out. The pair is what makes that lawful: TelemetryService
+    // sends nothing until `telemetryConsentShown` is set, which only the
+    // first-launch notice (or the setup wizard) writes.
+    expect(getSetting('telemetryEnabled')).toBe(true);
+    expect(getSetting('telemetryConsentShown')).toBe(false);
+  });
+
+  test('error reports stay opt-in', () => {
+    expect(getSetting('telemetryCategories')).toEqual({ app: true, features: true, errors: false });
   });
 
   test('enableFollowupSuggestions defaults to true', () => {
