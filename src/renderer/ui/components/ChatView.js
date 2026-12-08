@@ -127,8 +127,10 @@ class ChatView extends BaseComponent {
   // All starts (first prompt, account switch, fork retry) share tab ownership.
   async function startChatSession(params) {
     if (destroyed) return null;
-    // The tab's stable id, so main can ask about this tab's topic when one of
-    // its tool calls needs it (services/PilotReports.js).
+    // The tab's stable id: main gives a tab's session the hooks that make it
+    // wait on the user through a tool (main/services/UserWaitGuard.js), and
+    // asks about this tab's topic when one of its tool calls needs it
+    // (services/PilotReports.js).
     const tabId = terminalId != null ? getTerminal(terminalId)?.tabId : null;
     if (tabId && !params.tabId) params = { ...params, tabId };
     const result = await api.chat.start(params);

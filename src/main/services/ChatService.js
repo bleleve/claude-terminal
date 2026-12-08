@@ -379,6 +379,8 @@ class ChatService {
     this._permissionObserver = null;
     /** @type {Map<string, { resolve: Function, reject: Function, sessionId: string, timeoutId: any }>} */
     this.pendingElicitations = new Map();
+    // A tab's session waits on the user through a tool, never in prose.
+    this._userWaitGuard = createUserWaitGuard();
     /** @type {Map<string, { abortController: AbortController, type: string }>} */
     this.backgroundGenerations = new Map();
     /** Questions to the renderer about a tab's topic, keyed by request id (see _askChild). */
@@ -388,8 +390,6 @@ class ChatService {
       askChild: (tabId, opts) => this._askChild(tabId, opts),
       emit: (data) => this._send('chat-pilot-report', data),
     });
-    // A tab's session waits on the user through a tool, never in prose.
-    this._userWaitGuard = createUserWaitGuard();
     /** @type {BrowserWindow|null} */
     this.mainWindow = null;
 
