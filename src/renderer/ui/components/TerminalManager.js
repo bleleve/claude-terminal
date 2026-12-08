@@ -1691,7 +1691,7 @@ class TerminalManager extends BaseComponent {
     closeRun();
   }
 
-  /** The compass before a pilot's name, with what it means on hover. */
+  /** The wings before a pilot's name, with what it means on hover. */
   _markPilot(tab, on) {
     const mark = tab.querySelector('.tab-pilot-mark');
     tab.classList.toggle('topic-pilot', on);
