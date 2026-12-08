@@ -515,6 +515,13 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
 
   // The "your move" count on the Dashboard tab and the dock, from boot.
   require('./src/renderer/ui/components/MoveBoard').startMoveBadges();
+  // The same board in one line at the foot of the sidebar; its count opens the board.
+  require('./src/renderer/ui/components/SidebarCompanion').mount(document.getElementById('sidebar-companion'), {
+    openBoard: () => {
+      document.querySelector('.nav-tab[data-tab="dashboard"]')?.click();
+      selectOverview();
+    },
+  });
   // How long sessions wait on the user: the dashboard's "agents waited on you".
   require('./src/renderer/services/dashboard/waitLog').start();
   // The Autopilot's packs and proposals, mirrored from main.

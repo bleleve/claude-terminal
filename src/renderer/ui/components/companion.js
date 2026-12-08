@@ -81,12 +81,13 @@ function colorFor(id) {
 }
 
 /**
- * @param {{ template?: string|null, id?: string, state?: 'awake'|'thinking'|'asleep', size?: number, label?: string }} options
+ * @param {{ template?: string|null, id?: string, state?: 'awake'|'thinking'|'asleep', size?: number, label?: string, plain?: boolean }} options
+ *   `plain`: the app's own mascot, in the accent colour, no agent's
  * @returns {string} an <svg>
  */
-function companionSvg({ template = null, id = '', state = 'awake', size = 32, label = '' } = {}) {
+function companionSvg({ template = null, id = '', state = 'awake', size = 32, label = '', plain = false } = {}) {
   const gear = GEAR[template] || [];
-  const color = template ? '' : ` data-topic-color="${colorFor(id)}"`;
+  const color = template || plain ? '' : ` data-topic-color="${colorFor(id)}"`;
   const eyes = EYES[state] || EYES.awake;
   return `<svg class="companion" data-state="${state}"${color} viewBox="-2 -3 18 18" width="${size}" height="${size}" shape-rendering="crispEdges" ${label ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"'}>`
     + `<g class="companion-figure">${rects(BODY, 'cp-body')}${rects(eyes, 'cp-face')}${rects(MOUTH, 'cp-face')}${rects(gear, 'cp-gear')}</g>`
