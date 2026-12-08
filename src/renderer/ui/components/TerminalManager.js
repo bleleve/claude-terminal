@@ -2206,12 +2206,14 @@ class TerminalManager extends BaseComponent {
     const closableAll = allTabs.filter(tab => !isPinnedEl(tab));
     const isPinned = !!termData?.pinned;
 
+    const projectOf = (td) => td?.parentProjectId || td?.project?.id || null;
     const topicItems = tabTopics.topicMenuItems(termData, self.listTopics(), {
       t,
       onMove: (topic) => self.setTabTopic(id, topic),
       onNew: () => self._newTopicFromTab(id),
       onRemove: () => self.setTabTopic(id, null),
       onPilot: () => self.setTopicPilot(id),
+      inProject: (topic) => topic.tabIds.some(tabId => projectOf(getTerminal(tabId)) === projectOf(termData)),
     });
 
     showContextMenu({
