@@ -197,6 +197,7 @@ class TerminalManager extends BaseComponent {
     this._terminalInputBindings = new WeakMap();
     this._lastArrowTime = 0;
     this._draggedTab = null;
+    this._draggedGroup = null;
     this._dragPlaceholder = null;
     this._terminalDataHandlers = new Map();
     this._terminalExitHandlers = new Map();
@@ -1139,6 +1140,8 @@ class TerminalManager extends BaseComponent {
     });
 
     tab.addEventListener('dragover', (e) => {
+      // A whole group being dragged by its chip.
+      if (self._groupDragOver(e, tab)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
 
@@ -1163,6 +1166,7 @@ class TerminalManager extends BaseComponent {
     });
 
     tab.addEventListener('drop', (e) => {
+      if (self._groupDrop(e, tab)) return;
       e.preventDefault();
       tab.classList.remove('drag-over-left', 'drag-over-right');
 
@@ -1666,6 +1670,13 @@ class TerminalManager extends BaseComponent {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.toggleTopicCollapsed(topic.id); }
         };
         label.oncontextmenu = (e) => this._showTopicGroupMenu(e, topic.id);
+        // The chip carries its whole group, as in Chrome (_moveGroup).
+        label.draggable = true;
+        label.ondragstart = (ev) => this._startGroupDrag(ev, topic.id, label);
+        label.ondragend = () => this._endGroupDrag();
+        label.ondragover = (ev) => this._groupDragOver(ev, label);
+        label.ondragleave = () => label.classList.remove('drag-over-left', 'drag-over-right');
+        label.ondrop = (ev) => this._groupDrop(ev, label);
         bar.insertBefore(label, tab);
       }
       run.tabs.push(tab);
@@ -1790,6 +1801,100 @@ class TerminalManager extends BaseComponent {
     else this._refreshTopicGroups();
   }
 
+  // ── Dragging a whole group by its chip ──
+  // A group moves as one: dropped on a tab outside any group it lands beside
+  // it, on another group it lands before or after that whole group, never
+  // inside it. Pinned tabs keep their own zone. The panes do not take it:
+  // splitting is for one tab.
+
+  _startGroupDrag(e, topicId, label) {
+    this._draggedGroup = topicId;
+    label.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', `topic:${topicId}`);
+    for (const tab of this._groupTabEls(topicId)) tab.classList.add('dragging');
+  }
+
+  _endGroupDrag() {
+    const bar = document.getElementById('terminals-tabs');
+    bar?.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+    bar?.querySelectorAll('.drag-over-left, .drag-over-right').forEach(el => el.classList.remove('drag-over-left', 'drag-over-right'));
+    this._draggedGroup = null;
+  }
+
+  /** A topic's tab elements, in bar order. */
+  _groupTabEls(topicId) {
+    const bar = document.getElementById('terminals-tabs');
+    return Array.from(bar?.querySelectorAll('.terminal-tab') || [])
+      .filter(tab => !tab.classList.contains('pinned-tab')
+        && tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic)?.id === topicId);
+  }
+
+  /**
+   * Where a dragged group goes when dropped on `el` (a tab or a group label),
+   * on its `before` side: the node to insert in front of, `undefined` when
+   * the drop is not allowed (pinned, its own group). Another group is
+   * stepped over whole.
+   */
+  _groupDropRef(el, before) {
+    if (!this._draggedGroup || el.classList.contains('pinned-tab')) return undefined;
+    const topicId = el.classList.contains('tab-group-label')
+      ? el.dataset.topicId
+      : tabTopics.normalizeTopic(getTerminal(this._resolveTabId(el.dataset.id))?.topic)?.id || null;
+    if (topicId === this._draggedGroup) return undefined;
+    if (!topicId) return before ? el : el.nextSibling;
+    const tabs = this._groupTabEls(topicId);
+    if (!tabs.length) return undefined;
+    if (before) {
+      const first = tabs[0];
+      const label = first.previousElementSibling?.classList.contains('tab-group-label') ? first.previousElementSibling : null;
+      return label || first;
+    }
+    return tabs[tabs.length - 1].nextSibling;
+  }
+
+  _groupDragOver(e, el) {
+    if (!this._draggedGroup) return false;
+    e.preventDefault();
+    const rect = el.getBoundingClientRect();
+    const before = e.clientX < rect.left + rect.width / 2;
+    if (this._groupDropRef(el, before) === undefined) {
+      e.dataTransfer.dropEffect = 'none';
+      return true;
+    }
+    e.dataTransfer.dropEffect = 'move';
+    // Read before writing, and skip the write when nothing moved: dragover
+    // fires on every pointer move (see the tab handlers above).
+    const side = before ? 'drag-over-left' : 'drag-over-right';
+    if (!el.classList.contains(side)) {
+      el.classList.remove('drag-over-left', 'drag-over-right');
+      el.classList.add(side);
+    }
+    return true;
+  }
+
+  _groupDrop(e, el) {
+    if (!this._draggedGroup) return false;
+    e.preventDefault();
+    el.classList.remove('drag-over-left', 'drag-over-right');
+    const rect = el.getBoundingClientRect();
+    const ref = this._groupDropRef(el, e.clientX < rect.left + rect.width / 2);
+    if (ref !== undefined) this._moveGroup(this._draggedGroup, ref);
+    return true;
+  }
+
+  /** Move a topic's tabs, in their order, in front of `ref` (null: the end). */
+  _moveGroup(topicId, ref) {
+    const bar = document.getElementById('terminals-tabs');
+    const tabs = this._groupTabEls(topicId);
+    if (!bar || !tabs.length || tabs.includes(ref)) return false;
+    // The labels are redrawn from the tabs: one left in place would be the anchor.
+    if (ref?.classList?.contains('tab-group-label') && ref.dataset.topicId === topicId) return false;
+    for (const tab of tabs) bar.insertBefore(tab, ref || null);
+    this._refreshTopicGroups();
+    return true;
+  }
+
   /** The label's menu: what Chrome's tab group menu offers, minus the window. */
   _showTopicGroupMenu(e, topicId) {
     e.preventDefault();
@@ -1797,10 +1902,18 @@ class TerminalManager extends BaseComponent {
     const topic = this.listTopics().find(tp => tp.id === topicId);
     if (!topic) return;
     const icon = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    // Chrome's group menu leads with the colours; the topic palette, named.
+    const colorName = (c) => t(`customize.colors.${c === 'purple' ? 'violet' : c}`);
     showContextMenu({
       x: e.clientX,
       y: e.clientY,
       items: [
+        {
+          label: t('tabs.topicGroupColor'),
+          swatches: tabTopics.COLORS.map(c => ({ id: c, color: c, title: colorName(c), selected: c === topic.color })),
+          onPick: (c) => this.recolorTopic(topicId, c),
+        },
+        { separator: true },
         { label: t('tabs.topicGroupNewSession'), icon: icon('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'), onClick: () => this.newSessionInTopic(topicId) },
         { label: t('tabs.topicGroupRename'), icon: icon('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'), onClick: () => this.promptRenameTopic(topicId) },
         { label: t('tabs.topicGroupUngroup'), icon: icon('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'), onClick: () => this.ungroupTopic(topicId) },
@@ -1813,6 +1926,17 @@ class TerminalManager extends BaseComponent {
   /** Every open topic, with the tabs in it. */
   listTopics() {
     return tabTopics.listTopics(terminalsState.get().terminals);
+  }
+
+  /** Give a topic another colour from the palette, on every tab that carries it. */
+  recolorTopic(topicId, color) {
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    if (!topic || !tabTopics.COLORS.includes(color) || topic.color === color) return false;
+    for (const tabId of topic.tabIds) {
+      const next = tabTopics.normalizeTopic({ ...getTerminal(tabId)?.topic, color });
+      if (next) this.setTabTopic(tabId, next);
+    }
+    return true;
   }
 
   /** Rename a topic on every tab that carries it. Its colour stays. */
@@ -5746,6 +5870,7 @@ module.exports = {
   markShownTabsSeen: () => _getInstance().markShownTabsSeen(),
   listTopics: () => _getInstance().listTopics(),
   renameTopic: (topicId, name) => _getInstance().renameTopic(topicId, name),
+  recolorTopic: (topicId, color) => _getInstance().recolorTopic(topicId, color),
   setTopicPilot: (id, opts) => _getInstance().setTopicPilot(id, opts),
   pilotOf: (topicId) => _getInstance().pilotOf(topicId),
   newTopicFromTab: (id) => _getInstance()._newTopicFromTab(id),

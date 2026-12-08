@@ -595,4 +595,102 @@ describe('TerminalManager tab topics', () => {
       expect(labels({ mode: 'chat' })).not.toContain('tabs.topicMakePilot');
     });
   });
+
+  describe("the group's colour, its chip dragged, and Ctrl+P", () => {
+    /** Drag events jsdom does not make: a target, a pointer side, a dataTransfer. */
+    const dragEvent = (type, el, side = 'left') => {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      const rect = { left: 0, width: 100 };
+      el.getBoundingClientRect = () => rect;
+      ev.clientX = side === 'left' ? 10 : 90;
+      ev.dataTransfer = { setData() {}, effectAllowed: '', dropEffect: '' };
+      return ev;
+    };
+    const label = (id) => document.querySelector(`.tab-group-label[data-topic-id="${id}"]`);
+    const drag = (fromLabel, onto, side) => {
+      fromLabel.dispatchEvent(dragEvent('dragstart', fromLabel));
+      onto.dispatchEvent(dragEvent('dragover', onto, side));
+      onto.dispatchEvent(dragEvent('drop', onto, side));
+      fromLabel.dispatchEvent(dragEvent('dragend', fromLabel));
+    };
+
+    test('the menu leads with the palette, the current colour marked; a pick recolours every tab', () => {
+      seedTab('t1'); seedTab('t2');
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      manager._showTopicGroupMenu({ preventDefault() {}, stopPropagation() {}, clientX: 0, clientY: 0 }, 'a');
+      const swatches = [...document.querySelectorAll('.context-menu .context-menu-swatch')];
+      expect(swatches.map((b) => b.dataset.swatch)).toEqual(topics.COLORS);
+      expect(swatches.filter((b) => b.classList.contains('selected')).map((b) => b.dataset.swatch)).toEqual(['blue']);
+      expect(swatches.find((b) => b.dataset.swatch === 'purple').title).toBe('Violet');
+      // The colours lead, then the actions.
+      expect(document.querySelector('.context-menu').firstElementChild.classList.contains('context-menu-swatches')).toBe(true);
+
+      swatches.find((b) => b.dataset.swatch === 'green').click();
+      expect(state.getTerminal('t1').topic).toEqual({ ...A, color: 'green' });
+      expect(state.getTerminal('t2').topic).toEqual({ ...A, color: 'green' });
+      expect(label('a').dataset.topicColor).toBe('green');
+      expect(manager.recolorTopic('a', 'mauve')).toBe(false);
+    });
+
+    test('the context menu draws the row and a click picks', () => {
+      const { showContextMenu, hideContextMenu } = require('../../src/renderer/ui/components/ContextMenu');
+      const onPick = jest.fn();
+      showContextMenu({ x: 0, y: 0, items: [{ label: 'Colour', swatches: [{ id: 'blue', title: 'Blue', selected: true }, { id: 'red', title: 'Red' }], onPick }] });
+      const swatches = [...document.querySelectorAll('.context-menu-swatch')];
+      expect(swatches.map((b) => [b.dataset.topicColor, b.getAttribute('aria-pressed')])).toEqual([['blue', 'true'], ['red', 'false']]);
+      swatches[1].click();
+      expect(onPick).toHaveBeenCalledWith('red', undefined);
+      hideContextMenu();
+    });
+
+    test('a group dragged by its chip moves whole, beside a lone tab or past another group, never into it', () => {
+      for (const id of ['t1', 't2', 't3', 't4', 't5']) manager._setupTabDragDrop(seedTab(id));
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      manager.setTabTopic('t4', B);
+      manager.setTabTopic('t5', B);
+      expect(bar()).toEqual(['[Auth]', 't1', 't2', 't3', '[Billing]', 't4', 't5']);
+
+      // After the lone tab.
+      drag(label('a'), tabEl('t3'), 'right');
+      expect(bar()).toEqual(['t3', '[Auth]', 't1', 't2', '[Billing]', 't4', 't5']);
+      // Dropped on the middle of another group: past it, whole.
+      drag(label('a'), tabEl('t4'), 'right');
+      expect(bar()).toEqual(['t3', '[Billing]', 't4', 't5', '[Auth]', 't1', 't2']);
+      drag(label('a'), label('b'), 'left');
+      expect(bar()).toEqual(['t3', '[Auth]', 't1', 't2', '[Billing]', 't4', 't5']);
+      // Onto itself: nothing.
+      drag(label('a'), tabEl('t2'), 'right');
+      expect(bar()).toEqual(['t3', '[Auth]', 't1', 't2', '[Billing]', 't4', 't5']);
+      // The topics are unchanged: a group move is a move.
+      expect(manager.listTopics().map((tp) => [tp.id, tp.tabIds])).toEqual([['a', ['t1', 't2']], ['b', ['t4', 't5']]]);
+      expect(document.querySelector('.dragging')).toBeNull();
+    });
+
+    test('a pinned tab keeps its zone', () => {
+      manager._setupTabDragDrop(seedTab('t1', { pinned: true }));
+      manager._setupTabDragDrop(seedTab('t2'));
+      tabEl('t1').classList.add('pinned-tab');
+      manager.setTabTopic('t2', A);
+      drag(label('a'), tabEl('t1'), 'left');
+      expect(bar()).toEqual(['t1', '[Auth]', 't2']);
+    });
+
+    test("Ctrl+P offers the active tab's topic actions", () => {
+      seedTab('t1', { name: 'Signup' }); seedTab('t2');
+      manager.setTabTopic('t2', B);
+      state.setActiveTerminal('t1');
+      jest.doMock('../../src/renderer/ui/components/TerminalManager', () => ({
+        listTopics: () => manager.listTopics(),
+        setTabTopic: (id, topic) => manager.setTabTopic(id, topic),
+        newTopicFromTab: (id) => manager._newTopicFromTab(id),
+      }));
+      const { getBuiltinCommands } = require('../../src/renderer/features/QuickPicker');
+      const cmds = getBuiltinCommands().filter((c) => c.id.startsWith('cmd-topic-'));
+      expect(cmds.map((c) => [c.label, c.hint])).toEqual([['Add to topic “Billing”', 'Signup'], ['New topic from this tab…', 'Signup']]);
+      cmds[0].action();
+      expect(state.getTerminal('t1').topic).toEqual({ ...B, color: 'blue' });
+    });
+  });
 });

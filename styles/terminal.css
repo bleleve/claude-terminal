@@ -796,6 +796,20 @@
   box-shadow: inset -3px 0 0 var(--accent);
 }
 
+/* A whole group dragged by its chip moves as one. */
+.tab-group-label.dragging {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+
+.tab-group-label.drag-over-left {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.tab-group-label.drag-over-right {
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+
 .terminal-tab-placeholder {
   width: 4px;
   background: var(--accent);

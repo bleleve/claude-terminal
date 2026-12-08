@@ -3244,6 +3244,7 @@
     "topicRemove": "移出主题“{name}”",
     "topicGroupTooltip": "{name}：单击折叠或展开，右键查看更多",
     "topicGroupNewSession": "在主题中新建会话",
+    "topicGroupColor": "颜色",
     "topicGroupRename": "重命名主题…",
     "topicGroupUngroup": "取消分组",
     "topicGroupClose": "关闭主题",

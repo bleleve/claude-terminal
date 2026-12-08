@@ -3244,6 +3244,7 @@
     "topicRemove": "Remover do tópico “{name}”",
     "topicGroupTooltip": "{name}: clique para recolher ou expandir, botão direito para mais",
     "topicGroupNewSession": "Nova sessão no tópico",
+    "topicGroupColor": "Cor",
     "topicGroupRename": "Renomear tópico…",
     "topicGroupUngroup": "Desagrupar",
     "topicGroupClose": "Fechar tópico",
