@@ -1089,13 +1089,15 @@
   outline-offset: 2px;
 }
 
-/* A folded group is its chip alone: no line, and a faded chip says so. */
+/* A folded group is its chip alone: no line, and a dimmed chip says so. The
+   colour is dimmed rather than the chip faded, so what its sessions are doing
+   stays at full strength inside it. */
 .tab-group-label.collapsed::after {
   display: none;
 }
 
 .tab-group-label.collapsed .topic-chip {
-  opacity: 0.75;
+  background: color-mix(in srgb, var(--topic-color, var(--accent)) 78%, var(--bg-primary));
 }
 
 /* The chip a topic is named by: the tab bar's group label and Control Tower's
@@ -1117,6 +1119,81 @@
   text-overflow: ellipsis;
   vertical-align: middle;
   flex-shrink: 0;
+}
+
+/* In the tab bar the chip carries everything about its group: the name, the
+   session count, then what the sessions are doing. The name gives way first
+   when space runs short. Control Tower's chips hold the name alone and keep
+   the plain inline-block. */
+.tab-group-label .topic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  padding-right: 3px;
+}
+
+.topic-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topic-chip-count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+/* What the group's sessions are doing, at the end of its chip so a folded
+   group still says it, drawn in the chip's own ink so it reads on every topic
+   colour: a pulsing dot while one works, a ring for a result nobody has read,
+   and a round badge counting those waiting on the user, red when one failed. */
+.topic-chip-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.topic-chip-state[hidden] {
+  display: none;
+}
+
+.topic-state-working,
+.topic-state-unread {
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.topic-state-working {
+  background: var(--topic-label-text);
+  animation: pulse 1.5s infinite;
+}
+
+.topic-state-unread {
+  border: 1.5px solid var(--topic-label-text);
+}
+
+.topic-state-waiting {
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--topic-label-text);
+  color: var(--topic-color, var(--accent));
+  font-size: var(--font-2xs);
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.topic-state-waiting.error {
+  background: var(--danger);
+  color: var(--topic-label-text);
 }
 
 /* A topic's pilot leads its group, a pilot's wings in the topic's colour before its name. */

@@ -77,6 +77,31 @@ function sessionMove(td) {
 }
 
 /**
+ * What a topic's sessions are doing, for its chip in the tab bar: how many
+ * there are, how many wait on the user (`error` when one of them failed),
+ * how many work, and how many finished a turn nobody has read yet. The same
+ * reading as the board's, so the chip and the board never disagree.
+ * @param {Map<string|number, Object>} terminals the open tabs
+ * @param {Array<string|number>} tabIds the topic's tabs
+ * @returns {{ sessions: number, waiting: number, error: boolean, working: number, unread: number }}
+ */
+function topicActivity(terminals, tabIds) {
+  const out = { sessions: 0, waiting: 0, error: false, working: 0, unread: 0 };
+  for (const id of tabIds || []) {
+    const move = sessionMove(terminals?.get(id));
+    if (!move) continue;
+    out.sessions++;
+    if (move.column === 'working') out.working++;
+    else if (move.column === 'you' && move.reason === 'result') out.unread++;
+    else if (move.column === 'you') {
+      out.waiting++;
+      if (move.reason === 'error') out.error = true;
+    }
+  }
+  return out;
+}
+
+/**
  * A session's pull request rows, when its overview is its own.
  * @param {Object|null|undefined} overview what `git.sessionOverview` answered
  */
@@ -195,6 +220,7 @@ module.exports = {
   SESSION_REASONS,
   PR_REASONS,
   sessionMove,
+  topicActivity,
   sessionPrRows,
   buildCards,
   moveCount,

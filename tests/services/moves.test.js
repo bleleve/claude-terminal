@@ -8,7 +8,7 @@
  * a pull request two sessions share is counted once.
  */
 
-const { sessionMove, buildCards, moveCount, sessionPrRows } = require('../../src/renderer/services/dashboard/moves');
+const { sessionMove, buildCards, moveCount, sessionPrRows, topicActivity } = require('../../src/renderer/services/dashboard/moves');
 
 const project = { id: 'p1', name: 'acme', path: '/repo' };
 const tab = (data = {}) => ({ project, mode: 'chat', status: 'ready', name: 'Tab', ...data });
@@ -136,5 +136,21 @@ describe('cards and columns', () => {
     ]);
     expect(cards.map((c) => c.title)).toEqual(['broken', 'early', 'late', 'busy']);
     expect(moveCount(cards)).toBe(3);
+  });
+});
+
+describe("a topic's activity, for its chip in the tab bar", () => {
+  test('sessions counted, those waiting on the user apart from unread results, an error flagged', () => {
+    const terminals = new Map([
+      [1, tab({ status: 'working' })],
+      [2, tab({ unseenResultAt: 5 })],
+      [3, tab({ pendingPermission: { tool: 'AskUserQuestion' } })],
+      [4, tab({ attention: 'error' })],
+      [5, tab()],
+      [6, tab({ isBasic: true })], // a plain shell is no session
+    ]);
+    expect(topicActivity(terminals, [1, 2, 3, 4, 5, 6, 7])).toEqual({ sessions: 5, waiting: 2, error: true, working: 1, unread: 1 });
+    expect(topicActivity(terminals, [5])).toEqual({ sessions: 1, waiting: 0, error: false, working: 0, unread: 0 });
+    expect(topicActivity(null, [1])).toEqual({ sessions: 0, waiting: 0, error: false, working: 0, unread: 0 });
   });
 });
