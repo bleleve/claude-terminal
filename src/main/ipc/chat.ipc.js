@@ -78,6 +78,11 @@ function registerChatHandlers() {
     return chatService.resolvePermission(requestId, result);
   });
 
+  // Whether a tab is a ticket session with a pilot (PilotGuard asks, the renderer knows)
+  ipcMain.handle('chat-pilot-child-answer', (_event, { requestId, child } = {}) => {
+    return chatService.resolveChildQuery(requestId, child);
+  });
+
   // Interrupt current turn (stop button)
   ipcMain.on('chat-interrupt', (_event, { sessionId }) => {
     chatService.interrupt(sessionId);

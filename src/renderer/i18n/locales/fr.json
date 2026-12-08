@@ -5545,6 +5545,23 @@
     "unreadable": "Le ticket {key} n’a pas pu être lu",
     "worktreeFailed": "Impossible d’ouvrir le worktree du ticket"
   },
+  "pilotReports": {
+    "toast": "{session} a remonté quelque chose à la pilote",
+    "toastPr": "{session} a tenté une 2e pull request : remontée à la pilote",
+    "show": "Voir",
+    "head": "Remonté par {session}, hors de son ticket. Que fait la pilote ?",
+    "headPr": "{session} a tenté une 2e pull request, refusée. Que fait la pilote ?",
+    "branch": "Ses changements sont peut-être sur {branch}",
+    "openSession": "Nouveau ticket et session",
+    "sendToPilot": "Demander à Claude ici",
+    "dismiss": "Ignorer",
+    "container": "Où va le ticket",
+    "opened": "{key} créé, sa session démarre",
+    "failed": "Impossible : {error}",
+    "gone": "Cette remontée n'existe plus",
+    "noTracker": "La session qui a remonté n'a pas de connexion à un outil de tickets",
+    "createFailed": "L'outil de tickets n'a pas créé le ticket"
+  },
   "ambience": {
     "galleryTitle": "Ambiance",
     "galleryDesc": "Choisissez un fond vivant pour vos sessions. Chaque thème peut être personnalisé, dupliqué, exporté et partagé.",

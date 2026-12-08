@@ -75,12 +75,14 @@ async function ensureWorktree(project, branch) {
  * What a ticket's session is told first. In English, like every prompt the
  * app writes for Claude; the ticket itself as the tracker gives it.
  */
-function briefFor(issue, { topicName, dir, branch }) {
+function briefFor(issue, { topicName, dir, branch, pilot = false }) {
   const { issueAsText } = require('./mention-sources/issue.source');
   const lines = [
     `This session works on ticket ${issue.key} alone${topicName ? `, one of the sessions of the topic "${topicName}"` : ''}.`,
   ];
   if (dir) lines.push(`It runs in its own git worktree, \`${dir}\`, on the branch \`${branch}\`. Other sessions work on the other tickets in theirs: leave their work alone.`);
+  // With a pilot to report to, held by the app (main/services/PilotGuard.js).
+  if (pilot) lines.push('It opens one pull request, for this ticket only. If you come across work outside it (a bug, a follow-up, a change another part of the code needs), do not do it here: report it to the topic\'s pilot session with the `mcp__claude-terminal__pilot_report` tool, then carry on with this ticket. A second pull request is refused and goes to the pilot the same way.');
   lines.push('When the work is done and tested, push the branch and open a pull request for it.', '', issueAsText(issue));
   return lines.join('\n');
 }
@@ -110,7 +112,8 @@ async function launch({ project, topic = null, connectionId, ref, issue = null, 
   }
   const branch = worktree ? branchFor(ticket) : null;
   const dir = worktree ? await ensureWorktree(project, branch) : null;
-  const brief = briefFor(ticket, { topicName: topic?.name || '', dir, branch });
+  const pilot = !!topic && TM().pilotOf?.(topic.id) != null;
+  const brief = briefFor(ticket, { topicName: topic?.name || '', dir, branch, pilot });
   const { getSetting } = require('../state/settings.state');
   const id = await TM().createTerminal(project, {
     mode: 'chat',
@@ -125,7 +128,9 @@ async function launch({ project, topic = null, connectionId, ref, issue = null, 
     skipPermissions: getSetting('skipPermissions'),
     background,
   });
-  if (id != null) terminals().updateTerminal(id, { ticketRef: ticket.ref || ref });
+  // The connection too: a report this session sends its pilot may become a
+  // ticket in the same tracker (services/PilotReports.js).
+  if (id != null) terminals().updateTerminal(id, { ticketRef: ticket.ref || ref, ticketConnectionId: connectionId || null });
   return { id, dir, branch };
 }
 

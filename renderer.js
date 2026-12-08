@@ -613,6 +613,8 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
   require('./src/renderer/state/autopilot.state').initAutopilot();
   // The crew watches topics and pull requests from boot, whatever the screen.
   require('./src/renderer/services/AutopilotCrew').start();
+  // A ticket session's reports to its pilot, and main's questions about who is whose.
+  require('./src/renderer/services/PilotReports').init();
 
   // Restore terminal sessions from previous run
   try {
@@ -656,7 +658,8 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
           if (tab.topic && restoredId != null) TerminalManager.setTabTopic(restoredId, tab.topic, { restore: true });
           // Its role in the topic, and the ticket a ticket's session works on (services/TicketSessions.js).
           if (tab.topic && tab.topicRole === 'pilot' && restoredId != null) TerminalManager.setTopicPilot(restoredId, { restore: true });
-          if (tab.ticketRef && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ticketRef: tab.ticketRef });
+          if (tab.ticketRef && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
+          if (Array.isArray(tab.pilotReports) && tab.pilotReports.length && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { pilotReports: tab.pilotReports });
         }
 
         // The saved index names the tab. The cwd cannot once several tabs share

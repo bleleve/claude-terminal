@@ -5545,6 +5545,23 @@
     "unreadable": "Tiket {key} tidak dapat dibaca",
     "worktreeFailed": "Tidak dapat membuka worktree tiket"
   },
+  "pilotReports": {
+    "toast": "{session} mengirim sesuatu ke pilot",
+    "toastPr": "{session} mencoba pull request kedua: dikirim ke pilot",
+    "show": "Lihat",
+    "head": "Dari {session}, di luar tiketnya. Apa yang dilakukan pilot dengan ini?",
+    "headPr": "{session} mencoba pull request kedua, ditolak. Apa yang dilakukan pilot dengan ini?",
+    "branch": "Perubahannya mungkin ada di {branch}",
+    "openSession": "Tiket dan sesi baru",
+    "sendToPilot": "Tanya Claude di sini",
+    "dismiss": "Abaikan",
+    "container": "Tujuan tiket",
+    "opened": "{key} dibuat, sesinya sedang dimulai",
+    "failed": "Tidak bisa dilakukan: {error}",
+    "gone": "Laporan ini sudah tidak ada",
+    "noTracker": "Sesi yang melapor tidak punya koneksi pelacak tiket",
+    "createFailed": "Pelacak tidak membuat tiketnya"
+  },
   "ambience": {
     "galleryTitle": "Suasana",
     "galleryDesc": "Pilih latar hidup untuk sesi Anda. Setiap tema bisa disesuaikan, diduplikasi, diekspor, dan dibagikan.",
