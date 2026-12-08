@@ -34,6 +34,7 @@ function proposalSummary(p) {
   if (prop.decision === 'answer') return Object.values(prop.answers || {}).join(' · ');
   if (prop.decision === 'approve') return t('autopilot.proposal.approve');
   if (prop.decision === 'land') return t('autopilot.proposal.land', { topic: prop.topic || '' });
+  if (prop.decision === 'send') return t(`autopilot.mechanic.${prop.code}`, { session: prop.session || '', check: prop.check || 'CI', base: prop.base || 'main' });
   return t('autopilot.proposal.revise', { feedback: prop.feedback || '' });
 }
 
@@ -45,6 +46,8 @@ function proposalSummary(p) {
  */
 function proposalSteps(p) {
   const prop = p?.proposal;
+  // The Mechanic's: which pull request the prompt is about.
+  if (prop?.decision === 'send' && prop.pr) return [`#${prop.pr.number} ${prop.pr.title || ''}`.trim()];
   if (prop?.decision !== 'land') return [];
   const steps = [];
   if (prop.tickets?.length) steps.push(t('autopilot.land.tickets', { keys: prop.tickets.join(', ') }));
@@ -85,11 +88,16 @@ function suggestionHtml(p) {
   // The agent's companion, as on the dashboard's strip.
   const face = companionSvg({ template: p.template, id: p.agentId, state: p.status === 'thinking' ? 'thinking' : 'awake', size: 18 });
   if (p.status === 'thinking') {
-    return `<div class="autopilot-suggestion" data-status="thinking">${face}${escapeHtml(t('autopilot.proposal.thinking', { agent: agentLabel(p) }))}</div>`;
+    return `<div class="autopilot-suggestion" data-status="thinking">${face}<span class="autopilot-text">${escapeHtml(t('autopilot.proposal.thinking', { agent: agentLabel(p) }))}</span></div>`;
+  }
+  if (p.status === 'inherited') {
+    // A red check main fails too: said, nothing to confirm.
+    const inh = p.proposal?.inherited || {};
+    return `<div class="autopilot-suggestion" data-status="inherited">${face}<span class="autopilot-text">${escapeHtml(t('autopilot.mechanic.inherited', { agent: agentLabel(p), checks: (inh.checks || []).join(', '), base: inh.base || 'main' }))}</span></div>`;
   }
   if (p.status === 'abstained' || p.status === 'failed') {
     const key = p.status === 'failed' ? 'autopilot.proposal.failed' : 'autopilot.proposal.abstained';
-    return `<div class="autopilot-suggestion" data-status="${p.status}"${p.error ? ` title="${escapeHtml(p.error)}"` : ''}>${face}${escapeHtml(t(key, { agent: agentLabel(p) }))}</div>`;
+    return `<div class="autopilot-suggestion" data-status="${p.status}"${p.error ? ` title="${escapeHtml(p.error)}"` : ''}>${face}<span class="autopilot-text">${escapeHtml(t(key, { agent: agentLabel(p) }))}</span></div>`;
   }
   if (p.status !== 'ready') return '';
   const held = heldText(p);

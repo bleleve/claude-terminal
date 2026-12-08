@@ -41,12 +41,12 @@ describe('the pack on the dashboard', () => {
     const host = document.getElementById('host');
     Strip.mount(host, { projectId: 'p1' });
     const agents = [...host.querySelectorAll('.autopilot-agent')];
-    expect(agents.map((a) => a.querySelector('.autopilot-agent-name').textContent)).toEqual(['Navigator', 'Ground crew', 'Strict']);
+    expect(agents.map((a) => a.querySelector('.autopilot-agent-name').textContent)).toEqual(['Navigator', 'Ground crew', 'Mechanic', 'Strict']);
     expect(agents[0].querySelector('.autopilot-mode').textContent).toBe('ASK');
     expect(agents[0].querySelector('.autopilot-agent-stats').textContent).toBe('Taken as proposed: 3 of 4');
     // A template from the default pack is switched off here, not removed; an agent of its own can be.
     expect(agents[0].querySelector('.autopilot-remove')).toBeNull();
-    agents[2].querySelector('.autopilot-remove').click();
+    agents[3].querySelector('.autopilot-remove').click();
     expect(api.removeAgent).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'c1' });
   });
 

@@ -1,0 +1,205 @@
+/**
+ * The Mechanic (services/AutopilotCrew.js): a resting session's pull request
+ * that needs it gets the prompt its Git tab drafts, on Confirm in ASK or
+ * alone in AUTO, once per state. The tabs, the autopilot state, the move
+ * board's model and the prompts are real; the bridge, the board's pull
+ * request cache, TerminalManager and the toast are faked.
+ */
+
+jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({ sendToTab: jest.fn(() => ({ ok: true })), closeTopic: jest.fn(), revealTab: jest.fn(), confirmCloseTopic: jest.fn() }));
+jest.mock('../../src/renderer/ui/components/Toast', () => ({ showToast: jest.fn() }));
+const overviews = {};
+jest.mock('../../src/renderer/ui/components/MoveBoard', () => ({
+  overviewOf: (td) => (td?.claudeSessionId ? overviews[td.claudeSessionId] || null : null),
+  refreshOverviews: jest.fn().mockResolvedValue(0),
+}));
+
+const A = require('../../src/shared/autopilot');
+const Crew = require('../../src/renderer/services/AutopilotCrew');
+const { autopilotState } = require('../../src/renderer/state/autopilot.state');
+const { terminalsState } = require('../../src/renderer/state/terminals.state');
+const TerminalManager = require('../../src/renderer/ui/components/TerminalManager');
+const Board = require('../../src/renderer/ui/components/MoveBoard');
+
+const project = { id: 'p1', name: 'acme-web', path: '/code/acme' };
+const NO_REVIEWS = { approved: 0, changesRequested: 0, decisions: [] };
+const GREEN = { total: 2, success: 2, failure: 0, pending: 0, failing: [], running: [] };
+
+function pr(number, extra = {}) {
+  return {
+    url: `https://github.com/o/r/pull/${number}`, number, repo: 'o/r', title: `Change ${number}`, state: 'open',
+    headSha: `sha${number}`, headRef: `feat/${number}`, baseRef: 'main', mergeableState: 'clean', checks: GREEN, reviews: NO_REVIEWS, ...extra,
+  };
+}
+const red = (name = 'test') => ({ total: 2, success: 1, failure: 1, pending: 0, failing: [{ name, jobId: 77, url: 'https://github.com/o/r/runs/77' }], running: [] });
+const wsOf = (p) => ({ dir: `/code/acme/.wt/${p.number}`, isRoot: false, branch: p.headRef, ahead: 0, upstream: `origin/${p.headRef}`, pr: { pullRequest: p } });
+
+let api;
+
+function tab(id, extra = {}) {
+  return [id, { project, mode: 'chat', status: 'ready', name: `Tab ${id}`, tabId: `tab-${id}`, claudeSessionId: `s${id}`, ...extra }];
+}
+
+function setup({ mode = 'ask', enabled = true, tabs = [tab(1)], log = [], seen = {} } = {}) {
+  const store = A.emptyStore();
+  const mech = store.defaults.agents.find((a) => a.id === 'mechanic');
+  mech.enabled = enabled;
+  mech.mode = mode;
+  store.log = log;
+  store.seen = seen;
+  autopilotState.set({ store, proposals: {}, handled: {} });
+  terminalsState.set({ terminals: new Map(tabs), activeTerminal: null });
+  return store;
+}
+
+const session = (...prs) => ({ isRepo: true, mode: 'session', workspaces: prs.map(wsOf), createdPrs: [] });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  Crew._reset();
+  for (const k of Object.keys(overviews)) delete overviews[k];
+  api = {
+    autopilot: { crewRecord: jest.fn(), crewHandled: jest.fn() },
+    github: {
+      checkRuns: jest.fn(async () => ({ success: true, authenticated: true, checkRuns: [{ name: 'test', conclusion: 'success' }, { name: 'lint', conclusion: 'failure' }] })),
+      jobLogs: jest.fn(async () => ({ success: true, logs: 'FAIL src/form.test.js\n  expected 2, got 3' })),
+      prComments: jest.fn(async () => ({ success: true, authenticated: true, comments: [{ path: 'src/form.js', line: 12, user: 'ada', body: 'Name this better', createdAt: '2026-12-08T10:00:00Z' }] })),
+    },
+  };
+  window.electron_api = api;
+});
+
+describe('the Mechanic', () => {
+  test('a red check: the Git tab\'s prompt with the end of its log, sent on Confirm in the background', async () => {
+    overviews.s1 = session(pr(212, { checks: red(), mergeableState: 'unstable' }));
+    setup();
+    await Crew.evaluate();
+    const p = Crew.proposalForPr('https://github.com/o/r/pull/212');
+    expect(p).toMatchObject({ kind: 'pr', agentId: 'mechanic', status: 'ready', proposal: { decision: 'send', code: 'ciFailed', check: 'test', session: 'Tab 1' } });
+    expect(p.plan.prompt).toContain('The CI check "test" failed on pull request #212 (branch `feat/212`) of o/r.');
+    expect(p.plan.prompt).toContain('The branch is checked out in `/code/acme/.wt/212`.');
+    expect(p.plan.prompt).toContain('expected 2, got 3');
+    expect(api.github.checkRuns).toHaveBeenCalledWith({ remoteUrl: 'https://github.com/o/r', ref: 'main' });
+    expect(api.autopilot.crewRecord).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'mechanic', outcome: 'proposed', key: p.requestId });
+
+    expect(await Crew.confirm(p.requestId)).toBe(true);
+    expect(TerminalManager.sendToTab).toHaveBeenCalledWith('tab-1', p.plan.prompt, { background: true });
+    expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith({ projectId: 'p1', agentId: 'mechanic', outcome: 'unchanged', key: p.requestId });
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/212')).toBeNull();
+  });
+
+  test('main fails the same check: not this branch\'s to fix, nothing to send', async () => {
+    api.github.checkRuns.mockResolvedValue({ success: true, authenticated: true, checkRuns: [{ name: 'test', conclusion: 'failure' }] });
+    overviews.s1 = session(pr(212, { checks: red('test') }));
+    setup({ mode: 'auto' });
+    await Crew.evaluate();
+    const p = Crew.proposalForPr('https://github.com/o/r/pull/212');
+    expect(p).toMatchObject({ status: 'inherited', proposal: { inherited: { base: 'main', checks: ['test'] } } });
+    expect(TerminalManager.sendToTab).not.toHaveBeenCalled();
+    expect(api.autopilot.crewRecord).not.toHaveBeenCalled();
+    const Suggestion = require('../../src/renderer/ui/components/chat/autopilotSuggestion');
+    document.body.innerHTML = Suggestion.suggestionHtml(p);
+    expect(document.body.textContent).toContain('Mechanic: test fails on main too, not this branch’s to fix');
+    expect(document.querySelector('.autopilot-confirm')).toBeNull();
+  });
+
+  test('main unreadable: the failure is taken as the branch\'s own', async () => {
+    api.github.checkRuns.mockResolvedValue({ success: false, error: 'offline' });
+    overviews.s1 = session(pr(212, { checks: red() }));
+    setup();
+    await Crew.evaluate();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/212').status).toBe('ready');
+  });
+
+  test('AUTO: conflicts first, one prompt at a time, logged; the next once the session rests again', async () => {
+    overviews.s1 = session(pr(220, { mergeableState: 'behind' }), pr(221, { mergeableState: 'dirty' }));
+    setup({ mode: 'auto' });
+    await Crew.evaluate();
+    expect(TerminalManager.sendToTab).toHaveBeenCalledTimes(1);
+    expect(TerminalManager.sendToTab.mock.calls[0][1]).toContain('Pull request #221 (branch `feat/221`) of o/r has conflicts with its base `main`.');
+    expect(api.autopilot.crewHandled).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'mechanic', kind: 'pr', proposal: expect.objectContaining({ code: 'conflicts', pr: expect.objectContaining({ number: 221 }) }) }));
+    // The second waits for the next pass.
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/220')).toMatchObject({ status: 'ready' });
+    await Crew.evaluate();
+    expect(TerminalManager.sendToTab).toHaveBeenCalledTimes(2);
+    expect(TerminalManager.sendToTab.mock.calls[1][1]).toContain('is behind its base `main`');
+  });
+
+  test('AUTO past the hourly cap: it waits for the user and says why', async () => {
+    overviews.s1 = session(pr(221, { mergeableState: 'dirty' }));
+    const log = Array.from({ length: A.AUTO_CAP_PER_HOUR }, () => ({ at: Date.now(), projectId: 'p2', agentId: 'mechanic', kind: 'pr', proposal: null }));
+    setup({ mode: 'auto', log });
+    await Crew.evaluate();
+    expect(TerminalManager.sendToTab).not.toHaveBeenCalled();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/221').held).toEqual({ reason: 'cap', cap: A.AUTO_CAP_PER_HOUR });
+  });
+
+  test('changes requested: the reviewers\' words, asked once per review whatever the session pushes', async () => {
+    const reviews = { approved: 0, changesRequested: 1, decisions: [{ user: 'ada', state: 'CHANGES_REQUESTED', body: 'Please rename', url: 'https://github.com/o/r/pull/230#pullrequestreview-1' }] };
+    const before = pr(230, { reviews });
+    overviews.s1 = session(before);
+    setup();
+    await Crew.evaluate();
+    const p = Crew.proposalForPr(before.url);
+    expect(p.plan.prompt).toContain('@ada wrote:\n> Please rename');
+    expect(p.plan.prompt).toContain('`src/form.js:12`, @ada:');
+    // A push: same review standing, same state.
+    expect(Crew.prKey({ ...before, headSha: 'other' }, 'changesRequested')).toBe(p.requestId);
+    // Another review: a new state.
+    const again = { ...reviews, decisions: [{ ...reviews.decisions[0], url: 'https://github.com/o/r/pull/230#pullrequestreview-2' }] };
+    expect(Crew.prKey({ ...before, reviews: again }, 'changesRequested')).not.toBe(p.requestId);
+    // A red check is asked again on a new head commit only.
+    expect(Crew.prKey(before, 'ciFailed')).not.toBe(Crew.prKey({ ...before, headSha: 'next' }, 'ciFailed'));
+  });
+
+  test('nothing for a session at work, a state already settled, or with the Mechanic off', async () => {
+    overviews.s1 = session(pr(221, { mergeableState: 'dirty' }));
+    setup({ tabs: [tab(1, { status: 'working' })] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/221')).toBeNull();
+
+    setup({ enabled: false });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/221')).toBeNull();
+
+    setup({ seen: { [Crew.prKey(pr(221), 'conflicts')]: Date.now() } });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/221')).toBeNull();
+  });
+
+  test('Dismiss: nothing sent, settled', async () => {
+    overviews.s1 = session(pr(221, { mergeableState: 'dirty' }));
+    setup();
+    await Crew.evaluate();
+    const { requestId } = Crew.proposalForPr('https://github.com/o/r/pull/221');
+    expect(Crew.dismiss(requestId)).toBe(true);
+    expect(TerminalManager.sendToTab).not.toHaveBeenCalled();
+    expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith({ projectId: 'p1', agentId: 'mechanic', outcome: 'rejected', key: requestId });
+  });
+
+  test('on the board, under the pull request it is about', async () => {
+    overviews.s1 = session(pr(212, { checks: red(), mergeableState: 'unstable' }));
+    setup();
+    await Crew.evaluate();
+    const RealBoard = jest.requireActual('../../src/renderer/ui/components/MoveBoard');
+    const cards = require('../../src/renderer/services/dashboard/moves').buildCards(terminalsState.get().terminals, Board.overviewOf);
+    document.body.innerHTML = RealBoard.boardHtml(cards);
+    const box = document.querySelector('.move-col[data-column="you"] .move-autopilot .autopilot-suggestion');
+    expect(box.textContent.replace(/\s+/g, ' ')).toContain('Mechanic suggests: Ask Tab 1 to fix the failing check test');
+    expect([...box.querySelectorAll('.autopilot-steps li')].map((li) => li.textContent)).toEqual(['#212 Change 212']);
+  });
+
+  test('a pass reads the chat sessions it watches, in a topic or not', async () => {
+    setup({ tabs: [tab(1), [2, { project: { id: 'p9', name: 'other' }, mode: 'chat', status: 'ready', claudeSessionId: 's2' }]] });
+    await Crew.tick();
+    const only = Board.refreshOverviews.mock.calls[0][1].only;
+    const terminals = terminalsState.get().terminals;
+    expect(only(terminals.get(1))).toBe(true);
+    // p9 inherits the default pack, Mechanic on: watched too.
+    expect(only(terminals.get(2))).toBe(true);
+    setup({ enabled: false, tabs: [tab(1)] });
+    Board.refreshOverviews.mockClear();
+    await Crew.tick();
+    expect(Board.refreshOverviews).not.toHaveBeenCalled();
+  });
+});
