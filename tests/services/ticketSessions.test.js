@@ -89,6 +89,20 @@ describe('launching a ticket\'s session', () => {
     expect(opts.initialPrompt).toContain('ENG-12: Fix the éxport: CSV!');
     // What the topic's crew and the pilot read to know who works on what.
     expect(getTerminal(100).ticketRef).toBe('linear:ENG-12');
+    // And the tracker it came from, where a report of its may become a ticket.
+    expect(getTerminal(100).ticketConnectionId).toBe('c1');
+    // No pilot in the topic: nothing to report to, no one-pull-request rule.
+    expect(opts.initialPrompt).not.toContain('pilot_report');
+  });
+
+  test('in a topic with a pilot: one pull request, and the rest reported to the pilot', async () => {
+    TM.pilotOf.mockReturnValueOnce(1);
+    await TicketSessions.launch({ project, topic: { id: 'tp1', name: 'Checkout', color: 'blue' }, connectionId: 'c1', ref: 'linear:ENG-12' });
+    const brief = TM.createTerminal.mock.calls[0][1].initialPrompt;
+    expect(brief).toContain('It opens one pull request, for this ticket only.');
+    expect(brief).toContain('report it to the topic\'s pilot session with the `mcp__claude-terminal__pilot_report` tool');
+    expect(brief).toContain('A second pull request is refused and goes to the pilot the same way.');
+    expect(TM.pilotOf).toHaveBeenCalledWith('tp1');
   });
 
   test('left in the composer when asked, without a worktree when asked', async () => {

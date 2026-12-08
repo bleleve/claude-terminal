@@ -5396,5 +5396,22 @@
   "ticketSessions": {
     "unreadable": "No se pudo leer el ticket {key}",
     "worktreeFailed": "No se pudo abrir el worktree del ticket"
+  },
+  "pilotReports": {
+    "toast": "{session} informó algo al piloto",
+    "toastPr": "{session} intentó una segunda pull request: enviada al piloto",
+    "show": "Ver",
+    "head": "Informado por {session}, fuera de su ticket",
+    "headPr": "{session} intentó una segunda pull request, rechazada",
+    "branch": "Sus cambios pueden estar en {branch}",
+    "openSession": "Ticket y sesión",
+    "sendToPilot": "Enviar al piloto",
+    "dismiss": "Descartar",
+    "container": "Dónde va el ticket",
+    "opened": "{key} creado, su sesión está arrancando",
+    "failed": "No se pudo hacer: {error}",
+    "gone": "Este informe ya no existe",
+    "noTracker": "La sesión que informó no tiene conexión con un gestor de tickets",
+    "createFailed": "El gestor de tickets no creó el ticket"
   }
 }

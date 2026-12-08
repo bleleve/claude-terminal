@@ -5396,5 +5396,22 @@
   "ticketSessions": {
     "unreadable": "Tiket {key} tidak dapat dibaca",
     "worktreeFailed": "Tidak dapat membuka worktree tiket"
+  },
+  "pilotReports": {
+    "toast": "{session} melaporkan sesuatu ke pilot",
+    "toastPr": "{session} mencoba pull request kedua: dikirim ke pilot",
+    "show": "Lihat",
+    "head": "Dilaporkan oleh {session}, di luar tiketnya",
+    "headPr": "{session} mencoba pull request kedua, ditolak",
+    "branch": "Perubahannya mungkin ada di {branch}",
+    "openSession": "Tiket dan sesi",
+    "sendToPilot": "Kirim ke pilot",
+    "dismiss": "Abaikan",
+    "container": "Tujuan tiket",
+    "opened": "{key} dibuat, sesinya sedang dimulai",
+    "failed": "Tidak bisa dilakukan: {error}",
+    "gone": "Laporan ini sudah tidak ada",
+    "noTracker": "Sesi yang melapor tidak punya koneksi pelacak tiket",
+    "createFailed": "Pelacak tidak membuat tiketnya"
   }
 }

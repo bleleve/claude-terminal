@@ -5396,5 +5396,22 @@
   "ticketSessions": {
     "unreadable": "无法读取工单 {key}",
     "worktreeFailed": "无法打开工单的工作树"
+  },
+  "pilotReports": {
+    "toast": "{session} 向领航会话报告了一项内容",
+    "toastPr": "{session} 试图创建第二个拉取请求：已转给领航会话",
+    "show": "查看",
+    "head": "由 {session} 报告，超出其工单范围",
+    "headPr": "{session} 试图创建第二个拉取请求，已拒绝",
+    "branch": "其改动可能在 {branch} 上",
+    "openSession": "工单和会话",
+    "sendToPilot": "发送给领航会话",
+    "dismiss": "忽略",
+    "container": "工单放在哪里",
+    "opened": "已创建 {key}，其会话正在启动",
+    "failed": "无法完成：{error}",
+    "gone": "此报告已不存在",
+    "noTracker": "报告的会话没有连接工单系统",
+    "createFailed": "工单系统未创建该工单"
   }
 }

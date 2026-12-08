@@ -4120,7 +4120,8 @@ class TerminalManager extends BaseComponent {
       }
       if (tab.topic) this.setTabTopic(id, tab.topic, { restore: true });
       if (tab.topic && tab.topicRole === 'pilot') this.setTopicPilot(id, { restore: true });
-      if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef });
+      if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
+      if (Array.isArray(tab.pilotReports) && tab.pilotReports.length) updateTerminal(id, { pilotReports: tab.pilotReports });
     }
     this.restoreSplitLayout(project.id, saved.split, restoredIds);
     return restored;

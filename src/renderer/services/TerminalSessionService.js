@@ -170,6 +170,9 @@ function _snapshotSessions() {
       // Its role in the topic (the pilot), and the ticket a ticket's session works on.
       ...(td.topic && td.topicRole ? { topicRole: td.topicRole } : {}),
       ...(td.ticketRef ? { ticketRef: td.ticketRef } : {}),
+      ...(td.ticketRef && td.ticketConnectionId ? { ticketConnectionId: td.ticketConnectionId } : {}),
+      // What its ticket sessions reported to a pilot and is not dealt with yet (services/PilotReports.js).
+      ...(td.topicRole === 'pilot' && Array.isArray(td.pilotReports) && td.pilotReports.length ? { pilotReports: td.pilotReports } : {}),
       // A remote tab's ssh session key: its tmux session reattaches under it.
       ...(td.remoteSessionKey ? { remoteSessionKey: td.remoteSessionKey } : {}),
     };

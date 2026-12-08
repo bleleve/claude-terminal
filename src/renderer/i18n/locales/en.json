@@ -5396,5 +5396,22 @@
   "ticketSessions": {
     "unreadable": "Ticket {key} could not be read",
     "worktreeFailed": "Could not open the ticket's worktree"
+  },
+  "pilotReports": {
+    "toast": "{session} reported something to the pilot",
+    "toastPr": "{session} tried a second pull request: sent to the pilot",
+    "show": "Show",
+    "head": "Reported by {session}, outside its ticket",
+    "headPr": "{session} tried a second pull request, refused",
+    "branch": "Its changes may be on {branch}",
+    "openSession": "Ticket and session",
+    "sendToPilot": "Send to the pilot",
+    "dismiss": "Dismiss",
+    "container": "Where the ticket goes",
+    "opened": "{key} created, its session is starting",
+    "failed": "Could not do it: {error}",
+    "gone": "This report is no longer there",
+    "noTracker": "The session that reported has no tracker connection",
+    "createFailed": "The tracker did not create the ticket"
   }
 }

@@ -1,0 +1,153 @@
+/**
+ * What a ticket session sends up to its topic's pilot (services/PilotReports.js),
+ * and the cards the pilot shows for it (ui/components/chat/pilotReports.js).
+ * TerminalManager, the toast, the tracker and the session launcher are faked;
+ * the tabs' state is real.
+ */
+
+jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({
+  pilotOf: jest.fn(),
+  sendToTab: jest.fn(() => ({ ok: true })),
+  revealTab: jest.fn(),
+}));
+jest.mock('../../src/renderer/ui/components/Toast', () => ({ showToast: jest.fn() }));
+jest.mock('../../src/renderer/services/TicketSessions', () => ({ launch: jest.fn(async () => ({ id: 300, dir: '/code/acme-eng-20', branch: 'eng-20' })) }));
+jest.mock('../../src/renderer/services/TerminalSessionService', () => ({ saveTerminalSessions: jest.fn() }));
+
+const Reports = require('../../src/renderer/services/PilotReports');
+const { createPilotReports } = require('../../src/renderer/ui/components/chat/pilotReports');
+const TM = require('../../src/renderer/ui/components/TerminalManager');
+const { showToast } = require('../../src/renderer/ui/components/Toast');
+const TicketSessions = require('../../src/renderer/services/TicketSessions');
+const { terminalsState, getTerminal } = require('../../src/renderer/state/terminals.state');
+const projects = require('../../src/renderer/state/projects.state');
+
+const project = { id: 'p1', name: 'acme', path: '/code/acme' };
+const topic = { id: 'tp1', name: 'Checkout', color: 'blue' };
+let api;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  projects.projectsState.set({ projects: [project], folders: [], rootOrder: [] });
+  terminalsState.set({ terminals: new Map([
+    [1, { project, mode: 'chat', name: 'Checkout plan', tabId: 't-pilot', topic, topicRole: 'pilot' }],
+    [2, { project, mode: 'chat', name: 'ENG-12 Fix the export', tabId: 't-12', topic, ticketRef: 'linear:ENG-12', ticketConnectionId: 'c1' }],
+    [3, { project, mode: 'chat', name: 'Loose', tabId: 't-loose' }],
+  ]) });
+  TM.pilotOf.mockImplementation((topicId) => (topicId === 'tp1' ? 1 : null));
+  api = {
+    chat: { onPilotChildQuery: jest.fn(), onPilotReport: jest.fn(), answerPilotChild: jest.fn() },
+    issueTrackers: {
+      metadata: jest.fn(async () => ({ ok: true, metadata: { containers: [{ id: 'team-eng', name: 'Engineering' }, { id: 'team-ops', name: 'Ops' }] } })),
+      createIssue: jest.fn(async (_c, input) => ({ ok: true, issue: { key: 'ENG-20', ref: 'linear:ENG-20', title: input.title } })),
+    },
+  };
+  window.electron_api = api;
+  Reports._reset();
+});
+
+const REPORT = { kind: 'report', title: 'parseDate is off by one', details: 'src/date.js:40' };
+
+describe('who is whose', () => {
+  test('a ticket session of a topic with a pilot is a child of that pilot; nobody else is', () => {
+    expect(Reports.answerFor('t-12')).toEqual({ ticket: 'ENG-12', pilot: 'Checkout plan' });
+    expect(Reports.answerFor('t-pilot')).toBeNull();
+    expect(Reports.answerFor('t-loose')).toBeNull();
+    expect(Reports.answerFor('t-gone')).toBeNull();
+    TM.pilotOf.mockReturnValue(null);
+    expect(Reports.answerFor('t-12')).toBeNull();
+  });
+
+  test('main\'s questions are answered, its reports filed', () => {
+    Reports.init();
+    api.chat.onPilotChildQuery.mock.calls[0][0]({ requestId: 'q1', tabId: 't-12' });
+    expect(api.chat.answerPilotChild).toHaveBeenCalledWith({ requestId: 'q1', child: { ticket: 'ENG-12', pilot: 'Checkout plan' } });
+    api.chat.onPilotReport.mock.calls[0][0]({ tabId: 't-12', report: REPORT });
+    expect(getTerminal(1).pilotReports).toHaveLength(1);
+  });
+});
+
+describe('a report', () => {
+  test('lands on the pilot, saved, with a toast that leads there', () => {
+    const { targetId, entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    expect(targetId).toBe(1);
+    expect(entry).toMatchObject({ kind: 'report', title: REPORT.title, details: REPORT.details, from: { tabId: 't-12', ticket: 'ENG-12', connectionId: 'c1', projectId: 'p1' } });
+    expect(getTerminal(1).pilotReports).toEqual([entry]);
+    expect(require('../../src/renderer/services/TerminalSessionService').saveTerminalSessions).toHaveBeenCalled();
+    // The toast brings the pilot forward on its conversation, where the cards are.
+    document.body.innerHTML = '<div class="terminal-wrapper" data-id="1"><button class="chat-tab" data-tab="conversation"></button></div>';
+    const onConversation = jest.fn();
+    document.querySelector('[data-tab="conversation"]').addEventListener('click', onConversation);
+    showToast.mock.calls[0][0].onAction();
+    expect(TM.revealTab).toHaveBeenCalledWith(1);
+    expect(onConversation).toHaveBeenCalled();
+    document.body.innerHTML = '';
+  });
+
+  test('whose pilot left meanwhile stays on the session that made it', () => {
+    TM.pilotOf.mockReturnValue(null);
+    expect(Reports.deliver({ tabId: 't-12', report: REPORT }).targetId).toBe(2);
+    expect(getTerminal(2).pilotReports).toHaveLength(1);
+  });
+
+  test('handed to the pilot as a message, then gone from the list', () => {
+    const { entry } = Reports.deliver({ tabId: 't-12', report: { kind: 'pr', title: 'Fix dates', details: 'Off by one', head: 'eng-12-dates' } });
+    Reports.sendToPilot(1, entry.id);
+    const [tabId, text] = TM.sendToTab.mock.calls[0];
+    expect(tabId).toBe('t-pilot');
+    expect(text).toContain('"ENG-12 Fix the export" tried to open a second pull request');
+    expect(text).toContain('**Fix dates**');
+    expect(text).toContain('`eng-12-dates`');
+    expect(getTerminal(1).pilotReports).toEqual([]);
+  });
+
+  test('a ticket in the reporting session\'s tracker, and a session on it in the topic', async () => {
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    const res = await Reports.openSession(1, entry.id, { containerId: 'team-eng' });
+    expect(api.issueTrackers.createIssue).toHaveBeenCalledWith('c1', { title: REPORT.title, description: 'src/date.js:40\n\nFound by the session working on ENG-12.', containerId: 'team-eng' });
+    expect(TicketSessions.launch).toHaveBeenCalledWith({ project, topic, connectionId: 'c1', ref: 'linear:ENG-20', issue: expect.objectContaining({ key: 'ENG-20' }) });
+    expect(res).toMatchObject({ issue: { key: 'ENG-20' }, id: 300 });
+    expect(getTerminal(1).pilotReports).toEqual([]);
+  });
+
+  test('a tracker that refuses keeps the report', async () => {
+    api.issueTrackers.createIssue.mockResolvedValueOnce({ ok: false, error: 'A ticket needs a title' });
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    await expect(Reports.openSession(1, entry.id)).rejects.toThrow('A ticket needs a title');
+    expect(TicketSessions.launch).not.toHaveBeenCalled();
+    expect(getTerminal(1).pilotReports).toHaveLength(1);
+  });
+});
+
+describe('the cards above the pilot\'s composer', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  test('one per report, with a container to pick when the tracker has several; each button does its part', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const cards = createPilotReports({ hostEl: host, getTerminalId: () => 1 });
+    expect(host.hidden).toBe(true);
+
+    const a = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
+    const b = Reports.deliver({ tabId: 't-12', report: { kind: 'pr', title: 'Fix dates', details: 'Off by one' } }).entry;
+    await flush();
+    expect(host.hidden).toBe(false);
+    expect(host.querySelectorAll('.pilot-report')).toHaveLength(2);
+    expect(host.querySelector(`[data-id="${b.id}"]`).classList.contains('refused-pr')).toBe(true);
+    const select = host.querySelector(`[data-id="${a.id}"] .pilot-report-container`);
+    expect([...select.options].map((o) => o.value)).toEqual(['team-eng', 'team-ops']);
+
+    select.value = 'team-ops';
+    host.querySelector(`[data-id="${a.id}"] [data-act="session"]`).click();
+    await flush();
+    await flush();
+    expect(api.issueTrackers.createIssue.mock.calls[0][1].containerId).toBe('team-ops');
+    expect(host.querySelectorAll('.pilot-report')).toHaveLength(1);
+
+    host.querySelector(`[data-id="${b.id}"] [data-act="dismiss"]`).click();
+    await flush();
+    expect(host.hidden).toBe(true);
+    expect(TM.sendToTab).not.toHaveBeenCalled();
+    cards.destroy();
+  });
+});

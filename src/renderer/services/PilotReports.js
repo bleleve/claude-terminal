@@ -1,0 +1,207 @@
+/**
+ * What a topic's ticket sessions send up to its pilot.
+ *
+ * A ticket session (TicketSessions.js) opens one pull request, for its
+ * ticket. Work it comes across outside that ticket, a bug or a follow-up, it
+ * reports with the `pilot_report` tool instead of doing it; a second pull
+ * request it tries to open is refused and reported the same way. Both are
+ * held in main (main/services/PilotGuard.js), which asks here whether a tab
+ * is such a session, since only the renderer knows the topics, and hands the
+ * report over.
+ *
+ * A report lands on the pilot's tab (`termData.pilotReports`, saved with the
+ * tab) and is drawn there as a card (ui/components/chat/pilotReports.js).
+ * Nothing goes further without the user: from the card, the report becomes a
+ * ticket in the session's tracker and a session of its own in the topic, or
+ * a message to the pilot, or is dismissed. A report whose pilot left meanwhile
+ * stays on the session that made it, where the user still meets it.
+ */
+
+'use strict';
+
+const { t } = require('../i18n');
+
+const api = () => window.electron_api;
+const TM = () => require('../ui/components/TerminalManager');
+const terminals = () => require('../state/terminals.state');
+
+const MAX_REPORTS = 20;
+const keyOf = (ref) => String(ref || '').slice(String(ref || '').indexOf(':') + 1);
+
+/**
+ * Whether a tab is a ticket session of a topic with a pilot, and which pilot.
+ * @returns {{ pilotId: any, pilotTd: Object, ticket: string }|null}
+ */
+function childOf(id) {
+  const { getTerminal } = terminals();
+  const td = getTerminal(id);
+  if (!td?.ticketRef || !td.topic?.id || td.topicRole === 'pilot') return null;
+  const pilotId = TM().pilotOf(td.topic.id);
+  if (pilotId == null || String(pilotId) === String(id)) return null;
+  const pilotTd = getTerminal(pilotId);
+  return pilotTd ? { pilotId, pilotTd, ticket: keyOf(td.ticketRef) } : null;
+}
+
+/** main's question, for the tab its stable id names: `{ ticket, pilot }` or null. */
+function answerFor(tabId) {
+  const found = terminals().getTerminalByTabId(tabId);
+  const child = found ? childOf(found.id) : null;
+  return child ? { ticket: child.ticket, pilot: child.pilotTd.name || '' } : null;
+}
+
+function save() {
+  try { require('./TerminalSessionService').saveTerminalSessions(); } catch (e) { /* saved with the next change */ }
+}
+
+/**
+ * A report from main, filed on the pilot of the session that made it.
+ * @returns {{ targetId: any, entry: Object }|null}
+ */
+function deliver({ tabId, report } = {}) {
+  const { getTerminalByTabId, getTerminal, updateTerminal } = terminals();
+  const found = getTerminalByTabId(tabId);
+  if (!found || !report) return null;
+  const child = childOf(found.id);
+  const targetId = child ? child.pilotId : found.id;
+  const target = getTerminal(targetId);
+  const from = found.data;
+  const entry = {
+    id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    at: Date.now(),
+    kind: report.kind === 'pr' ? 'pr' : 'report',
+    title: String(report.title || '').slice(0, 200),
+    details: String(report.details || '').slice(0, 4000),
+    head: String(report.head || '').slice(0, 200),
+    prs: Array.isArray(report.prs) ? report.prs.slice(0, 5).map(String) : [],
+    from: {
+      tabId,
+      name: from.name || '',
+      ticket: keyOf(from.ticketRef),
+      connectionId: from.ticketConnectionId || null,
+      projectId: from.parentProjectId || from.project?.id || null,
+    },
+  };
+  updateTerminal(targetId, { pilotReports: [...(target?.pilotReports || []), entry].slice(-MAX_REPORTS) });
+  save();
+  try {
+    require('../ui/components/Toast').showToast({
+      type: 'info',
+      title: t(entry.kind === 'pr' ? 'pilotReports.toastPr' : 'pilotReports.toast', { session: entry.from.ticket || entry.from.name }),
+      message: entry.title || entry.details.split('\n')[0].slice(0, 120),
+      action: t('pilotReports.show'),
+      onAction: () => show(targetId),
+    });
+  } catch (e) { /* the card is there all the same */ }
+  return { targetId, entry };
+}
+
+/**
+ * Bring the tab forward on its conversation: the cards sit above its
+ * composer, which its Git or Tickets tab hides.
+ */
+function show(id) {
+  TM().revealTab?.(id);
+  // A tab id is a number or `chat-…`: escaping its quotes is enough (and CSS.escape is not in jsdom).
+  document.querySelector(`.terminal-wrapper[data-id="${String(id).replace(/["\\]/g, '\\$&')}"] .chat-tab[data-tab="conversation"]`)?.click();
+}
+
+function reportsOf(id) {
+  const list = terminals().getTerminal(id)?.pilotReports;
+  return Array.isArray(list) ? list : [];
+}
+
+function find(id, reportId) {
+  return reportsOf(id).find((r) => r.id === reportId) || null;
+}
+
+/** Drop a report from a tab, dealt with or dismissed. */
+function remove(id, reportId) {
+  const list = reportsOf(id);
+  if (!list.some((r) => r.id === reportId)) return false;
+  terminals().updateTerminal(id, { pilotReports: list.filter((r) => r.id !== reportId) });
+  save();
+  return true;
+}
+
+/** What the pilot is told when the user hands it a report. In English, like every prompt the app writes. */
+function messageFor(entry) {
+  const who = entry.from.ticket && entry.from.name && !entry.from.name.startsWith(entry.from.ticket)
+    ? `"${entry.from.name}" (${entry.from.ticket})`
+    : `"${entry.from.name || entry.from.ticket}"`;
+  const lines = [entry.kind === 'pr'
+    ? `The ticket session ${who} tried to open a second pull request, which a ticket session may not do. It was refused and sent here.`
+    : `The ticket session ${who} found work outside its ticket and reported it here instead of doing it.`];
+  if (entry.title) lines.push('', `**${entry.title}**`);
+  if (entry.details) lines.push('', entry.details);
+  if (entry.head) lines.push('', `Its changes may already be on the branch \`${entry.head}\`.`);
+  lines.push('', 'Decide where it goes: a ticket and a session of its own, another session\'s ticket, or nowhere.');
+  return lines.join('\n');
+}
+
+/** Hand a report to the pilot as a message (queued if it is working). */
+function sendToPilot(id, reportId) {
+  const entry = find(id, reportId);
+  const td = terminals().getTerminal(id);
+  if (!entry || !td?.tabId) throw new Error(t('pilotReports.gone'));
+  const res = TM().sendToTab(td.tabId, messageFor(entry));
+  if (!res?.ok) throw new Error(res?.error || t('pilotReports.gone'));
+  remove(id, reportId);
+  return true;
+}
+
+/** Where a new ticket can go in the tracker of the session that reported. */
+async function containersFor(connectionId) {
+  if (!connectionId) return [];
+  const res = await api().issueTrackers.metadata(connectionId).catch(() => null);
+  return res?.ok && Array.isArray(res.metadata?.containers) ? res.metadata.containers : [];
+}
+
+/**
+ * A ticket for the report, in the reporting session's tracker, and a session
+ * on it in the topic, sent its brief at once.
+ */
+async function openSession(id, reportId, { containerId = null } = {}) {
+  const entry = find(id, reportId);
+  const td = terminals().getTerminal(id);
+  if (!entry || !td) throw new Error(t('pilotReports.gone'));
+  if (!entry.from.connectionId) throw new Error(t('pilotReports.noTracker'));
+  const title = entry.title || entry.details.split('\n')[0].slice(0, 120) || `Follow-up of ${entry.from.ticket}`;
+  const description = [
+    entry.details,
+    entry.head ? `Changes may already be on the branch \`${entry.head}\`.` : '',
+    entry.from.ticket ? `Found by the session working on ${entry.from.ticket}.` : '',
+  ].filter(Boolean).join('\n\n');
+  const created = await api().issueTrackers.createIssue(entry.from.connectionId, { title, description, containerId });
+  if (!created?.ok) throw new Error(created?.error || t('pilotReports.createFailed'));
+  const project = require('../state/projects.state').getProject(entry.from.projectId)
+    || require('../state/projects.state').getProject(td.parentProjectId || td.project?.id)
+    || td.project;
+  const launched = await require('./TicketSessions').launch({
+    project,
+    topic: td.topic || null,
+    connectionId: entry.from.connectionId,
+    ref: created.issue.ref,
+    issue: created.issue,
+  });
+  remove(id, reportId);
+  return { issue: created.issue, ...launched };
+}
+
+let _wired = false;
+
+/** Answer main's questions and take its reports. */
+function init() {
+  const chat = api()?.chat;
+  if (_wired || !chat?.onPilotChildQuery || !chat.onPilotReport) return;
+  _wired = true;
+  chat.onPilotChildQuery(({ requestId, tabId } = {}) => {
+    let child = null;
+    try { child = answerFor(tabId); } catch (e) { console.error('[PilotReports] child query failed:', e); }
+    chat.answerPilotChild({ requestId, child });
+  });
+  chat.onPilotReport((data) => {
+    try { deliver(data); } catch (e) { console.error('[PilotReports] delivery failed:', e); }
+  });
+}
+
+module.exports = { init, childOf, answerFor, deliver, show, reportsOf, remove, messageFor, sendToPilot, containersFor, openSession, _reset: () => { _wired = false; } };
