@@ -1089,13 +1089,15 @@
   outline-offset: 2px;
 }
 
-/* A folded group is its chip alone: no line, and a faded chip says so. */
+/* A folded group is its chip alone: no line, and a dimmed chip says so. The
+   colour is dimmed rather than the chip faded, so what its sessions are doing
+   stays at full strength inside it. */
 .tab-group-label.collapsed::after {
   display: none;
 }
 
 .tab-group-label.collapsed .topic-chip {
-  opacity: 0.75;
+  background: color-mix(in srgb, var(--topic-color, var(--accent)) 78%, var(--bg-primary));
 }
 
 /* The chip a topic is named by: the tab bar's group label and Control Tower's
@@ -1119,14 +1121,16 @@
   flex-shrink: 0;
 }
 
-/* In the tab bar the chip carries its session count after the name, which
-   gives way first when the name is long. Control Tower's chips hold the name
-   alone and keep the plain inline-block. */
+/* In the tab bar the chip carries everything about its group: the name, the
+   session count, then what the sessions are doing. The name gives way first
+   when space runs short. Control Tower's chips hold the name alone and keep
+   the plain inline-block. */
 .tab-group-label .topic-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 200px;
+  max-width: 220px;
+  padding-right: 3px;
 }
 
 .topic-chip-name {
@@ -1141,15 +1145,20 @@
   opacity: 0.7;
 }
 
-/* What the group's sessions are doing, beside its chip so a folded group
-   still says it: a pulse while one works, a dot for a result to read, and the
-   number waiting on the user in the dashboard badge's colours. Not faded with
-   a folded chip: that is when it matters. */
+/* What the group's sessions are doing, at the end of its chip so a folded
+   group still says it: a pulse while one works, a dot for a result to read,
+   and the number waiting on the user in the dashboard badge's colours. On a
+   dark inset, since a green or orange dot would vanish on a chip of the same
+   colour. */
 .topic-chip-state {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: 5px;
+  flex-shrink: 0;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--bg-primary);
 }
 
 .topic-chip-state[hidden] {
@@ -1174,14 +1183,14 @@
 }
 
 .topic-state-waiting {
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
   background: var(--warning);
   color: var(--bg-primary);
   font-size: var(--font-2xs);
   font-weight: 700;
-  line-height: 16px;
+  line-height: 14px;
   text-align: center;
   flex-shrink: 0;
 }

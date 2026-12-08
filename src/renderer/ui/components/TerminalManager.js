@@ -1671,11 +1671,11 @@ class TerminalManager extends BaseComponent {
         name.textContent = topic.name;
         const count = document.createElement('span');
         count.className = 'topic-chip-count';
-        chip.append(name, count);
-        // What its sessions are doing, readable with the group folded (_paintTopicChip).
+        // What its sessions are doing, inside the chip so a folded group says it too (_paintTopicChip).
         const state = document.createElement('span');
         state.className = 'topic-chip-state';
-        label.append(chip, state);
+        chip.append(name, count, state);
+        label.appendChild(chip);
         this._paintTopicChip(label, topicsById.get(topic.id) || { ...topic, tabIds: [] });
         label.setAttribute('role', 'button');
         label.tabIndex = 0;
@@ -1706,10 +1706,10 @@ class TerminalManager extends BaseComponent {
   }
 
   /**
-   * Write on a group's label what its sessions are doing: how many there are,
-   * on the chip; then a dot while one works, a dot for a result nobody has
-   * read, and a badge counting those waiting on the user, red when one failed
-   * (the dashboard badge's colours). The same reading as the board's
+   * Write in a group's chip what its sessions are doing: how many there are,
+   * then a dot while one works, a dot for a result nobody has read, and a
+   * badge counting those waiting on the user, red when one failed (the
+   * dashboard badge's colours). The same reading as the board's
    * (dashboard/moves.js topicActivity). Only touches the label when that
    * changed, since it runs on every change to the tabs.
    * @param {HTMLElement} label a `.tab-group-label`
