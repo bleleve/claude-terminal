@@ -236,9 +236,21 @@ describe('tabs.json', () => {
     const writes = {};
     const fsp = { writeFile: (file, text) => { writes[path.basename(file)] = JSON.parse(text); return Promise.resolve(); } };
 
-    new Function('_buildTabsSnapshot', 'path', 'dataDir', 'fsp',
-      extractBody('function _writeTabsSnapshot()'))(buildSnapshot, path, '/data', fsp);
+    const writeSnapshot = (sync) => new Function('_buildTabsSnapshot', 'path', 'dataDir', 'fsp', 'fs', 'sync',
+      extractBody('function _writeTabsSnapshot({ sync = false } = {})'))(buildSnapshot, path, '/data', fsp, fs, sync);
+    writeSnapshot(false);
 
     expect(writes['tabs.json'].closed).toEqual([{ tabId: gone.tabId, closedAt: expect.any(String), closedBy: 'user' }]);
+  });
+
+  it('writes it synchronously when a tool is about to be told about a tab, so it is there to be found', async () => {
+    await openTab('chat');
+    const written = {};
+    const fs = { writeFileSync: (file, text) => { written[path.basename(file)] = JSON.parse(text); } };
+    const fsp = { writeFile: () => { throw new Error('the async write is not the one to use here'); } };
+    new Function('_buildTabsSnapshot', 'path', 'dataDir', 'fsp', 'fs', 'sync',
+      extractBody('function _writeTabsSnapshot({ sync = false } = {})'))(buildSnapshot, path, '/data', fsp, fs, true);
+    expect(written['tabs.json'].tabs).toHaveLength(1);
+    expect(Object.keys(written).sort()).toEqual(['tabs.json', 'terminals.json']);
   });
 });
