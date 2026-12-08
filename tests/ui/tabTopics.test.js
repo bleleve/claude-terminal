@@ -130,26 +130,45 @@ describe('topics (pure)', () => {
       onRemove: () => calls.push(['remove']),
     });
 
-    test('a tab outside any topic can join one or start one', () => {
+    test('a tab outside any topic can join one, from a submenu, or start one', () => {
       const calls = [];
       const items = topics.topicMenuItems({ mode: 'chat' }, open, deps(calls));
-      expect(items.map(i => i.label)).toEqual(['tabs.topicAddTo(Auth)', 'tabs.topicAddTo(Billing)', 'tabs.topicNew']);
-      items[1].onClick();
+      expect(items.map(i => i.label)).toEqual(['tabs.topicAddToMenu', 'tabs.topicNew']);
+      expect(items[0].submenu.map(i => [i.label, i.paletteLabel])).toEqual([['Auth', 'tabs.topicAddTo(Auth)'], ['Billing', 'tabs.topicAddTo(Billing)']]);
+      items[0].submenu[1].onClick();
       expect(calls).toEqual([['move', { id: 'b', name: 'Billing' }]]);
     });
 
     test('a tab in a topic can move, start another, or leave', () => {
       const calls = [];
       const items = topics.topicMenuItems({ mode: 'chat', topic: { id: 'a', name: 'Auth' } }, open, deps(calls));
-      expect(items.map(i => i.label)).toEqual(['tabs.topicMoveTo(Billing)', 'tabs.topicNew', 'tabs.topicRemove(Auth)']);
+      expect(items.map(i => i.label)).toEqual(['tabs.topicMoveToMenu', 'tabs.topicNew', 'tabs.topicRemove(Auth)']);
+      expect(items[0].submenu.map(i => i.label)).toEqual(['Billing']);
       items[2].onClick();
       expect(calls).toEqual([['remove']]);
     });
 
-    test('the inline list stops at a few topics', () => {
-      const many = Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, name: `T${i}` }));
-      const items = topics.topicMenuItems({ mode: 'chat' }, many, deps([]));
-      expect(items).toHaveLength(topics.MENU_TOPICS_MAX + 1);
+    test('every topic is listed, however many, with its colour and its session count', () => {
+      const many = Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, name: `T${i}`, color: 'green', tabIds: [1, 2, 3].slice(0, (i % 3) + 1) }));
+      const [move] = topics.topicMenuItems({ mode: 'chat' }, many, deps([]));
+      expect(move.submenu).toHaveLength(20);
+      expect(move.submenu[2]).toMatchObject({ label: 'T2', count: 3 });
+      expect(move.submenu[2].icon).toContain('data-topic-color="green"');
+      expect(move.filterPlaceholder).toBe('tabs.topicFilter');
+    });
+
+    test("the topics of the tab's project come first, under their own heading", () => {
+      const list = [{ id: 'x', name: 'Elsewhere', tabIds: [9] }, { id: 'h', name: 'Here', tabIds: [1] }];
+      const [move] = topics.topicMenuItems({ mode: 'chat' }, list, { ...deps([]), inProject: (tp) => tp.id === 'h' });
+      expect(move.submenu.map(i => i.header || i.label)).toEqual(['tabs.topicsHere', 'Here', 'tabs.topicsElsewhere', 'Elsewhere']);
+      // All in this project, or none: no headings.
+      const [flat] = topics.topicMenuItems({ mode: 'chat' }, list, deps([]));
+      expect(flat.submenu.map(i => i.header || i.label)).toEqual(['Elsewhere', 'Here']);
+    });
+
+    test('a colour outside the palette never reaches the markup', () => {
+      const [move] = topics.topicMenuItems({ mode: 'chat' }, [{ id: 'z', name: 'Z', color: '"><img src=x onerror=alert(1)>' }], deps([]));
+      expect(move.submenu[0].icon).toBe('<span class="context-menu-topic-dot" data-topic-color=""></span>');
     });
 
     test('a tab that cannot hold a topic gets no entries', () => {

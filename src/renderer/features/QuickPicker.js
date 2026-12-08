@@ -331,7 +331,10 @@ function topicCommands() {
       onMove: (topic) => TerminalManager.setTabTopic(id, topic),
       onNew: () => TerminalManager.newTopicFromTab(id),
       onRemove: () => TerminalManager.setTabTopic(id, null),
-    }).map((item, i) => ({ id: `cmd-topic-${i}`, label: item.label, hint: td.name || '', icon: item.icon, action: item.onClick }));
+    })
+      // The menu's topic list is a submenu; the palette lists each topic as a command of its own.
+      .flatMap(item => (item.submenu ? item.submenu.filter(sub => sub.onClick) : [item]))
+      .map((item, i) => ({ id: `cmd-topic-${i}`, label: item.paletteLabel || item.label, hint: td.name || '', icon: item.icon, action: item.onClick }));
   } catch (e) {
     return [];
   }

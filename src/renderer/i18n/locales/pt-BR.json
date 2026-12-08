@@ -46,6 +46,7 @@
     "code": "pt-BR"
   },
   "common": {
+    "nothingMatches": "Nenhum resultado",
     "close": "Fechar",
     "cancel": "Cancelar",
     "confirm": "Confirmar",
@@ -3359,6 +3360,11 @@
     "topicTooltip": "Tópico: {name}",
     "topicAddTo": "Adicionar ao tópico “{name}”",
     "topicMoveTo": "Mover para o tópico “{name}”",
+    "topicAddToMenu": "Adicionar ao tópico",
+    "topicMoveToMenu": "Mover para o tópico",
+    "topicFilter": "Buscar um tópico…",
+    "topicsHere": "Este projeto",
+    "topicsElsewhere": "Outros projetos",
     "topicNew": "Novo tópico a partir desta aba…",
     "topicRemove": "Remover do tópico “{name}”",
     "topicGroupTooltip": "{name}: clique para recolher ou expandir, botão direito para mais",
