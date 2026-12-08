@@ -115,3 +115,43 @@ test('a report naming a topic: the name goes to the renderer with the question',
   service.resolveChildQuery(q.data.requestId, null);
   expect(await pending).toBeNull();
 });
+
+describe('a tab session waits on the user through a tool (UserWaitGuard)', () => {
+  test('its hooks add the Stop check and the request_user_action prompt, its system prompt says why', async () => {
+    const { service, query } = load();
+    await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
+    const { hooks, systemPrompt } = query.mock.calls[0][0].options;
+    expect(hooks.PreToolUse.map((m) => m.matcher)).toEqual(['mcp__.*', 'mcp__.*']);
+    expect(hooks.Stop).toHaveLength(1);
+    expect(systemPrompt).toMatchObject({ type: 'preset', preset: 'claude_code' });
+    expect(systemPrompt.append).toMatch(/request_user_action/);
+
+    // A session without a tab has nobody to wait on: neither.
+    await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's2' });
+    expect(query.mock.calls[1][0].options.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code' });
+  });
+
+  test("a tab's own system prompt keeps its text, the instruction comes after it", async () => {
+    const { service, query } = load();
+    await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12', systemPrompt: { type: 'preset', preset: 'claude_code', append: 'Project rules.' } });
+    expect(query.mock.calls[0][0].options.systemPrompt.append).toMatch(/^Project rules\.\n\n# Waiting on the user/);
+  });
+
+  test('request_user_action is never auto-approved and never times out', async () => {
+    const { service, sent } = load();
+    service.sessions.set('s1', { alwaysAllow: true });
+    jest.useFakeTimers();
+    try {
+      const pending = service._handlePermission('s1', 'mcp__claude-terminal__request_user_action', { title: 'Create a key', shown: true }, {});
+      // alwaysAllow answers ordinary tools on the spot; this one reaches the user.
+      const request = sent.find((e) => e.channel === 'chat-permission-request');
+      expect(request.data.toolName).toBe('mcp__claude-terminal__request_user_action');
+      jest.advanceTimersByTime(24 * 60 * 60 * 1000);
+      expect(service.pendingPermissions.has(request.data.requestId)).toBe(true);
+      expect(service.resolvePermission(request.data.requestId, { behavior: 'allow', updatedInput: { title: 'Create a key', shown: true, note: 'done' } })).toBe(true);
+      await expect(pending).resolves.toMatchObject({ behavior: 'allow', updatedInput: { note: 'done' } });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

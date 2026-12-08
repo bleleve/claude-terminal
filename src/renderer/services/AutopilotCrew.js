@@ -116,7 +116,9 @@ function projectPathOf(td) {
   return td?.project?.path || null;
 }
 
-const isBusy = (td) => td.status === 'working' || td.status === 'loading' || !!td.pendingPermission;
+// Background work still running counts: the session wakes when it ends, so
+// it is neither to be nudged nor to be closed.
+const isBusy = (td) => td.status === 'working' || td.status === 'loading' || !!td.pendingPermission || td.backgroundTasks > 0;
 
 /** Whether `p` is `dir` or inside it, whatever the separator. */
 function inside(p, dir) {

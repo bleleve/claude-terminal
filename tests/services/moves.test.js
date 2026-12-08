@@ -45,6 +45,20 @@ describe('what a session asks of the user', () => {
     expect(sessionMove(tab())).toEqual({ column: 'resting' });
   });
 
+  test('something only the user can do is an action, named by its title', () => {
+    const move = sessionMove(tab({ pendingPermission: { tool: 'mcp__claude-terminal__request_user_action', title: 'Create a Stripe key', since: 3 } }));
+    expect(move).toMatchObject({ column: 'you', reason: 'action', title: 'Create a Stripe key', since: 3 });
+  });
+
+  test('a turn that ended with background work still running is at work, not at rest', () => {
+    expect(sessionMove(tab({ backgroundTasks: 1 }))).toEqual({ column: 'working', background: true });
+    // What it said meanwhile is a status: the result is not the user's move yet.
+    expect(sessionMove(tab({ backgroundTasks: 2, unseenResultAt: 4 })).column).toBe('working');
+    // The user's move still wins.
+    expect(sessionMove(tab({ backgroundTasks: 1, pendingPermission: { tool: 'AskUserQuestion' } })).reason).toBe('question');
+    expect(sessionMove(tab({ backgroundTasks: 0 }))).toEqual({ column: 'resting' });
+  });
+
   test('a question outranks the result of the turn that asked it', () => {
     expect(sessionMove(tab({ pendingPermission: { tool: 'AskUserQuestion' }, unseenResultAt: 1 })).reason).toBe('question');
   });

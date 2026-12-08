@@ -5,8 +5,9 @@
  * A card is a topic (terminal/topics.js) or, for a session outside any topic,
  * the session alone. It sits in exactly one column, the first that applies:
  *
- *   you      a session waits on the user (an error, a plan, a question, a
- *            permission, a result finished while they were elsewhere), or
+ *   you      a session waits on the user (an error, a plan, a question,
+ *            something only they can do, a permission, a result finished
+ *            while they were elsewhere), or
  *            one of its pull requests needs them or is ready to merge
  *   working  a session is running
  *   others   its pull requests wait on someone else (review, CI, a base)
@@ -29,11 +30,12 @@
 
 const { listTopics, canHoldTopic, normalizeTopic } = require('../../ui/components/terminal/topics');
 const { rowsOf } = require('../../ui/components/chat/sessionPrs');
+const { isUserActionTool } = require('../../../shared/user-action');
 
 const COLUMNS = ['you', 'working', 'others', 'resting'];
 
 /** Why a session waits on the user, most pressing first. */
-const SESSION_REASONS = ['error', 'plan', 'question', 'permission', 'input', 'result'];
+const SESSION_REASONS = ['error', 'plan', 'question', 'action', 'permission', 'input', 'result'];
 
 /** Why a pull request needs the user, most pressing first; `ready` is a merge. */
 const PR_REASONS = ['conflicts', 'ciFailed', 'changesRequested', 'behind', 'unpushed', 'unpublished', 'noPr', 'ready'];
@@ -66,12 +68,19 @@ function sessionMove(td) {
   if (td.status === 'error' || td.attention === 'error') return { column: 'you', reason: 'error' };
   const perm = td.pendingPermission;
   if (perm) {
-    const reason = perm.tool === 'ExitPlanMode' ? 'plan' : perm.tool === 'AskUserQuestion' ? 'question' : 'permission';
-    return { column: 'you', reason, tool: perm.tool || null, since: perm.since || null, requestId: perm.requestId || null };
+    const reason = perm.tool === 'ExitPlanMode' ? 'plan'
+      : perm.tool === 'AskUserQuestion' ? 'question'
+        : isUserActionTool(perm.tool) ? 'action'
+          : 'permission';
+    return { column: 'you', reason, tool: perm.tool || null, title: perm.title || null, since: perm.since || null, requestId: perm.requestId || null };
   }
   // A CLI tab says it waits (a permission dialog, a question) without saying which.
   if (td.attention === 'input') return { column: 'you', reason: 'input' };
   if (td.status === 'working' || td.status === 'loading') return { column: 'working' };
+  // A turn that ended with work still running for it (a wait, a watcher, a
+  // background agent): the session wakes when that work ends, so it is at
+  // work, not at rest, and what it said meanwhile is a status, not a move.
+  if (td.backgroundTasks > 0) return { column: 'working', background: true };
   if (td.unseenResultAt) return { column: 'you', reason: 'result', since: td.unseenResultAt };
   return { column: 'resting' };
 }
@@ -145,7 +154,7 @@ function card({ key, topic, title, sessions }, overviewOf) {
   for (const { tabId, td, move } of sessions) {
     if (move.column === 'working') working++;
     if (move.column === 'you') {
-      reasons.push({ kind: 'session', reason: move.reason, tool: move.tool || null, since: move.since || null, requestId: move.requestId || null, tabId, tabName: td.name || '' });
+      reasons.push({ kind: 'session', reason: move.reason, tool: move.tool || null, title: move.title || null, since: move.since || null, requestId: move.requestId || null, tabId, tabName: td.name || '' });
     }
   }
 
