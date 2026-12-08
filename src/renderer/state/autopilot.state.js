@@ -3,13 +3,18 @@
  * main stores them, and the proposals standing for prompts sessions wait on,
  * by request id. Main owns both; this mirrors them for the dashboard's strip,
  * the board's cards and the session's cards.
+ *
+ * `handled` keeps the last proposals the Autopilot applied (alone in AUTO, or
+ * on the user's Confirm) after main let them go, so the session's card can
+ * still say who answered.
  */
 
 'use strict';
 
 const { State } = require('./State');
 
-const autopilotState = new State({ store: null, proposals: {}, loadFailed: false });
+const autopilotState = new State({ store: null, proposals: {}, handled: {}, loadFailed: false });
+const HANDLED_KEPT = 50;
 
 let _wired = false;
 
@@ -34,10 +39,13 @@ async function initAutopilot() {
     if (!p?.requestId) return;
     autopilotState.set({ proposals: { ...autopilotState.get().proposals, [p.requestId]: p } });
   });
-  api.onProposalCleared?.(({ requestId } = {}) => {
-    const proposals = { ...autopilotState.get().proposals };
+  api.onProposalCleared?.(({ requestId, applied } = {}) => {
+    const { proposals: current, handled: before } = autopilotState.get();
+    const proposals = { ...current };
     delete proposals[requestId];
-    autopilotState.set({ proposals });
+    if (!applied) { autopilotState.set({ proposals }); return; }
+    const handled = Object.fromEntries([...Object.entries(before || {}), [requestId, applied]].slice(-HANDLED_KEPT));
+    autopilotState.set({ proposals, handled });
   });
   try {
     const res = await api.state();
@@ -52,9 +60,14 @@ function proposalFor(requestId) {
   return requestId ? autopilotState.get().proposals[requestId] || null : null;
 }
 
-function _reset() {
-  _wired = false;
-  autopilotState.set({ store: null, proposals: {}, loadFailed: false });
+/** The proposal the Autopilot applied to a prompt now settled, or null. */
+function handledFor(requestId) {
+  return requestId ? autopilotState.get().handled?.[requestId] || null : null;
 }
 
-module.exports = { autopilotState, initAutopilot, proposalFor, _reset };
+function _reset() {
+  _wired = false;
+  autopilotState.set({ store: null, proposals: {}, handled: {}, loadFailed: false });
+}
+
+module.exports = { autopilotState, initAutopilot, proposalFor, handledFor, _reset };

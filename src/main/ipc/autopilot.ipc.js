@@ -2,9 +2,10 @@
  * Autopilot IPC: the packs of agents and their proposals
  * (services/AutopilotService.js, design/autopilot.md).
  *
- * Every handler answers; none throws into the renderer. A proposal is only
- * ever applied by `autopilot:confirm`, on the user's click: this stage has no
- * AUTO.
+ * Every handler answers; none throws into the renderer. From here a proposal
+ * is only applied by `autopilot:confirm`, on the user's click; an agent in
+ * AUTO applies its own in AutopilotService, and `autopilot:set-mode` is the
+ * only way into AUTO.
  */
 
 'use strict';
@@ -28,6 +29,10 @@ function registerAutopilotHandlers() {
   ipcMain.handle('autopilot:set-agent-enabled', guard((args) => autopilot.setAgentEnabled(args)));
   ipcMain.handle('autopilot:add-agent', guard((args) => autopilot.addAgent(args)));
   ipcMain.handle('autopilot:remove-agent', guard((args) => autopilot.removeAgent(args)));
+  ipcMain.handle('autopilot:set-mode', guard((args) => autopilot.setAgentMode(args)));
+  ipcMain.handle('autopilot:decline-auto', guard((args) => autopilot.declineAuto(args)));
+  ipcMain.handle('autopilot:add-lesson', guard((args) => autopilot.addLesson(args)));
+  ipcMain.handle('autopilot:remove-lesson', guard((args) => autopilot.removeLesson(args)));
   ipcMain.handle('autopilot:confirm', guard(({ requestId }) => autopilot.confirm(requestId)));
   ipcMain.handle('autopilot:dismiss', guard(({ requestId }) => autopilot.dismiss(requestId)));
 }

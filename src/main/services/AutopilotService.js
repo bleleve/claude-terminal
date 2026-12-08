@@ -6,16 +6,23 @@
  * or a plan, and the project's pack has an agent on shift for it, the agent
  * runs once: the blockage, the tail of the session's transcript and its
  * instructions, in a one-off Claude call with no tool that can change the
- * project. What it returns is a proposal. In ASK (the only mode this stage
- * runs) the proposal waits for the user, on the board's card and in the
- * session, and Confirm applies it through ChatService.resolvePermission, the
- * path Control Tower and the remote PWA already take. However the user
- * answers in the end, the answer is compared with the proposal: that is the
- * agent's accuracy, kept per project and agent.
+ * project. What it returns is a proposal. In ASK the proposal waits for the
+ * user, on the board's card and in the session, and Confirm applies it
+ * through ChatService.resolvePermission, the path Control Tower and the
+ * remote PWA already take. However the user answers in the end, the answer is
+ * compared with the proposal: that is the agent's accuracy, kept per project
+ * and agent.
  *
- * ~/.claude-terminal/autopilot.json is the only copy of the packs and their
- * stats. Absent is a fresh start; present and unreadable latches saving off
- * for the session, so an empty store never overwrites the user's.
+ * In AUTO the agent applies its proposal itself, through the same call,
+ * unless something holds it for the user: a gate (security, secrets,
+ * migrations...: shared/autopilot.js) or the hourly cap. A held proposal
+ * waits like an ASK one and says why. Every answer given alone is logged,
+ * which is both "answered alone today" and what the cap counts.
+ *
+ * ~/.claude-terminal/autopilot.json is the only copy of the packs, their
+ * stats, the rules they learnt and that log. Absent is a fresh start; present
+ * and unreadable latches saving off for the session, so an empty store never
+ * overwrites the user's.
  */
 
 'use strict';
@@ -29,6 +36,7 @@ const MUTATING_TOOLS = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'K
 const MAX_TURNS = 6;
 const HISTORY_LIMIT = 40;
 const SAVE_DEBOUNCE_MS = 500;
+const HOUR_MS = 60 * 60 * 1000;
 
 class AutopilotService {
   constructor() {
@@ -145,7 +153,7 @@ class AutopilotService {
     try {
       raw = await this.chat.runSinglePrompt({
         cwd: session.cwd,
-        prompt: A.buildPrompt({ agent, kind: p.kind, input: p.input, history }),
+        prompt: A.buildPrompt({ agent, kind: p.kind, input: p.input, history, lessons: A.lessonsFor(this.store, p.projectId, agent.id) }),
         maxTurns: MAX_TURNS,
         accountId: session.accountId || null,
         disallowedTools: MUTATING_TOOLS,
@@ -159,27 +167,60 @@ class AutopilotService {
     if (this.proposals.get(p.requestId) !== p) return;
     if (p.status !== 'failed') {
       const proposal = A.normalizeProposal(p.kind, p.input, raw);
-      if (proposal) {
+      if (!proposal) {
+        p.status = 'abstained';
+      } else {
         p.proposal = proposal;
         p.status = 'ready';
+        if (this._answerAlone(p)) return;
         A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), 'proposed');
         this._changed(); // the strip's counts move
-      } else {
-        p.status = 'abstained';
       }
     }
     this._send('autopilot-proposal', publicProposal(p));
+  }
+
+  /**
+   * In AUTO, apply a ready proposal without the user, unless a gate or the
+   * hourly cap holds it (then `p.held` says which). Read the agent again: its
+   * mode, its switch or the shift may have moved while it thought.
+   * @returns {boolean} whether the session got its answer
+   */
+  _answerAlone(p) {
+    const agent = A.agentIn(this.store, p.projectId, p.agentId);
+    if (!this.store.onShift || !agent?.enabled || agent.mode !== 'auto') return false;
+    const gate = A.gateOf(p.kind, p.input, p.proposal);
+    if (gate) { p.held = { reason: 'gate', gate }; return false; }
+    if (A.handledSince(this.store.log, p.agentId, Date.now() - HOUR_MS) >= A.AUTO_CAP_PER_HOUR) {
+      p.held = { reason: 'cap', cap: A.AUTO_CAP_PER_HOUR };
+      return false;
+    }
+    p.appliedBy = 'auto';
+    // The board and the session hear it from the cleared event, which carries
+    // the proposal: resolvePermission settles it synchronously.
+    if (!this.chat.resolvePermission(p.requestId, A.toPermissionResult(p.kind, p.input, p.proposal))) {
+      p.appliedBy = null;
+      return false;
+    }
+    A.logHandled(this.store, {
+      projectId: p.projectId, agentId: p.agentId, template: p.template, agentName: p.agentName, kind: p.kind,
+      proposal: { decision: p.proposal.decision, answers: p.proposal.answers, feedback: p.proposal.feedback },
+    });
+    this._changed();
+    return true;
   }
 
   onResolved(requestId, result, reason) {
     const p = this.proposals.get(requestId);
     if (!p) return;
     this.proposals.delete(requestId);
-    if (p.status === 'ready' && reason === 'answered') {
+    // An answer given alone is not a guess the user checked: no accuracy.
+    if (p.status === 'ready' && reason === 'answered' && p.appliedBy !== 'auto') {
       A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), A.outcomeOf(p.kind, p.proposal, result));
       this._changed();
     }
-    this._send('autopilot-proposal-cleared', { requestId });
+    // Who answered stays on the session's card once the prompt is gone.
+    this._send('autopilot-proposal-cleared', { requestId, applied: p.appliedBy ? publicProposal(p) : null });
   }
 
   // ── The user on a proposal ─────────────────────────────────────────────────
@@ -188,7 +229,9 @@ class AutopilotService {
   confirm(requestId) {
     const p = this.proposals.get(requestId);
     if (!p || p.status !== 'ready') return { success: false, error: 'No proposal ready for this request' };
+    p.appliedBy = 'confirm';
     const ok = this.chat.resolvePermission(requestId, A.toPermissionResult(p.kind, p.input, p.proposal));
+    if (!ok) p.appliedBy = null;
     return ok ? { success: true } : { success: false, error: 'The session no longer waits on this' };
   }
 
@@ -228,6 +271,54 @@ class AutopilotService {
     const target = this._agentTarget(projectId, agentId);
     if (!target) return { success: false, error: 'No such agent' };
     target.write({ enabled: !!enabled });
+    this._changed();
+    return { success: true };
+  }
+
+  /**
+   * ASK or AUTO. Like the switch: the default pack writes the agent, a project
+   * an override for the default pack's agents. Only ever the user's click: the
+   * trust ladder suggests AUTO, it never sets it.
+   */
+  setAgentMode({ projectId = null, agentId, mode }) {
+    if (!A.MODES.includes(mode)) return { success: false, error: 'Unknown mode' };
+    const target = this._agentTarget(projectId, agentId);
+    if (!target) return { success: false, error: 'No such agent' };
+    target.write({ mode });
+    this._changed();
+    return { success: true };
+  }
+
+  /** "Not now" on the AUTO suggestion: it comes back after another run of answers taken as proposed. */
+  declineAuto({ projectId, agentId }) {
+    const stats = this.store.stats[A.statsKey(projectId, agentId)];
+    if (!stats) return { success: false, error: 'No stats for this agent here' };
+    stats.streak = 0;
+    this._changed();
+    return { success: true };
+  }
+
+  /**
+   * A rule the agent follows from now on, usually written after a dismissed
+   * proposal. `projectId` null keeps it for every project.
+   */
+  addLesson({ projectId = null, agentId, text }) {
+    const clean = String(text || '').trim().slice(0, A.LESSON_MAX);
+    if (!clean || !agentId) return { success: false, error: 'A rule needs some text' };
+    const key = A.statsKey(projectId || A.EVERY_PROJECT, agentId);
+    const lesson = { id: `l-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, text: clean, at: Date.now() };
+    this.store.lessons[key] = [...(this.store.lessons[key] || []), lesson].slice(-A.LESSONS_MAX);
+    this._changed();
+    return { success: true, lesson };
+  }
+
+  removeLesson({ projectId = null, agentId, lessonId }) {
+    const key = A.statsKey(projectId || A.EVERY_PROJECT, agentId);
+    const list = this.store.lessons[key] || [];
+    if (!list.some((l) => l.id === lessonId)) return { success: false, error: 'No such rule' };
+    const rest = list.filter((l) => l.id !== lessonId);
+    if (rest.length) this.store.lessons[key] = rest;
+    else delete this.store.lessons[key];
     this._changed();
     return { success: true };
   }
@@ -287,6 +378,8 @@ function publicProposal(p) {
     kind: p.kind,
     status: p.status,
     proposal: p.proposal || null,
+    held: p.held || null,
+    appliedBy: p.appliedBy || null,
     error: p.error || null,
     at: p.at,
   };

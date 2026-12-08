@@ -4692,6 +4692,58 @@
     "thinking": "Pensando…",
     "stats": "Aceitas como propostas: {right} de {proposed}",
     "statsNone": "Nenhuma proposta ainda",
+    "aloneToday": "Respondidas sozinho hoje: {count}",
+    "autoInOne": "AUTO em {project}",
+    "autoInMany": "AUTO em {count} projetos",
+    "modeTitle": {
+      "ask": "Propõe e você confirma. Clique para deixá-lo responder sozinho",
+      "auto": "Responde sozinho, exceto em assuntos sensíveis. Clique para que volte a propor"
+    },
+    "nudge": {
+      "here": "{count} seguidas aceitas como propostas. Deixar responder sozinho aqui?",
+      "there": "{count} seguidas aceitas como propostas em {project}. Deixar responder sozinho lá?",
+      "switch": "Mudar para AUTO",
+      "notNow": "Agora não"
+    },
+    "held": {
+      "gate": "Espera por você: isto envolve {gate}",
+      "cap": "Espera por você: {agent} já respondeu sozinho {count} vezes nesta hora"
+    },
+    "gate": {
+      "security": "segurança",
+      "auth": "autenticação",
+      "secrets": "segredos",
+      "migration": "uma migração",
+      "billing": "cobrança",
+      "personal-data": "dados pessoais",
+      "data-repair": "reparo de dados"
+    },
+    "handled": {
+      "auto": "{agent} respondeu sozinho:",
+      "confirmed": "Resposta de {agent}, confirmada:",
+      "label": "Respondida por {agent}"
+    },
+    "today": {
+      "title": "Respondidas sozinho hoje",
+      "empty": "Nada respondido sozinho hoje."
+    },
+    "lessons": {
+      "dismissed": "Sugestão de {agent} descartada",
+      "teach": "Ensinar uma regra",
+      "teachTitle": "Ensinar uma regra a {agent}",
+      "itSuggested": "Ele sugeria: {summary}",
+      "placeholder": "O que ele deve fazer da próxima vez? Por exemplo: nunca aprovar um plano que pule os testes",
+      "everyProject": "Para todos os projetos",
+      "forEveryProject": "Esta regra vale para todos os projetos.",
+      "everyProjectShort": "Todos os projetos",
+      "save": "Salvar regra",
+      "rulesTitle": "Regras de {agent}",
+      "addRule": "Adicionar uma regra",
+      "empty": "Nenhuma regra ainda. Descarte uma sugestão para ensinar uma, ou escreva abaixo.",
+      "remove": "Remover esta regra",
+      "count": "Regras: {count}",
+      "none": "Regras"
+    },
     "mode": {
       "ask": "ASK",
       "auto": "AUTO"

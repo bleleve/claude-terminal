@@ -4692,6 +4692,58 @@
     "thinking": "思考中…",
     "stats": "原样采纳：{right}/{proposed}",
     "statsNone": "暂无建议",
+    "aloneToday": "今日自行回答：{count}",
+    "autoInOne": "在 {project} 上为 AUTO",
+    "autoInMany": "在 {count} 个项目上为 AUTO",
+    "modeTitle": {
+      "ask": "提出建议，由你确认。点击让它自行回答",
+      "auto": "自行回答，敏感主题除外。点击让它重新改为提出建议"
+    },
+    "nudge": {
+      "here": "已连续 {count} 次被原样采纳。让它在这里自行回答？",
+      "there": "在 {project} 已连续 {count} 次被原样采纳。让它在那里自行回答？",
+      "switch": "切换到 AUTO",
+      "notNow": "以后再说"
+    },
+    "held": {
+      "gate": "等你处理：这涉及{gate}",
+      "cap": "等你处理：{agent} 本小时已自行回答 {count} 次"
+    },
+    "gate": {
+      "security": "安全",
+      "auth": "身份验证",
+      "secrets": "密钥",
+      "migration": "数据库迁移",
+      "billing": "计费",
+      "personal-data": "个人数据",
+      "data-repair": "数据修复"
+    },
+    "handled": {
+      "auto": "{agent} 自行回答：",
+      "confirmed": "{agent} 的回答，已确认：",
+      "label": "由 {agent} 回答"
+    },
+    "today": {
+      "title": "今日自行回答",
+      "empty": "今天还没有自行回答的内容。"
+    },
+    "lessons": {
+      "dismissed": "已搁置 {agent} 的建议",
+      "teach": "教一条规则",
+      "teachTitle": "教 {agent} 一条规则",
+      "itSuggested": "它的建议：{summary}",
+      "placeholder": "下次它该怎么做？例如：绝不批准跳过测试的计划",
+      "everyProject": "适用于所有项目",
+      "forEveryProject": "此规则适用于所有项目。",
+      "everyProjectShort": "所有项目",
+      "save": "保存规则",
+      "rulesTitle": "{agent} 的规则",
+      "addRule": "添加规则",
+      "empty": "还没有规则。搁置一条建议即可教它一条规则，或在下方直接写。",
+      "remove": "删除此规则",
+      "count": "规则：{count}",
+      "none": "规则"
+    },
     "mode": {
       "ask": "ASK",
       "auto": "AUTO"

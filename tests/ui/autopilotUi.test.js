@@ -4,6 +4,7 @@
  */
 
 jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({ revealTab: jest.fn(), confirmCloseTopic: jest.fn() }));
+jest.mock('../../src/renderer/ui/components/Toast', () => ({ showToast: jest.fn() }));
 
 const A = require('../../src/shared/autopilot');
 const { autopilotState } = require('../../src/renderer/state/autopilot.state');
@@ -26,11 +27,12 @@ beforeEach(() => {
   jest.clearAllMocks();
   api = {
     setShift: jest.fn(), setAgentEnabled: jest.fn(), removeAgent: jest.fn(), addAgent: jest.fn(),
-    confirm: jest.fn(), dismiss: jest.fn(),
+    confirm: jest.fn(), dismiss: jest.fn(), setMode: jest.fn(), declineAuto: jest.fn(),
+    addLesson: jest.fn().mockResolvedValue({ success: true }), removeLesson: jest.fn(),
   };
   window.electron_api = { autopilot: api };
   document.body.innerHTML = '<section id="host"></section>';
-  autopilotState.set({ store: store(), proposals: {} });
+  autopilotState.set({ store: store(), proposals: {}, handled: {} });
 });
 
 describe('the pack on the dashboard', () => {
@@ -192,5 +194,138 @@ describe('a proposal', () => {
     expect(api.confirm).toHaveBeenCalledWith('r1');
     expect(TerminalManager.revealTab).not.toHaveBeenCalled();
     Board._reset();
+  });
+});
+
+describe('stage B: AUTO, the trust ladder, rules, the day', () => {
+  const Toast = require('../../src/renderer/ui/components/Toast');
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  const earned = (s) => { s.stats['p1:navigator'] = { proposed: 5, acceptedUnchanged: 5, changed: 0, rejected: 0, streak: 5 }; return s; };
+
+  beforeAll(() => {
+    require('../../src/renderer/state/projects.state').projectsState.set({ projects: [{ id: 'p1', name: 'acme-web' }], folders: [], rootOrder: [] });
+  });
+  afterEach(() => document.querySelectorAll('.modal-overlay').forEach((m) => m.remove()));
+
+  test('the mode chip switches ASK and AUTO; in AUTO the card says what it answered alone today', () => {
+    const host = document.getElementById('host');
+    Strip.mount(host, { projectId: 'p1' });
+    host.querySelector('.autopilot-mode').click();
+    expect(api.setMode).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', mode: 'auto' });
+
+    const s = store();
+    s.defaults.agents[0].mode = 'auto';
+    A.logHandled(s, { projectId: 'p1', agentId: 'navigator', kind: 'plan', proposal: { decision: 'approve' } });
+    A.logHandled(s, { projectId: 'p2', agentId: 'navigator', kind: 'plan', proposal: { decision: 'approve' } });
+    host.innerHTML = Strip.stripHtml(s, 'p1', {});
+    expect(host.querySelector('.autopilot-mode').dataset.mode).toBe('auto');
+    expect(host.querySelector('.autopilot-agent-stats').textContent).toBe('Answered alone today: 1');
+    expect(host.querySelector('.autopilot-today').textContent).toBe('Answered alone today: 1');
+    host.innerHTML = Strip.stripHtml(s, null, {});
+    expect(host.querySelector('.autopilot-today').textContent).toBe('Answered alone today: 2');
+  });
+
+  test('five in a row: AUTO suggested for that project, applied there only on a click, "Not now" waits', () => {
+    autopilotState.set({ store: earned(store()) });
+    const host = document.getElementById('host');
+    Strip.mount(host, { projectId: 'p1' });
+    const nudge = host.querySelector('.autopilot-nudge');
+    expect(nudge.textContent).toContain('5 in a row taken as proposed. Let it answer alone here?');
+    nudge.querySelector('.autopilot-go-auto').click();
+    expect(api.setMode).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', mode: 'auto' });
+    nudge.querySelector('.autopilot-not-now').click();
+    expect(api.declineAuto).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator' });
+  });
+
+  test('on the default pack the suggestion names the project that earned it; none once in AUTO', () => {
+    const host = document.getElementById('host');
+    const s = earned(store());
+    host.innerHTML = Strip.stripHtml(s, null, {});
+    expect(host.querySelector('.autopilot-nudge').textContent).toContain('on acme-web. Let it answer alone there?');
+    expect(host.querySelector('.autopilot-nudge').dataset.projectId).toBe('p1');
+    s.projects.p1 = { overrides: { navigator: { mode: 'auto' } }, agents: [] };
+    host.innerHTML = Strip.stripHtml(s, null, {});
+    expect(host.querySelector('.autopilot-nudge')).toBeNull();
+    // The chip is the default pack's mode; the card says where it went AUTO.
+    expect(host.querySelector('.autopilot-mode').textContent).toBe('ASK');
+    expect(host.querySelector('.autopilot-auto-in').textContent).toBe('AUTO on acme-web');
+    host.innerHTML = Strip.stripHtml(s, 'p1', {});
+    expect(host.querySelector('.autopilot-mode').textContent).toBe('AUTO');
+    expect(host.querySelector('.autopilot-auto-in')).toBeNull();
+  });
+
+  test('a proposal held in AUTO says why it waits', () => {
+    expect(Suggestion.suggestionHtml({ ...ready, held: { reason: 'gate', gate: 'secrets' } })).toContain('Waits for you: this touches secrets');
+    expect(Suggestion.suggestionHtml({ ...ready, held: { reason: 'cap', cap: 10 } })).toContain('Navigator already answered 10 times alone this hour');
+    expect(Suggestion.suggestionHtml(ready)).not.toContain('autopilot-held');
+  });
+
+  test("answered by the Autopilot, the session's card keeps who answered what", async () => {
+    const card = document.createElement('div');
+    card.innerHTML = '<div class="chat-question-header"><span class="chat-perm-timer stale">Answered elsewhere</span></div>';
+    document.body.appendChild(card);
+    autopilotState.set({ proposals: { r1: ready } });
+    Suggestion.attachSuggestion(card, 'r1');
+    card.classList.add('resolved');
+    autopilotState.set({ proposals: {}, handled: { r1: { ...ready, appliedBy: 'auto' } } });
+    await frame();
+    expect(card.querySelector('.autopilot-suggestion').dataset.status).toBe('handled');
+    expect(card.querySelector('.chat-autopilot').textContent).toMatch(/Navigator answered alone:\s+Approve the plan/);
+    expect(card.querySelector('.chat-perm-timer').textContent).toBe('Answered by Navigator');
+    // It stops following: later changes leave the line as it is.
+    autopilotState.set({ handled: {} });
+    await frame();
+    expect(card.querySelector('.chat-autopilot').textContent).toContain('Navigator answered alone');
+  });
+
+  test('Dismiss leaves a toast offering a rule; the rule is saved for the project or for every one', async () => {
+    autopilotState.set({ proposals: { r1: { ...ready, projectId: 'p1' } } });
+    document.body.innerHTML = `<div id="s">${Suggestion.suggestionHtml({ ...ready, projectId: 'p1' })}</div>`;
+    const btn = document.querySelector('.autopilot-dismiss');
+    Suggestion.handleSuggestionClick({ target: btn, stopPropagation() {} });
+    expect(api.dismiss).toHaveBeenCalledWith('r1');
+    const toast = Toast.showToast.mock.calls[0][0];
+    expect(toast).toMatchObject({ message: 'Navigator’s suggestion set aside', action: 'Teach a rule' });
+
+    toast.onAction();
+    const modal = document.getElementById('autopilot-teach-modal');
+    expect(modal.textContent).toContain('It suggested: Approve the plan');
+    modal.querySelector('.autopilot-lesson-text').value = 'Never approve a plan without tests';
+    modal.querySelector('[data-action="confirm"]').click();
+    await Promise.resolve();
+    expect(api.addLesson).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', text: 'Never approve a plan without tests' });
+
+    toast.onAction();
+    const again = [...document.querySelectorAll('#autopilot-teach-modal')].pop();
+    again.querySelector('.autopilot-lesson-text').value = 'Keep it short';
+    again.querySelector('.autopilot-lesson-every').checked = true;
+    again.querySelector('[data-action="confirm"]').click();
+    await Promise.resolve();
+    expect(api.addLesson).toHaveBeenLastCalledWith({ projectId: null, agentId: 'navigator', text: 'Keep it short' });
+  });
+
+  test("an agent's rules from its card: listed with where they apply, removed", () => {
+    const s = store();
+    s.lessons = { '*:navigator': [{ id: 'a', text: 'Everywhere', at: 1 }], 'p1:navigator': [{ id: 'b', text: 'Keep Jest', at: 2 }], 'p2:navigator': [{ id: 'c', text: 'Elsewhere', at: 3 }] };
+    autopilotState.set({ store: s });
+    const host = document.getElementById('host');
+    Strip.mount(host, { projectId: 'p1' });
+    expect(host.querySelector('.autopilot-rules').textContent).toBe('Rules: 2');
+    host.querySelector('.autopilot-rules').click();
+    const modal = document.getElementById('autopilot-rules-modal');
+    expect([...modal.querySelectorAll('.autopilot-lesson')].map((li) => [li.querySelector('.autopilot-lesson-body').textContent, li.querySelector('.autopilot-lesson-where').textContent]))
+      .toEqual([['Everywhere', 'Every project'], ['Keep Jest', 'acme-web']]);
+    modal.querySelectorAll('.autopilot-lesson-remove')[1].click();
+    expect(api.removeLesson).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', lessonId: 'b' });
+  });
+
+  test("the day's answers given alone, newest first, with the question and the answer", () => {
+    const s = store();
+    A.logHandled(s, { projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'question', proposal: { decision: 'answer', answers: { 'Which runner?': 'Jest' } } });
+    A.logHandled(s, { projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'plan', proposal: { decision: 'approve' } });
+    const html = Strip.todayHtml(s, null);
+    document.body.innerHTML = html;
+    expect([...document.querySelectorAll('.autopilot-today-what')].map((e) => e.textContent)).toEqual(['Approve the plan', 'Which runner? Jest']);
+    expect(document.querySelector('.autopilot-today-who').textContent).toBe('Navigator · acme-web');
   });
 });
