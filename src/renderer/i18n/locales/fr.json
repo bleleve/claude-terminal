@@ -4872,20 +4872,17 @@
     "statsNone": "Aucune proposition pour l’instant",
     "aloneToday": "Répondu seul aujourd’hui : {count}",
     "land": {
-      "tickets": "{keys} → Done",
       "sessions": "Sessions à fermer : {count}",
       "worktrees": "Worktrees à retirer : {count}",
       "kept": "Gardés (modifiés ou utilisés) : {count}",
       "landed": "{agent} a fait atterrir {topic}",
       "closed": "Sessions fermées : {count}",
       "removed": "Worktrees retirés : {count}",
-      "moved": "{keys} passés en Done",
       "keptDirs": "Gardés : {dirs}",
-      "ticketErrors": "Impossible de déplacer {keys}",
       "sessionNames": "Sessions : {names}",
       "cleanup": "Leurs processus, stacks Docker et branches mergées partent aussi",
       "pilotWhyTickets": "Ses tickets sont tous faits",
-      "pilotWhyPrs": "Ses pull requests sont mergées",
+      "pilotWhyPrs": "Pas de ticket, et ses pull requests sont mergées",
       "finishedTitle": "{agent} a fermé les sessions terminées de {topic}",
       "pilotTitle": "{agent} a fermé la pilote de {topic}",
       "processes": "Processus arrêtés : {count}",
@@ -4917,6 +4914,7 @@
       "gate": "T’attend : ça touche {gate}",
       "cap": "T’attend : {agent} a déjà répondu seul {count} fois cette heure-ci",
       "unread": "T’attend : un résultat n’est pas encore lu",
+      "noTicket": "Attend ton accord : sans ticket, rien ne dit qu’aucune autre pull request n’arrive",
       "active": "T’attend : c’est l’onglet à l’écran",
       "pilot": "Fermer une pilote se confirme toujours"
     },
@@ -4962,7 +4960,7 @@
     "kind": {
       "question": "Questions",
       "plan": "Plans",
-      "landed": "Topics mergés",
+      "landed": "Topics terminés",
       "pr": "Pull requests"
     },
     "template": {
@@ -4972,7 +4970,7 @@
       },
       "ground-crew": {
         "name": "Équipe au sol",
-        "description": "Dégage la piste après l’atterrissage : quand toutes les PR d’un topic sont mergées, le ferme, retire ses worktrees mergés et passe ses tickets en Done."
+        "description": "Dégage la piste après l’atterrissage : ferme les sessions d’un topic une fois leurs tickets tous terminés (pour une session sans ticket, une fois ses PR mergées) et retire leurs worktrees mergés. Elle ne change jamais l’état d’un ticket."
       },
       "mechanic": {
         "name": "Mécanicien",
@@ -5558,9 +5556,11 @@
   "pilotReports": {
     "toast": "{session} a remonté quelque chose à la pilote",
     "toastPr": "{session} a tenté une 2e pull request : remontée à la pilote",
+    "toastDone": "{session} a atterri : {pilot} prend la suite",
     "show": "Voir",
     "head": "Remonté par {session}, hors de son ticket. Que fait la pilote ?",
     "headPr": "{session} a tenté une 2e pull request, refusée. Que fait la pilote ?",
+    "headDone": "{session} dit que son travail a atterri. Que doit faire la pilote ensuite ?",
     "branch": "Ses changements sont peut-être sur {branch}",
     "openSession": "Nouveau ticket et session",
     "sendToPilot": "Demander à Claude ici",

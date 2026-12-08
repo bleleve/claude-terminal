@@ -75,7 +75,7 @@ describe('the pack on the dashboard', () => {
     const host = document.getElementById('host');
     Strip.mount(host, { projectId: 'p1' });
     const crew = host.querySelector('.autopilot-agent[data-agent-id="ground-crew"]');
-    expect(crew.querySelector('.autopilot-agent-meta').textContent).toContain('Merged topics');
+    expect(crew.querySelector('.autopilot-agent-meta').textContent).toContain('Finished topics');
     expect(crew.querySelector('.autopilot-rules')).toBeNull();
     expect(host.querySelector('.autopilot-agent[data-agent-id="navigator"] .autopilot-rules')).not.toBeNull();
     host.querySelector('.autopilot-add').click();

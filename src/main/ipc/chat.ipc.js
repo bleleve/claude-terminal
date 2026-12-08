@@ -78,7 +78,7 @@ function registerChatHandlers() {
     return chatService.resolvePermission(requestId, result);
   });
 
-  // Whether a tab is a ticket session with a pilot (PilotGuard asks, the renderer knows)
+  // Whether a tab has a pilot to report to (PilotGuard asks, the renderer knows)
   ipcMain.handle('chat-pilot-child-answer', (_event, { requestId, child } = {}) => {
     return chatService.resolveChildQuery(requestId, child);
   });

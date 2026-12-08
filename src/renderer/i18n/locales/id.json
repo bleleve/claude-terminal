@@ -4872,20 +4872,17 @@
     "statsNone": "Belum ada usulan",
     "aloneToday": "Dijawab sendiri hari ini: {count}",
     "land": {
-      "tickets": "{keys} → Done",
       "sessions": "Sesi yang ditutup: {count}",
       "worktrees": "Worktree yang dihapus: {count}",
       "kept": "Dipertahankan (berubah atau dipakai): {count}",
       "landed": "{agent} mendaratkan {topic}",
       "closed": "Sesi ditutup: {count}",
       "removed": "Worktree dihapus: {count}",
-      "moved": "{keys} dipindahkan ke Done",
       "keptDirs": "Dipertahankan: {dirs}",
-      "ticketErrors": "Tidak dapat memindahkan {keys}",
       "sessionNames": "Sesi: {names}",
       "cleanup": "Proses, stack Docker, dan branch yang sudah di-merge ikut dibersihkan",
       "pilotWhyTickets": "Semua tiketnya selesai",
-      "pilotWhyPrs": "Pull request-nya sudah di-merge",
+      "pilotWhyPrs": "Tidak punya tiket, dan pull request-nya sudah di-merge",
       "finishedTitle": "{agent} menutup sesi {topic} yang sudah selesai",
       "pilotTitle": "{agent} menutup pilot {topic}",
       "processes": "Proses dihentikan: {count}",
@@ -4917,6 +4914,7 @@
       "gate": "Menunggumu: ini menyangkut {gate}",
       "cap": "Menunggumu: {agent} sudah menjawab sendiri {count} kali dalam jam ini",
       "unread": "Menunggumu: ada hasil yang belum dibaca",
+      "noTicket": "Menunggu Anda: tanpa tiket, tidak ada yang memastikan tidak ada pull request lain",
       "active": "Menunggumu: ini tab yang sedang tampil",
       "pilot": "Menutup pilot selalu perlu konfirmasimu"
     },
@@ -4962,7 +4960,7 @@
     "kind": {
       "question": "Pertanyaan",
       "plan": "Rencana",
-      "landed": "Topik yang di-merge",
+      "landed": "Topik selesai",
       "pr": "Pull request"
     },
     "template": {
@@ -4972,7 +4970,7 @@
       },
       "ground-crew": {
         "name": "Kru darat",
-        "description": "Membersihkan landasan setelah mendarat: setelah semua PR sebuah topik di-merge, menutupnya, menghapus worktree yang sudah di-merge, dan memindahkan tiketnya ke Done."
+        "description": "Membersihkan landasan setelah mendarat: menutup sesi sebuah topik setelah semua tiketnya selesai (untuk sesi tanpa tiket, setelah PR-nya di-merge) dan menghapus worktree yang sudah di-merge. Tidak pernah mengubah status tiket."
       },
       "mechanic": {
         "name": "Mekanik",
@@ -5558,9 +5556,11 @@
   "pilotReports": {
     "toast": "{session} mengirim sesuatu ke pilot",
     "toastPr": "{session} mencoba pull request kedua: dikirim ke pilot",
+    "toastDone": "{session} sudah mendarat: {pilot} mengambil langkah berikutnya",
     "show": "Lihat",
     "head": "Dari {session}, di luar tiketnya. Apa yang dilakukan pilot dengan ini?",
     "headPr": "{session} mencoba pull request kedua, ditolak. Apa yang dilakukan pilot dengan ini?",
+    "headDone": "{session} melaporkan pekerjaannya sudah mendarat. Apa yang harus dilakukan pilot selanjutnya?",
     "branch": "Perubahannya mungkin ada di {branch}",
     "openSession": "Tiket dan sesi baru",
     "sendToPilot": "Tanya Claude di sini",
