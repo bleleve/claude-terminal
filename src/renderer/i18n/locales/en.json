@@ -1008,7 +1008,11 @@
       "cancel": "Cancel",
       "draftIntro": "Work on ticket {key}. Here it is:",
       "branchFailed": "The branch was not checked out",
-      "noProject": "Add a project first: a session runs in a project."
+      "noProject": "Add a project first: a session runs in a project.",
+      "topic": "Topic",
+      "ownTopic": "Its own: {name}",
+      "pilotTopic": "{name} (with its pilot)",
+      "worktree": "In its own worktree, on"
     }
   },
   "settings": {
@@ -2495,7 +2499,16 @@
       "filterPlaceholder": "Filter by key or title",
       "filterAll": "All",
       "filterNone": "No ticket matches the filter.",
-      "filterClear": "Clear the filter"
+      "filterClear": "Clear the filter",
+      "openSession": "Open a session on this ticket, in its own worktree",
+      "showSession": "Show its session",
+      "openAll": "A session per ticket ({count})",
+      "openAllHint": "Each ticket without a session gets its own, in its own worktree, started at once",
+      "openAllTitle": "Open {count} sessions?",
+      "openAllMessage": "Each ticket gets its own session, in its own git worktree, in this topic, and starts at once. This session becomes the topic's pilot.",
+      "openAllConfirm": "Open them",
+      "opened": "Sessions opened: {count}",
+      "openFailed": "Could not open a session for {keys}"
     },
     "tabTickets": "Tickets",
     "mentionTickets": "Tickets"
@@ -3217,7 +3230,8 @@
     "closeTitle": "Close topic",
     "closeMessage": "Close every session in “{name}” ({count})? The topic ends with them.",
     "closeWorking": "Still working: {count}.",
-    "closeConfirm": "Close all"
+    "closeConfirm": "Close all",
+    "pilot": "Pilot session: it plans the topic and hands each ticket to a session of its own"
   },
   "tabs": {
     "rename": "Rename",
@@ -3245,7 +3259,8 @@
     "openRight": "Open to the right",
     "openBelow": "Open below",
     "removeFromSplit": "Remove from split view",
-    "exitSplit": "Exit split view"
+    "exitSplit": "Exit split view",
+    "topicMakePilot": "Make this the topic's pilot"
   },
   "telemetry": {
     "consentTitle": "Help Improve Claude Terminal",
@@ -5377,5 +5392,9 @@
     "workflow": {
       "remoteOption": "{name} (remote, not supported here)"
     }
+  },
+  "ticketSessions": {
+    "unreadable": "Ticket {key} could not be read",
+    "worktreeFailed": "Could not open the ticket's worktree"
   }
 }

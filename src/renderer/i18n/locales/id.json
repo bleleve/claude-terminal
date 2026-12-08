@@ -1008,7 +1008,11 @@
       "cancel": "Batal",
       "draftIntro": "Kerjakan tiket {key}. Ini isinya:",
       "branchFailed": "Gagal pindah ke branch",
-      "noProject": "Tambahkan proyek terlebih dahulu: sesi berjalan di dalam proyek."
+      "noProject": "Tambahkan proyek terlebih dahulu: sesi berjalan di dalam proyek.",
+      "topic": "Topik",
+      "ownTopic": "Miliknya sendiri: {name}",
+      "pilotTopic": "{name} (dengan pilotnya)",
+      "worktree": "Di worktree-nya sendiri, pada"
     }
   },
   "settings": {
@@ -2495,7 +2499,16 @@
       "filterPlaceholder": "Filter menurut kunci atau judul",
       "filterAll": "Semua",
       "filterNone": "Tidak ada tiket yang cocok dengan filter.",
-      "filterClear": "Hapus filter"
+      "filterClear": "Hapus filter",
+      "openSession": "Buka sesi untuk tiket ini, di worktree-nya sendiri",
+      "showSession": "Tampilkan sesinya",
+      "openAll": "Satu sesi per tiket ({count})",
+      "openAllHint": "Setiap tiket tanpa sesi mendapat sesinya sendiri, di worktree-nya sendiri, langsung dimulai",
+      "openAllTitle": "Buka {count} sesi?",
+      "openAllMessage": "Setiap tiket mendapat sesinya sendiri, di worktree git-nya sendiri, di topik ini, dan langsung dimulai. Sesi ini menjadi pilot topik.",
+      "openAllConfirm": "Buka",
+      "opened": "Sesi dibuka: {count}",
+      "openFailed": "Tidak dapat membuka sesi untuk {keys}"
     },
     "tabTickets": "Tiket",
     "mentionTickets": "Tiket"
@@ -3217,7 +3230,8 @@
     "closeTitle": "Tutup topik",
     "closeMessage": "Tutup semua sesi di “{name}” ({count})? Topik berakhir bersama sesi-sesi itu.",
     "closeWorking": "Masih bekerja: {count}.",
-    "closeConfirm": "Tutup semua"
+    "closeConfirm": "Tutup semua",
+    "pilot": "Sesi pilot: merencanakan topik dan menyerahkan setiap tiket ke sesinya sendiri"
   },
   "tabs": {
     "rename": "Ganti nama",
@@ -3245,7 +3259,8 @@
     "openRight": "Buka di kanan",
     "openBelow": "Buka di bawah",
     "removeFromSplit": "Keluarkan dari tampilan terbagi",
-    "exitSplit": "Keluar dari tampilan terbagi"
+    "exitSplit": "Keluar dari tampilan terbagi",
+    "topicMakePilot": "Jadikan pilot topik"
   },
   "telemetry": {
     "consentTitle": "Bantu Tingkatkan Claude Terminal",
@@ -5377,5 +5392,9 @@
     "workflow": {
       "remoteOption": "{name} (jarak jauh, tidak didukung di sini)"
     }
+  },
+  "ticketSessions": {
+    "unreadable": "Tiket {key} tidak dapat dibaca",
+    "worktreeFailed": "Tidak dapat membuka worktree tiket"
   }
 }

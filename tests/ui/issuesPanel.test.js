@@ -413,7 +413,7 @@ describe('starting a session from a ticket', () => {
     { id: 'p-acme', name: 'acme-app', path: '/repo/acme' },
   ];
 
-  async function startSetup({ branchName = null, branches = { local: [], remote: [] } } = {}) {
+  async function startSetup({ branchName = null, branches = { local: [], remote: [] }, worktree = false, topics = null } = {}) {
     await setup();
     panel._reset();
     api.git = {
@@ -431,11 +431,18 @@ describe('starting a session from a ticket', () => {
     }
     deps.getProjects = () => ({ projects: PROJECTS, openedProjectId: 'p-acme' });
     deps.startSession = jest.fn();
+    deps.getTopics = topics ? () => topics : undefined;
     panel.init(deps);
     await panel.loadPanel(root);
     root.querySelector('.issue-row[data-key="#2"]').click();
     await flush();
     root.querySelector('[data-action="start-session"]').click();
+    // In its own worktree by default: these cases are about the other way, a branch checked out in the project.
+    if (!worktree) {
+      const box = root.querySelector('.issues-start-worktree');
+      box.checked = false;
+      box.dispatchEvent(new Event('change'));
+    }
   }
 
   test('the start button only exists when the app can open a session', async () => {
@@ -469,6 +476,31 @@ describe('starting a session from a ticket', () => {
     // Keyed on the ticket, so a second session from it joins the same topic.
     expect(opts.topic).toEqual({ id: expect.stringMatching(/^ticket:fake-.*:#2$/), name: '#2 Document the adapter contract' });
     expect(root.querySelector('.issues-start')).toBeNull();
+  });
+
+  test('in its own worktree by default: a ticket\'s session, on a branch named for it, nothing checked out here', async () => {
+    await startSetup({ worktree: true, branchName: 'ada/2-docs' });
+    const dialog = root.querySelector('.issues-start');
+    expect(dialog.querySelector('.issues-start-worktree').checked).toBe(true);
+    expect(dialog.querySelector('.issues-start-worktree').closest('label').textContent).toContain('ada/2-docs');
+    expect(dialog.querySelector('.issues-start-branch-row').hidden).toBe(true);
+    root.querySelector('[data-action="start-confirm"]').click();
+    await flush();
+    expect(api.git.createBranch).not.toHaveBeenCalled();
+    expect(api.git.checkout).not.toHaveBeenCalled();
+    const [project, opts] = deps.startSession.mock.calls[0];
+    expect(project.id).toBe('p-acme');
+    expect(opts.worktree).toEqual({ ref: 'fake:#2', connectionId: expect.stringMatching(/^fake-/), issue: expect.objectContaining({ key: '#2' }) });
+  });
+
+  test('the topic: its own, or one open, a pilot\'s first', async () => {
+    await startSetup({ worktree: true, topics: [{ id: 'tp1', name: 'Checkout', color: 'green', hasPilot: true }, { id: 'tp2', name: 'Docs', hasPilot: false }] });
+    const select = root.querySelector('.issues-start-topic');
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Its own: #2 Document the adapter contract', 'Checkout (with its pilot)', 'Docs']);
+    select.value = 'tp1';
+    root.querySelector('[data-action="start-confirm"]').click();
+    await flush();
+    expect(deps.startSession.mock.calls[0][1].topic).toEqual({ id: 'tp1', name: 'Checkout', color: 'green' });
   });
 
   test("the tracker's branch is created when git does not have it", async () => {

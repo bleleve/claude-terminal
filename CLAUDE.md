@@ -22,7 +22,7 @@ npm run build:win        # Windows NSIS installer
 npm run build:mac        # macOS DMG
 npm run build:linux      # Linux AppImage
 npm run publish          # Build and publish Windows installer to update server
-npm test                 # Run Jest tests (jsdom, 342 test files)
+npm test                 # Run Jest tests (jsdom, 343 test files)
 npm run test:watch       # Jest in watch mode
 npm run check:docs       # Fail if CLAUDE.md or the README translations have drifted
 npm run lint             # ESLint over main, renderer, shared, MCP servers and scripts
@@ -86,7 +86,7 @@ Electron Main Process (Node.js)
 ├── main.js                          # Bootstrap, lifecycle, single-instance lock, global shortcuts
 ├── src/main/preload.js              # IPC bridge (window.electron_api)
 ├── src/main/preload-quickpicker.js  # Preload for Quick Picker window
-├── src/main/ipc/                    # 40 IPC files, 394 handlers total
+├── src/main/ipc/                    # 40 IPC files, 395 handlers total
 ├── src/main/services/               # 47 services
 ├── src/main/windows/                # 5 window managers
 ├── src/main/utils/                  # 33 utilities
@@ -98,7 +98,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/index.js            # Module loader & initialization
 ├── src/renderer/core/               # DI container, BaseService/Component/Panel, ApiProvider
 ├── src/renderer/state/              # 17 observable state modules
-├── src/renderer/services/           # 30 services + modular markdown renderer + mention sources
+├── src/renderer/services/           # 31 services + modular markdown renderer + mention sources
 ├── src/renderer/ui/components/      # 30 UI components
 ├── src/renderer/ui/panels/          # 27 UI panels
 ├── src/renderer/features/           # Keyboard shortcuts, quick picker, drag-drop
@@ -106,7 +106,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/workflow-fields/    # 14 custom UI fields for workflow nodes
 ├── src/renderer/workflow-triggers/  # 12 trigger types (definition + configurator)
 ├── src/renderer/viewers/            # PDF viewer + 3D (three.js) viewer
-├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (4619 keys each)
+├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (4636 keys each)
 └── src/renderer/utils/              # DOM, color, format, paths, icons, syntax highlighting, editor launch, projectFs (local/remote fs facade), nestedRepos (sub-folder repositories of a folder project and the one picked), focusGuard (keeps the user's focus and caret across a tab update an agent made)
 
 Project Types (Plugin System)
@@ -138,7 +138,7 @@ Remote UI (PWA for mobile)
 | `git.ipc.js` | 74 | Status, branches, pull/push/merge/rebase, clone, stash, cherry-pick, revert, tag, blame, worktree (and what one leaves running: its processes stopped, its Compose stacks taken down, `WorktreeCleanupService`), AI commit message, PR description, inline diff. A `projectPath` that is an `ssh-remote://` URI is resolved through `projectTarget` before any handler runs and refused, in that handler's own result shape, when its profile is unknown or it lies outside every registered project; remote worktrees come back as URIs and are never granted; a remote clone runs on the host and never fetches the local GitHub token, the chat Git tab's session summary and per-session overview, and the repositories in the sub-folders of a project folder that is not one (`git-nested-repos`) |
 | `chat.ipc.js` | 28 | Agent SDK streaming sessions, permissions, interrupt, model/effort/permission-mode switching, per-account model access, tab name generation, fork/rewind, skill/agent generation, session recap, MCP server reconnect |
 | `github.ipc.js` | 25 | OAuth Device Flow, workflow runs, PRs, issues, reviews, GitHub Enterprise, repo search |
-| `issue-trackers.ipc.js` | 18 | Ticket tracker providers and connections (connect with a personal API key, test, disconnect; keys go in, only masked forms come out), plus metadata, issue pages, issue detail, the two writes (update state / assignee / priority, add a comment), and the session ↔ ticket links (`issue-links:*`) |
+| `issue-trackers.ipc.js` | 19 | Ticket tracker providers and connections (connect with a personal API key, test, disconnect; keys go in, only masked forms come out), plus metadata, issue pages, issue detail, the writes (update state / assignee / priority, add a comment, create a ticket in a container), and the session ↔ ticket links (`issue-links:*`) |
 | `dialog.ipc.js` | 24 | Window controls, file/folder dialogs, open in explorer/editor/browser, notifications, updates + release notes, startup, clipboard, the dock badge (`app-set-badge-count`: macOS dock and Linux launchers; Windows shows no number on a taskbar icon, so it is a no-op there). A remote file opens in VS Code, Cursor or Windsurf as `<editor> --remote ssh-remote+<alias or user@host> <path on the host>`, any other editor is refused; `watch-file` on a URI polls its remote stat every 3 s |
 | `workflow.ipc.js` | 19 | Create/list/run/cancel workflows, run logs, diagnose, variables, test node |
 | `remote.ipc.js` | 11 | PIN auth, WS server info/start/stop, notify projects/session/tab/time |
@@ -176,7 +176,7 @@ Remote UI (PWA for mobile)
 | `cloud-shared.js` | - | Helpers shared by the three cloud IPC files |
 | `index.js` | - | Orchestrator - registers all handlers |
 
-**Total: 394 IPC handlers across 40 files.**
+**Total: 395 IPC handlers across 40 files.**
 
 ### Services (`src/main/services/`)
 
@@ -368,6 +368,7 @@ Base class `State.js`: observable, `subscribe()`, batched notifications via `req
 | `WorkflowSchemaCache.js` | Workflow schema cache |
 | `SessionRecapService.js` | Auto-generated session summaries |
 | `AutopilotCrew.js` | The Autopilot's crew (`design/autopilot.md`): the agents that watch topics and pull requests rather than a prompt, so they run where those live. The Mechanic sends a resting chat session the prompt its Git tab drafts for a pull request that needs it (conflicts, a red check, changes requested, a base to bring in), in the background, one at a time, once per state; a red check the base fails too is said and not sent, read from the base's checks rather than guessed. The Ground crew closes a topic's finished sessions (their pull requests all done, one merged, at rest), never its pilot: their tickets moved to Done, their tabs closed, then each worktree cleaned (processes stopped, Compose stacks down, never volumes) and removed, never forced, its branch deleted with `git branch -d`. The pilot, once alone and its work done (tickets all done, or its own pull requests merged), is only ever proposed, in AUTO too. ASK proposes on the topic's card on the board, whatever its column; AUTO closes finished sessions within the hourly cap, not over a result unread nor the tab on screen. Reads pull requests through the board's cache (`MoveBoard.refreshOverviews`, `only` the sessions it watches), and reports to main (`crew-record`, `crew-handled`) so stats, trust ladder, the day's log, the cap and the states already settled are the Navigator's |
+| `TicketSessions.js` | A session per ticket: one chat session on one ticket, in its own git worktree (beside the project, on the tracker's branch name or `key-slug`, reused when it exists), inside a topic, with the ticket linked and its brief as first message. How a topic's **pilot** (the session that planned it, `termData.topicRole`, leading its group with a compass) hands the work out: from its Tickets tab, one ticket or all those without a session, sent at once; and from the Tickets screen, into the topic chosen there, brief left in the composer. A session in no topic becomes the pilot of a new one the first time it hands a ticket out. Each session records its `ticketRef`, saved with the tab |
 | `ProjectTypeExtensionLoader.js` | Renderer side of third-party project types. Returns before the IPC call when `projectTypeExtensionsEnabled` is false, so a machine that has never opted in never looks at the directory, and folds every load failure into one Toast rather than a stack of them. Written not to reject: it runs on the boot path |
 | `TerminalSessionService.js` | Session naming, pins, history |
 | `BuiltinSystemPrompts.js` | Built-in system prompts |
@@ -458,7 +459,7 @@ The dashboard has three sub-views, switched by `_dashViews` and rendered from `D
 ### Internationalization (`src/renderer/i18n/locales/`)
 
 - **Languages:** French (default), English (fallback), Spanish, Indonesian, Simplified Chinese, Brazilian Portuguese (`fr.json`, `en.json`, `es.json`, `id.json`, `zh-CN.json`, `pt-BR.json`)
-- **Keys:** 4619 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
+- **Keys:** 4636 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
 - **Loading:** only `en.json` is bundled eagerly, as the guaranteed-loaded fallback for `t()`; the others are fetched by `initI18n()`
 - **Detection:** auto-detect from `navigator.language`, `DEFAULT_LANGUAGE` is `fr`
 - **Usage:** `t('projects.openFolder')`, `t('key', { count: 5 })`, `data-i18n="..."` for static HTML
@@ -799,7 +800,7 @@ Worker); neither is bundled into the desktop app.
 ## Testing
 
 ```bash
-npm test                    # Run all 342 unit test files (jsdom environment)
+npm test                    # Run all 343 unit test files (jsdom environment)
 npm run test:watch          # Watch mode
 npm run check:docs          # Verify this file and the READMEs still match the tree
 npm run lint                # ESLint (see below)
@@ -808,7 +809,7 @@ npm run test:e2e            # Playwright smoke test against the real Electron ap
 
 ### Unit tests (Jest)
 
-- **Framework:** Jest with jsdom, 342 test files
+- **Framework:** Jest with jsdom, 343 test files
 - **Setup:** `tests/setup.js` mocks `window.electron_nodeModules`, `window.electron_api`, `requestAnimationFrame`
 - **Pattern:** `**/tests/**/*.test.js`
 - **Directories:**

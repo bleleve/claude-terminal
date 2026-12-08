@@ -6857,6 +6857,17 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 }
 .session-tickets-icon:hover { background: var(--bg-hover); color: var(--text-primary); }
 .session-tickets-icon svg { width: 14px; height: 14px; }
+/* The ticket's own session (services/TicketSessions.js): open, or being opened. */
+.session-tickets-has-session { color: var(--accent); }
+.session-tickets-opening::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border-color);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
 
 .session-tickets-muted { color: var(--text-muted); }
 .session-tickets-empty {

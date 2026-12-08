@@ -148,7 +148,7 @@ function topicAfterDrop(own, prev, next, ownGroupSize) {
  * @param {() => void} deps.onRemove
  * @returns {Array<Object>} ContextMenu items, empty for a tab that cannot hold one
  */
-function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove }) {
+function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot = null }) {
   if (!canHoldTopic(termData)) return [];
   const current = normalizeTopic(termData.topic);
   const others = topics.filter(tp => !current || tp.id !== current.id).slice(0, MENU_TOPICS_MAX);
@@ -160,12 +160,22 @@ function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove }) {
   }));
   items.push({ label: t('tabs.topicNew'), icon, onClick: onNew });
   if (current) {
+    // The session that runs the topic: the one that cut it into tickets.
+    if (onPilot && termData.topicRole !== 'pilot') items.push({ label: t('tabs.topicMakePilot'), icon: PILOT_ICON, onClick: onPilot });
     items.push({ label: t('tabs.topicRemove', { name: current.name }), icon, onClick: onRemove });
   }
   return items;
 }
 
+/**
+ * The pilot's mark: a compass. One session per topic may be its pilot, the
+ * one that plans it and hands each ticket to a session of its own
+ * (services/TicketSessions.js); it leads its group in the tab bar.
+ */
+const PILOT_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>';
+
 module.exports = {
+  PILOT_ICON,
   NAME_MAX,
   COLORS,
   pickColor,

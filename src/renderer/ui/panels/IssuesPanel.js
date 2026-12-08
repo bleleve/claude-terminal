@@ -680,6 +680,9 @@ function openStart(anchor) {
   }
   const ordered = projects.slice().sort((a, b) => (b.id === openedProjectId) - (a.id === openedProjectId));
   const started = startedStateFor(issue);
+  // Its own topic, as before, or one already open: a pilot's, to work beside its other tickets.
+  const own = ticketTopic(state.connection.id, issue);
+  const topics = (deps.getTopics?.() || []).filter((tp) => tp.id !== own?.id);
   const canMove = canWrite('state') && started && !['started', 'done', 'canceled'].includes(issue.state.category);
   const el = document.createElement('div');
   el.className = 'issues-menu issues-start';
@@ -690,7 +693,16 @@ function openStart(anchor) {
       <span>${escapeHtml(t('tickets.start.project'))}</span>
       <select class="issues-start-project">${ordered.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.path)}</option>`).join('')}</select>
     </label>
-    ${issue.branchName ? `<label class="issues-start-check"><input type="checkbox" class="issues-start-branch" checked>
+    ${topics.length ? `<label class="issues-start-field">
+      <span>${escapeHtml(t('tickets.start.topic'))}</span>
+      <select class="issues-start-topic">
+        <option value="">${escapeHtml(t('tickets.start.ownTopic', { name: own?.name || issue.key }))}</option>
+        ${topics.map((tp) => `<option value="${escapeHtml(tp.id)}">${escapeHtml(tp.hasPilot ? t('tickets.start.pilotTopic', { name: tp.name }) : tp.name)}</option>`).join('')}
+      </select>
+    </label>` : ''}
+    <label class="issues-start-check"><input type="checkbox" class="issues-start-worktree" checked>
+      <span>${escapeHtml(t('tickets.start.worktree'))} <code>${escapeHtml(require('../../services/TicketSessions').branchFor(issue))}</code></span></label>
+    ${issue.branchName ? `<label class="issues-start-check issues-start-branch-row" hidden><input type="checkbox" class="issues-start-branch" checked>
       <span>${escapeHtml(t('tickets.start.createBranch'))} <code>${escapeHtml(issue.branchName)}</code></span></label>` : ''}
     ${canMove ? `<label class="issues-start-check"><input type="checkbox" class="issues-start-move" checked>
       <span>${escapeHtml(t('tickets.start.moveTo', { state: started.name }))}</span></label>` : ''}
@@ -699,6 +711,11 @@ function openStart(anchor) {
       <button type="button" class="btn-sm issues-primary" data-action="start-confirm">${escapeHtml(t('tickets.start.start'))}</button>
       <button type="button" class="btn-sm btn-secondary" data-action="start-cancel">${escapeHtml(t('tickets.start.cancel'))}</button>
     </div>`;
+  // In its own worktree the branch is the worktree's; checking it out here is the other way.
+  el.querySelector('.issues-start-worktree').addEventListener('change', (e) => {
+    const row = el.querySelector('.issues-start-branch-row');
+    if (row) row.hidden = e.target.checked;
+  });
   root.querySelector('.issues-panel').appendChild(el);
   const panelBox = root.querySelector('.issues-panel').getBoundingClientRect();
   const box = anchor.getBoundingClientRect();
@@ -719,8 +736,10 @@ async function confirmStart() {
   if (!el || !issue) return;
   const { projects } = deps.getProjects();
   const project = projects.find((p) => p.id === el.querySelector('.issues-start-project').value);
-  const wantBranch = !!el.querySelector('.issues-start-branch')?.checked;
+  const wantWorktree = !!el.querySelector('.issues-start-worktree')?.checked;
+  const wantBranch = !wantWorktree && !!el.querySelector('.issues-start-branch')?.checked;
   const wantMove = !!el.querySelector('.issues-start-move')?.checked;
+  const topicId = el.querySelector('.issues-start-topic')?.value || '';
   closeStart();
   if (!project) return;
 
@@ -745,12 +764,14 @@ async function confirmStart() {
       forDraft = { ...issue, ...moved }; // the draft says where the ticket is now
     }
   }
+  const chosen = topicId ? (deps.getTopics?.() || []).find((tp) => tp.id === topicId) : null;
   deps.startSession(project, {
     draftPrompt: `${t('tickets.start.draftIntro', { key: issue.key })}\n\n${issueAsText(forDraft)}`,
     initialTickets: [{ ref: issue.ref, connectionId: state.connection.id, title: issue.title }],
     // Named after the ticket and keyed on it: a second session started from
-    // the same ticket joins the first one's topic.
-    topic: ticketTopic(state.connection.id, issue),
+    // the same ticket joins the first one's topic. Or the topic chosen.
+    topic: chosen ? { id: chosen.id, name: chosen.name, ...(chosen.color ? { color: chosen.color } : {}) } : ticketTopic(state.connection.id, issue),
+    worktree: wantWorktree ? { ref: issue.ref, connectionId: state.connection.id, issue: forDraft } : null,
   });
 }
 

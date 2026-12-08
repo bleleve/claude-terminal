@@ -189,6 +189,23 @@ describe('saving a tab topic', () => {
     expect(inTopic.topic).toEqual({ id: 'topic-1', name: 'Export' });
     expect(outside).not.toHaveProperty('topic');
   });
+
+  test("the pilot's role and a ticket session's ticket are saved; a role outside a topic is not", async () => {
+    terminalsState.set({
+      terminals: new Map([
+        ['chat-a', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, topicRole: 'pilot' }],
+        ['chat-b', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, ticketRef: 'linear:ENG-12' }],
+        ['chat-c', { project, mode: 'chat', topicRole: 'pilot' }],
+      ]),
+      activeTerminal: 'chat-a',
+    });
+    await service.saveTerminalSessionsImmediate();
+    const [pilot, worker, loose] = savedFile().projects.p1.tabs;
+    expect(pilot.topicRole).toBe('pilot');
+    expect(worker.ticketRef).toBe('linear:ENG-12');
+    expect(worker).not.toHaveProperty('topicRole');
+    expect(loose).not.toHaveProperty('topicRole');
+  });
 });
 
 describe('saving synchronously when the app quits', () => {

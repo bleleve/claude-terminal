@@ -1,0 +1,145 @@
+/**
+ * A session per ticket (services/TicketSessions.js): its branch, its worktree
+ * (reused when it exists), what it is told first, and how a session hands
+ * its tickets out, becoming its topic's pilot. TerminalManager and the bridge
+ * are faked; the tabs' state is real.
+ */
+
+jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({
+  createTerminal: jest.fn(),
+  newTopicFromTab: jest.fn(),
+  setTopicPilot: jest.fn(),
+  pilotOf: jest.fn(() => null),
+  revealTab: jest.fn(),
+}));
+
+const TicketSessions = require('../../src/renderer/services/TicketSessions');
+const TM = require('../../src/renderer/ui/components/TerminalManager');
+const { terminalsState, getTerminal } = require('../../src/renderer/state/terminals.state');
+const projects = require('../../src/renderer/state/projects.state');
+
+const project = { id: 'p1', name: 'acme', path: '/code/acme' };
+const issue = (over = {}) => ({ key: 'ENG-12', ref: 'linear:ENG-12', title: 'Fix the éxport: CSV!', url: 'https://linear.app/x/ENG-12', state: { name: 'Todo', category: 'todo' }, ...over });
+let api;
+let nextId;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  nextId = 100;
+  projects.projectsState.set({ projects: [project], folders: [], rootOrder: [] });
+  terminalsState.set({ terminals: new Map([[1, { project, mode: 'chat', status: 'ready', name: 'Pilot', claudeSessionId: 's1' }]]), activeTerminal: 1 });
+  TM.createTerminal.mockImplementation(async (proj, opts) => {
+    const id = nextId++;
+    const terminals = new Map(terminalsState.get().terminals);
+    terminals.set(id, { project: proj, mode: 'chat', status: 'ready', name: opts.name, ...(opts.topic ? { topic: opts.topic } : {}) });
+    terminalsState.set({ terminals });
+    return id;
+  });
+  api = {
+    git: {
+      worktreeList: jest.fn(async () => ({ success: true, worktrees: [{ path: '/code/acme', branch: 'main' }] })),
+      branches: jest.fn(async () => ({ local: ['main'], remote: ['origin/main'] })),
+      worktreeCreate: jest.fn(async () => ({ success: true })),
+    },
+    issueTrackers: { getIssue: jest.fn(async (_c, key) => ({ ok: true, issue: issue({ key, ref: `linear:${key}` }) })) },
+  };
+  window.electron_api = api;
+});
+
+describe('a ticket\'s branch and worktree', () => {
+  test('the tracker\'s branch name wins; otherwise the key and a plain slug of the title', () => {
+    expect(TicketSessions.branchFor(issue({ branchName: 'ada/eng-12-export' }))).toBe('ada/eng-12-export');
+    expect(TicketSessions.branchFor(issue())).toBe('eng-12-fix-the-export-csv');
+  });
+
+  test('beside the project, as the "New worktree" modal puts it', () => {
+    expect(TicketSessions.worktreePathFor(project, 'ada/eng-12')).toBe('/code/acme-ada-eng-12');
+  });
+
+  test('a worktree already on the branch is reused; an existing branch is checked out, never recreated', async () => {
+    api.git.worktreeList.mockResolvedValueOnce({ success: true, worktrees: [{ path: '/code/acme-old', branch: 'eng-12-x' }] });
+    expect(await TicketSessions.ensureWorktree(project, 'eng-12-x')).toBe('/code/acme-old');
+    expect(api.git.worktreeCreate).not.toHaveBeenCalled();
+
+    api.git.branches.mockResolvedValueOnce({ local: ['main', 'eng-12-x'], remote: [] });
+    await TicketSessions.ensureWorktree(project, 'eng-12-x');
+    expect(api.git.worktreeCreate).toHaveBeenLastCalledWith({ projectPath: '/code/acme', worktreePath: '/code/acme-eng-12-x', branch: 'eng-12-x' });
+
+    await TicketSessions.ensureWorktree(project, 'eng-13-y');
+    expect(api.git.worktreeCreate).toHaveBeenLastCalledWith({ projectPath: '/code/acme', worktreePath: '/code/acme-eng-13-y', newBranch: 'eng-13-y' });
+
+    api.git.worktreeCreate.mockResolvedValueOnce({ success: false, error: 'fatal: not a git repository' });
+    await expect(TicketSessions.ensureWorktree(project, 'eng-14')).rejects.toThrow('fatal: not a git repository');
+  });
+});
+
+describe('launching a ticket\'s session', () => {
+  test('in its worktree, in the topic, the ticket linked, its brief sent, in the background', async () => {
+    const topic = { id: 'tp1', name: 'Checkout', color: 'blue' };
+    const res = await TicketSessions.launch({ project, topic, connectionId: 'c1', ref: 'linear:ENG-12' });
+    expect(res).toEqual({ id: 100, dir: '/code/acme-eng-12-fix-the-export-csv', branch: 'eng-12-fix-the-export-csv' });
+    const [proj, opts] = TM.createTerminal.mock.calls[0];
+    expect(proj).toBe(project);
+    expect(opts).toMatchObject({ mode: 'chat', cwd: '/code/acme-eng-12-fix-the-export-csv', name: 'ENG-12 Fix the éxport: CSV!', nameCustom: true, topic, background: true,
+      initialTickets: [{ ref: 'linear:ENG-12', connectionId: 'c1', title: 'Fix the éxport: CSV!' }] });
+    expect(opts.draftPrompt).toBeUndefined();
+    expect(opts.initialPrompt).toContain('This session works on ticket ENG-12 alone, one of the sessions of the topic "Checkout".');
+    expect(opts.initialPrompt).toContain('`/code/acme-eng-12-fix-the-export-csv`, on the branch `eng-12-fix-the-export-csv`');
+    expect(opts.initialPrompt).toContain('open a pull request');
+    expect(opts.initialPrompt).toContain('ENG-12: Fix the éxport: CSV!');
+    // What the topic's crew and the pilot read to know who works on what.
+    expect(getTerminal(100).ticketRef).toBe('linear:ENG-12');
+  });
+
+  test('left in the composer when asked, without a worktree when asked', async () => {
+    await TicketSessions.launch({ project, topic: null, connectionId: 'c1', ref: 'linear:ENG-12', worktree: false, send: false });
+    const opts = TM.createTerminal.mock.calls[0][1];
+    expect(opts.cwd).toBeUndefined();
+    expect(opts.initialPrompt).toBeUndefined();
+    expect(opts.draftPrompt).toContain('This session works on ticket ENG-12 alone.');
+    expect(api.git.worktreeCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('from a session\'s Tickets tab', () => {
+  const links = [{ ref: 'linear:ENG-12', connectionId: 'c1' }, { ref: 'linear:ENG-13', connectionId: 'c1' }];
+
+  test('a session in no topic makes one, as its pilot, then hands each ticket out', async () => {
+    TM.newTopicFromTab.mockImplementation(async (id) => {
+      const topic = { id: 'tp-new', name: 'Checkout', color: 'blue' };
+      const terminals = new Map(terminalsState.get().terminals);
+      terminals.set(id, { ...terminals.get(id), topic, topicRole: 'pilot' });
+      terminalsState.set({ terminals });
+      return topic;
+    });
+    const res = await TicketSessions.forTab(() => 1).open(links);
+    expect(TM.newTopicFromTab).toHaveBeenCalledWith(1);
+    expect(res).toEqual({ opened: 2, failed: [] });
+    expect(TM.createTerminal.mock.calls.map(([, o]) => [o.name.split(' ')[0], o.topic.id])).toEqual([['ENG-12', 'tp-new'], ['ENG-13', 'tp-new']]);
+  });
+
+  test('no name given for the topic: nothing opens', async () => {
+    TM.newTopicFromTab.mockResolvedValue(null);
+    expect(await TicketSessions.forTab(() => 1).open(links)).toEqual({ opened: 0, failed: [] });
+    expect(TM.createTerminal).not.toHaveBeenCalled();
+  });
+
+  test('in a topic with no pilot it becomes the pilot; a ticket already worked on is skipped; failures are reported', async () => {
+    const topic = { id: 'tp1', name: 'Checkout', color: 'blue' };
+    terminalsState.set({ terminals: new Map([
+      [1, { project, mode: 'chat', status: 'ready', name: 'Pilot', topic }],
+      [2, { project, mode: 'chat', status: 'ready', name: 'ENG-12', topic, ticketRef: 'linear:ENG-12' }],
+    ]) });
+    api.git.worktreeCreate.mockResolvedValueOnce({ success: false, error: 'fatal: invalid reference' });
+    const sessions = TicketSessions.forTab(() => 1);
+    expect(sessions.sessionFor('linear:ENG-12')).toBe(2);
+    const res = await sessions.open([...links, { ref: 'linear:ENG-14', connectionId: 'c1' }]);
+    expect(TM.setTopicPilot).toHaveBeenCalledWith(1);
+    expect(res.opened).toBe(1);
+    expect(res.failed).toEqual([{ key: 'ENG-13', error: 'fatal: invalid reference' }]);
+    expect(TM.createTerminal.mock.calls.map(([, o]) => o.name.split(' ')[0])).toEqual(['ENG-14']);
+
+    sessions.reveal('2');
+    expect(TM.revealTab).toHaveBeenCalledWith(2);
+  });
+});
