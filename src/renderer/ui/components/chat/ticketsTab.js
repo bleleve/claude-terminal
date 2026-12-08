@@ -78,6 +78,7 @@ function createTicketsTab(deps) {
   let menu = null; // { ref } of the open state menu
   const announced = new Set(); // suggestions already handed to ChatView for a card
   let recap = null; // { ref, text } while a recap comment is being written
+  const opening = new Set(); // refs whose session is being opened
   let suggestionListener = null;
 
   // The filter bar over the session's tickets: text on key and title, and a
@@ -214,6 +215,46 @@ function createTicketsTab(deps) {
 
   // ── Rendering ──
 
+  /**
+   * The ticket's own session (services/TicketSessions.js): open one, in its
+   * worktree and this tab's topic, or show the one already working on it.
+   */
+  function sessionButtonHtml(l) {
+    const sessions = deps.ticketSessions;
+    if (!sessions || opening.has(l.ref)) return opening.has(l.ref) ? '<span class="session-tickets-icon session-tickets-opening" aria-hidden="true"></span>' : '';
+    const tabId = sessions.sessionFor(l.ref);
+    if (tabId != null) {
+      return `<button type="button" class="session-tickets-icon session-tickets-has-session" data-action="show-session" data-tab-id="${escapeHtml(String(tabId))}" title="${escapeHtml(t('chat.tickets.showSession'))}" aria-label="${escapeHtml(t('chat.tickets.showSession'))}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/></svg>
+        </button>`;
+    }
+    return `<button type="button" class="session-tickets-icon" data-action="open-session" data-ref="${escapeHtml(l.ref)}" title="${escapeHtml(t('chat.tickets.openSession'))}" aria-label="${escapeHtml(t('chat.tickets.openSession'))}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16l13-8z"/></svg>
+        </button>`;
+  }
+
+  /** The linked tickets no session of the topic works on yet. */
+  function withoutSession() {
+    const sessions = deps.ticketSessions;
+    return sessions ? linked().filter((l) => sessions.sessionFor(l.ref) == null && !opening.has(l.ref)) : [];
+  }
+
+  /** Open sessions for these tickets, say what happened, redraw. */
+  async function openSessions(list) {
+    if (!list.length) return;
+    list.forEach((l) => opening.add(l.ref));
+    if (visible) render();
+    const res = await deps.ticketSessions.open(list.map((l) => ({ ref: l.ref, connectionId: l.connectionId, title: l.title })))
+      .finally(() => list.forEach((l) => opening.delete(l.ref)));
+    if (destroyed) return;
+    if (res.failed.length) {
+      deps.showToast({ type: 'error', title: t('chat.tickets.openFailed', { keys: res.failed.map((f) => f.key).join(', ') }), message: res.failed[0].error });
+    } else if (res.opened > 1) {
+      deps.showToast({ type: 'success', title: t('chat.tickets.opened', { count: res.opened }) });
+    }
+    if (visible) render();
+  }
+
   function rowHtml(l, depth = 0, last = false) {
     const hit = issues.get(l.ref);
     const conn = connectionFor(l);
@@ -246,6 +287,7 @@ function createTicketsTab(deps) {
         ${issue && provider?.capabilities?.write?.includes('comment') && deps.buildRecap ? `<button type="button" class="session-tickets-icon" data-action="recap" data-ref="${escapeHtml(l.ref)}" title="${escapeHtml(t('chat.tickets.recap'))}" aria-label="${escapeHtml(t('chat.tickets.recap'))}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         </button>` : ''}
+        ${sessionButtonHtml(l)}
         <button type="button" class="session-tickets-icon" data-action="unlink" data-ref="${escapeHtml(l.ref)}" title="${escapeHtml(t('chat.tickets.unlink'))}" aria-label="${escapeHtml(t('chat.tickets.unlink'))}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
@@ -444,6 +486,7 @@ function createTicketsTab(deps) {
         <div class="session-tickets-head">
           <h4 class="session-tickets-heading">${escapeHtml(t('chat.tickets.title'))} <span class="session-tickets-count">${countText(rows)}</span></h4>
           <button type="button" class="session-tickets-icon${refreshing ? ' spinning' : ''}" data-action="refresh" title="${escapeHtml(t('common.refresh'))}" aria-label="${escapeHtml(t('common.refresh'))}">${REFRESH_ICON}</button>
+          ${withoutSession().length > 1 ? `<button type="button" class="btn-sm btn-secondary" data-action="open-sessions" title="${escapeHtml(t('chat.tickets.openAllHint'))}">${escapeHtml(t('chat.tickets.openAll', { count: withoutSession().length }))}</button>` : ''}
           <button type="button" class="btn-sm btn-secondary" data-action="toggle-search">${escapeHtml(t('chat.tickets.link'))}</button>
         </div>
         ${searching ? `
@@ -583,6 +626,24 @@ function createTicketsTab(deps) {
         break;
       case 'link-parent':
         linkParent(ref);
+        break;
+      case 'open-session': {
+        const l = linked().find((x) => x.ref === ref);
+        if (l) openSessions([l]);
+        break;
+      }
+      case 'open-sessions': {
+        const list = withoutSession();
+        const { showConfirm } = require('../Modal');
+        showConfirm({
+          title: t('chat.tickets.openAllTitle', { count: list.length }),
+          message: t('chat.tickets.openAllMessage', { count: list.length }),
+          confirmLabel: t('chat.tickets.openAllConfirm'),
+        }).then((yes) => { if (yes && !destroyed) openSessions(list); });
+        break;
+      }
+      case 'show-session':
+        deps.ticketSessions?.reveal(el.dataset.tabId);
         break;
       case 'open': {
         const url = issues.get(ref)?.issue?.url || contextParents.get(ref)?.issue?.url;

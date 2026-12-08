@@ -576,3 +576,69 @@ describe('@tickets mention source', () => {
     expect(text).toContain('&lt;/ticket>');
   });
 });
+
+describe("a session per ticket, from this session's tickets", () => {
+  function sessionsFake({ existing = {} } = {}) {
+    return {
+      sessionFor: jest.fn((ref) => existing[ref] ?? null),
+      open: jest.fn(async (links) => ({ opened: links.length, failed: [] })),
+      reveal: jest.fn(),
+    };
+  }
+
+  async function linkedTab(ticketSessions, refs = ['fake:#1', 'fake:#2', 'fake:#3']) {
+    const tab = makeTab({ ticketSessions });
+    await tab.probe();
+    for (const ref of refs) await tab.linkTicket({ ref, connectionId: conn.id, title: ref }, 'manual');
+    tab.show();
+    await flush();
+    return tab;
+  }
+
+  test('each ticket opens its own session, or shows the one already on it', async () => {
+    const sessions = sessionsFake({ existing: { 'fake:#2': 7 } });
+    await linkedTab(sessions);
+    const row = (ref) => document.querySelector(`.session-tickets-row[data-ref="${ref}"]`);
+    expect(row('fake:#1').querySelector('[data-action="open-session"]')).not.toBeNull();
+    expect(row('fake:#2').querySelector('[data-action="open-session"]')).toBeNull();
+    row('fake:#2').querySelector('[data-action="show-session"]').click();
+    expect(sessions.reveal).toHaveBeenCalledWith('7');
+
+    row('fake:#1').querySelector('[data-action="open-session"]').click();
+    await flush();
+    expect(sessions.open).toHaveBeenCalledWith([{ ref: 'fake:#1', connectionId: conn.id, title: 'fake:#1' }]);
+  });
+
+  test('"a session per ticket" for those without one, after asking', async () => {
+    const sessions = sessionsFake({ existing: { 'fake:#2': 7 } });
+    await linkedTab(sessions);
+    const button = document.querySelector('[data-action="open-sessions"]');
+    expect(button.textContent).toBe('A session per ticket (2)');
+    const Modal = require('../../src/renderer/ui/components/Modal');
+    const confirm = jest.spyOn(Modal, 'showConfirm').mockResolvedValue(true);
+    button.click();
+    await flush();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Open 2 sessions?' }));
+    expect(sessions.open.mock.calls[0][0].map((l) => l.ref)).toEqual(['fake:#1', 'fake:#3']);
+    confirm.mockRestore();
+  });
+
+  test('a failure is said with the tickets it hit', async () => {
+    const sessions = sessionsFake();
+    sessions.open.mockResolvedValue({ opened: 0, failed: [{ key: '#1', error: 'fatal: a branch named x already exists' }] });
+    const showToast = jest.fn();
+    const tab = makeTab({ ticketSessions: sessions, showToast });
+    await tab.probe();
+    await tab.linkTicket({ ref: 'fake:#1', connectionId: conn.id, title: 'x' }, 'manual');
+    tab.show();
+    await flush();
+    document.querySelector('[data-action="open-session"]').click();
+    await flush();
+    expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', title: 'Could not open a session for #1', message: 'fatal: a branch named x already exists' }));
+  });
+
+  test('without the launcher (a tab not in the app), no session buttons', async () => {
+    await linkedTab(null, ['fake:#1', 'fake:#2']);
+    expect(document.querySelector('[data-action="open-session"], [data-action="open-sessions"]')).toBeNull();
+  });
+});

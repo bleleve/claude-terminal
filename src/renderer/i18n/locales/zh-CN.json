@@ -1008,7 +1008,11 @@
       "cancel": "取消",
       "draftIntro": "处理工单 {key}。内容如下：",
       "branchFailed": "无法切换到该分支",
-      "noProject": "请先添加项目：会话需要在项目中运行。"
+      "noProject": "请先添加项目：会话需要在项目中运行。",
+      "topic": "主题",
+      "ownTopic": "自己的：{name}",
+      "pilotTopic": "{name}（含领航会话）",
+      "worktree": "在独立的工作树中，分支"
     }
   },
   "settings": {
@@ -2495,7 +2499,16 @@
       "filterPlaceholder": "按编号或标题筛选",
       "filterAll": "全部",
       "filterNone": "没有符合筛选条件的工单。",
-      "filterClear": "清除筛选"
+      "filterClear": "清除筛选",
+      "openSession": "为此工单打开会话，在其独立的工作树中",
+      "showSession": "显示其会话",
+      "openAll": "每个工单一个会话（{count}）",
+      "openAllHint": "每个没有会话的工单都会获得自己的会话，在独立的工作树中，立即开始",
+      "openAllTitle": "打开 {count} 个会话？",
+      "openAllMessage": "每个工单都会在此主题中获得自己的会话，位于独立的 git 工作树中，并立即开始。此会话将成为主题的领航会话。",
+      "openAllConfirm": "打开",
+      "opened": "已打开的会话：{count}",
+      "openFailed": "无法为 {keys} 打开会话"
     },
     "tabTickets": "工单",
     "mentionTickets": "工单"
@@ -3217,7 +3230,8 @@
     "closeTitle": "关闭主题",
     "closeMessage": "关闭“{name}”中的全部会话（{count} 个）？主题将随之结束。",
     "closeWorking": "仍在工作：{count} 个。",
-    "closeConfirm": "全部关闭"
+    "closeConfirm": "全部关闭",
+    "pilot": "领航会话：规划主题，并把每个工单交给各自的会话"
   },
   "tabs": {
     "rename": "重命名",
@@ -3245,7 +3259,8 @@
     "openRight": "在右侧打开",
     "openBelow": "在下方打开",
     "removeFromSplit": "从拆分视图中移除",
-    "exitSplit": "退出拆分视图"
+    "exitSplit": "退出拆分视图",
+    "topicMakePilot": "设为主题的领航会话"
   },
   "telemetry": {
     "consentTitle": "帮助改进Claude Terminal",
@@ -5363,5 +5378,9 @@
     "workflow": {
       "remoteOption": "{name}（远程，此处不支持）"
     }
+  },
+  "ticketSessions": {
+    "unreadable": "无法读取工单 {key}",
+    "worktreeFailed": "无法打开工单的工作树"
   }
 }
