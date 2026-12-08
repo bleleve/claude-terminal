@@ -34,6 +34,8 @@ function proposalSummary(p) {
   if (prop.decision === 'answer') return Object.values(prop.answers || {}).join(' · ');
   if (prop.decision === 'approve') return t('autopilot.proposal.approve');
   if (prop.decision === 'land') return t('autopilot.proposal.land', { topic: prop.topic || '' });
+  if (prop.decision === 'finish') return t('autopilot.proposal.finish', { topic: prop.topic || '' });
+  if (prop.decision === 'close-pilot') return t('autopilot.proposal.closePilot', { topic: prop.topic || '' });
   if (prop.decision === 'send') return t(`autopilot.mechanic.${prop.code}`, { session: prop.session || '', check: prop.check || 'CI', base: prop.base || 'main' });
   return t('autopilot.proposal.revise', { feedback: prop.feedback || '' });
 }
@@ -48,11 +50,18 @@ function proposalSteps(p) {
   const prop = p?.proposal;
   // The Mechanic's: which pull request the prompt is about.
   if (prop?.decision === 'send' && prop.pr) return [`#${prop.pr.number} ${prop.pr.title || ''}`.trim()];
-  if (prop?.decision !== 'land') return [];
+  if (!['land', 'finish', 'close-pilot'].includes(prop?.decision)) return [];
   const steps = [];
+  // Why a pilot can go: its tickets are done, or its own pull requests merged.
+  if (prop.why) steps.push(t(prop.why === 'prs' ? 'autopilot.land.pilotWhyPrs' : 'autopilot.land.pilotWhyTickets'));
+  // A finished session is named: they are the tabs about to close.
+  if (Array.isArray(prop.sessions) && prop.decision === 'finish') steps.push(t('autopilot.land.sessionNames', { names: prop.sessions.join(', ') }));
   if (prop.tickets?.length) steps.push(t('autopilot.land.tickets', { keys: prop.tickets.join(', ') }));
-  if (prop.sessions) steps.push(t('autopilot.land.sessions', { count: prop.sessions }));
-  if (prop.worktrees) steps.push(t('autopilot.land.worktrees', { count: prop.worktrees }));
+  if (typeof prop.sessions === 'number') steps.push(t('autopilot.land.sessions', { count: prop.sessions }));
+  if (prop.worktrees) {
+    steps.push(t('autopilot.land.worktrees', { count: prop.worktrees }));
+    if (prop.decision !== 'land') steps.push(t('autopilot.land.cleanup'));
+  }
   if (prop.kept) steps.push(t('autopilot.land.kept', { count: prop.kept }));
   return steps;
 }
@@ -66,6 +75,8 @@ function proposalDetail(p) {
 function heldText(p) {
   if (p?.held?.reason === 'gate') return t('autopilot.held.gate', { gate: t(`autopilot.gate.${p.held.gate}`) });
   if (p?.held?.reason === 'cap') return t('autopilot.held.cap', { agent: agentLabel(p), count: p.held.cap });
+  if (p?.held?.reason === 'active') return t('autopilot.held.active');
+  if (p?.held?.reason === 'pilot') return t('autopilot.held.pilot');
   if (p?.held?.reason === 'unread') return t('autopilot.held.unread');
   return '';
 }

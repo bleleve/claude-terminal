@@ -114,6 +114,8 @@ contextBridge.exposeInMainWorld('electron_api', {
     worktreeList: (params) => ipcRenderer.invoke('git-worktree-list', params),
     worktreeCreate: (params) => ipcRenderer.invoke('git-worktree-create', params),
     worktreeRemove: (params) => ipcRenderer.invoke('git-worktree-remove', params),
+    worktreeStopProcesses: (params) => ipcRenderer.invoke('git-worktree-stop-processes', params),
+    worktreeComposeDown: (params) => ipcRenderer.invoke('git-worktree-compose-down', params),
     worktreeLock: (params) => ipcRenderer.invoke('git-worktree-lock', params),
     worktreeUnlock: (params) => ipcRenderer.invoke('git-worktree-unlock', params),
     worktreePrune: (params) => ipcRenderer.invoke('git-worktree-prune', params),

@@ -4724,7 +4724,17 @@
       "removed": "Worktrees removidos: {count}",
       "moved": "{keys} movidos para Done",
       "keptDirs": "Mantidos: {dirs}",
-      "ticketErrors": "Não foi possível mover {keys}"
+      "ticketErrors": "Não foi possível mover {keys}",
+      "sessionNames": "Sessões: {names}",
+      "cleanup": "Seus processos, stacks Docker e branches mesclados também vão",
+      "pilotWhyTickets": "Seus tickets estão todos feitos",
+      "pilotWhyPrs": "Suas pull requests estão mescladas",
+      "finishedTitle": "{agent} fechou as sessões concluídas de {topic}",
+      "pilotTitle": "{agent} fechou a piloto de {topic}",
+      "processes": "Processos parados: {count}",
+      "stacks": "Stacks Docker paradas: {names}",
+      "branches": "Branches apagados: {count}",
+      "branchesKept": "Branches mantidos (não mesclados aqui): {names}"
     },
     "mechanic": {
       "conflicts": "Pedir a {session} que resolva os conflitos com {base}",
@@ -4749,7 +4759,9 @@
     "held": {
       "gate": "Espera por você: isto envolve {gate}",
       "cap": "Espera por você: {agent} já respondeu sozinho {count} vezes nesta hora",
-      "unread": "Espera por você: há um resultado ainda não lido"
+      "unread": "Espera por você: há um resultado ainda não lido",
+      "active": "Espera por você: é a aba na tela",
+      "pilot": "Fechar uma piloto sempre se confirma"
     },
     "gate": {
       "security": "segurança",
@@ -4820,7 +4832,9 @@
       "dismissTitle": "Não é o que eu responderia: a solicitação continua minha",
       "approve": "Aprovar o plano",
       "revise": "Revisar o plano: {feedback}",
-      "land": "Pousar {topic}"
+      "land": "Pousar {topic}",
+      "finish": "Fechar as sessões concluídas de {topic}",
+      "closePilot": "Fechar a piloto de {topic}"
     }
   },
   "automation": {
