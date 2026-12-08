@@ -248,3 +248,24 @@ describe('the journal', () => {
   });
 });
 
+
+describe('agent files: the same shape Claude Code reads', () => {
+  test('front matter and body, quotes dropped, a body with no header is all instructions', () => {
+    expect(A.parseAgentFile('﻿---\nname: "Strict"\ndescription: Reviews plans: hard\nmodel: opus\n---\n\nRefuse plans without tests.\n'))
+      .toEqual({ name: 'Strict', description: 'Reviews plans: hard', model: 'opus', instructions: 'Refuse plans without tests.' });
+    expect(A.parseAgentFile('Just do it.')).toEqual({ name: '', description: '', model: '', instructions: 'Just do it.' });
+    expect(A.parseAgentFile(null).instructions).toBe('');
+  });
+
+  test('written then read back unchanged; no model line means the session\'s model', () => {
+    const file = { name: 'Navigator', description: 'Answers like you', model: 'claude-haiku-4-5', instructions: 'Answer.' };
+    expect(A.parseAgentFile(A.agentFileText(file))).toEqual(file);
+    expect(A.agentFileText({ ...file, model: '' })).not.toMatch(/model:/);
+    expect(A.parseAgentFile(A.templateAgentFile('navigator', { name: 'Navigator' })).instructions).toBe(A.TEMPLATES.navigator.instructions.trim());
+  });
+
+  test('a reference is a file name, never a path', () => {
+    for (const ok of ['strict', 'code-reviewer', 'a.b_c']) expect(A.AGENT_REF.test(ok)).toBe(true);
+    for (const bad of ['../x', 'a/b', '.hidden', '', 'a\\b']) expect(A.AGENT_REF.test(bad)).toBe(false);
+  });
+});

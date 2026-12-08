@@ -137,17 +137,63 @@ function normalizeAgent(raw) {
   const template = raw.template && TEMPLATES[raw.template] ? raw.template : null;
   // A template's kinds are the template's; the user's own agent takes prompts.
   const kinds = template ? [] : Array.isArray(raw.kinds) ? raw.kinds.filter((k) => PROMPT_KINDS.includes(k)) : [];
+  // A custom agent is one of the user's own agents (Capacités > Agents), by
+  // its file name: its instructions and model are read from that file each
+  // time it proposes. Older ones carried their instructions inline.
+  const agentRef = AGENT_REF.test(str(raw.agentRef, 120)) ? str(raw.agentRef, 120) : '';
   const agent = {
     id,
     template,
-    name: str(raw.name, NAME_MAX),
+    name: str(raw.name, NAME_MAX) || agentRef,
     instructions: str(raw.instructions, INSTRUCTIONS_MAX),
     kinds: kinds.length ? [...new Set(kinds)] : (template ? [...TEMPLATES[template].kinds] : []),
     enabled: raw.enabled === true,
     mode: MODES.includes(raw.mode) ? raw.mode : 'ask',
   };
-  if (!template && (!agent.name || !agent.instructions || !agent.kinds.length)) return null;
+  if (agentRef && !template) agent.agentRef = agentRef;
+  if (!template && (!agent.name || !(agent.agentRef || agent.instructions) || !agent.kinds.length)) return null;
   return agent;
+}
+
+/** The name of an agent file: letters, digits, dots, dashes and underscores, no path. */
+const AGENT_REF = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+
+/** Where the Autopilot keeps the editable copy of a template agent, in the app's data dir. */
+const AGENTS_SUBDIR = ['agents', 'autopilot'];
+
+/**
+ * An agent file as Claude Code writes them: a `---` header of `key: value`
+ * lines, then the instructions. Only the keys the Autopilot reads.
+ * @returns {{ name: string, description: string, model: string, instructions: string }}
+ */
+function parseAgentFile(text) {
+  const raw = typeof text === 'string' ? text.replace(/^\uFEFF/, '') : '';
+  const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  const meta = {};
+  if (m) {
+    for (const line of m[1].split(/\r?\n/)) {
+      const kv = line.match(/^([A-Za-z_-]+):\s*(.*)$/);
+      if (kv) meta[kv[1].toLowerCase()] = kv[2].trim().replace(/^(['"])(.*)\1$/, '$2');
+    }
+  }
+  return {
+    name: str(meta.name, NAME_MAX),
+    description: str(meta.description, 400),
+    model: str(meta.model, 80),
+    instructions: str(m ? m[2] : raw, INSTRUCTIONS_MAX),
+  };
+}
+
+/** An agent file's text, the way Claude Code reads it. */
+function agentFileText({ name = '', description = '', model = '', instructions = '' }) {
+  const head = [`name: ${name}`, `description: ${description}`];
+  if (model) head.push(`model: ${model}`);
+  return `---\n${head.join('\n')}\n---\n\n${instructions.trim()}\n`;
+}
+
+/** The Navigator's file as shipped, before the user edits it. */
+function templateAgentFile(templateId, { name, description } = {}) {
+  return agentFileText({ name: name || templateId, description: description || '', instructions: TEMPLATES[templateId]?.instructions || '' });
 }
 
 /** The agent of a template, off until the user switches it on. */
@@ -561,6 +607,11 @@ module.exports = {
   agentFor,
   agentIn,
   instructionsOf,
+  parseAgentFile,
+  agentFileText,
+  templateAgentFile,
+  AGENTS_SUBDIR,
+  AGENT_REF,
   statsKey,
   lessonsFor,
   buildPrompt,

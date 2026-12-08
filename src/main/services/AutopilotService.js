@@ -57,16 +57,19 @@ class AutopilotService {
     this.loadHistory = null;
     this._saveTimer = null;
     this._file = null;
+    this._agentsDir = null;
   }
 
   /**
-   * @param {{ chatService: Object, mainWindow?: Object, loadHistory?: Function, file?: string }} deps
+   * @param {{ chatService: Object, mainWindow?: Object, loadHistory?: Function, file?: string, agentsDir?: string }} deps
+   *   `agentsDir`: the user's agents (Capacités > Agents), ~/.claude/agents by default
    */
-  init({ chatService, mainWindow = null, loadHistory = null, file = null }) {
+  init({ chatService, mainWindow = null, loadHistory = null, file = null, agentsDir = null }) {
     this.chat = chatService;
     this.mainWindow = mainWindow;
     this.loadHistory = loadHistory || require('../ipc/claude.ipc').loadSessionHistory;
     this._file = file || path.join(require('../utils/paths').dataDir, 'autopilot.json');
+    this._agentsDir = agentsDir || path.join(require('../utils/paths').claudeDir, 'agents');
     this.load();
     chatService.setPermissionObserver(this);
   }
@@ -160,9 +163,11 @@ class AutopilotService {
 
     let raw = null;
     try {
+      const { instructions, model } = this.resolveAgent(agent);
       raw = await this.chat.runSinglePrompt({
         cwd: session.cwd,
-        prompt: A.buildPrompt({ agent, kind: p.kind, input: p.input, history, lessons: A.lessonsFor(this.store, p.projectId, agent.id) }),
+        prompt: A.buildPrompt({ agent: { ...agent, instructions }, kind: p.kind, input: p.input, history, lessons: A.lessonsFor(this.store, p.projectId, agent.id) }),
+        ...(model ? { model } : {}),
         maxTurns: MAX_TURNS,
         accountId: session.accountId || null,
         disallowedTools: MUTATING_TOOLS,
@@ -221,6 +226,41 @@ class AutopilotService {
     this._journal(p, 'handled');
     this._changed();
     return true;
+  }
+
+  /**
+   * An agent's instructions and model as they stand now, read when it
+   * proposes so an edit counts at once:
+   *   - a template (the Navigator): the user's copy in
+   *     ~/.claude-terminal/agents/autopilot/<template>.md if they edited it,
+   *     else the template's own instructions and the session's model;
+   *   - one of the user's agents (`agentRef`): its file in ~/.claude/agents,
+   *     `<name>.md` or `<name>/AGENT.md`, as Claude Code keeps them. A file
+   *     gone is an error the proposal reports, not a silent fallback;
+   *   - an older inline agent: what it carries.
+   * A model of `inherit` or `default` means the session's.
+   * @returns {{ instructions: string, model: string|null }}
+   */
+  resolveAgent(agent) {
+    const pick = (file) => {
+      const f = A.parseAgentFile(fs.readFileSync(file, 'utf8'));
+      const model = /^(inherit|default)?$/i.test(f.model) ? null : f.model;
+      return { instructions: f.instructions, model };
+    };
+    if (agent.agentRef) {
+      for (const file of [path.join(this._agentsDir, `${agent.agentRef}.md`), path.join(this._agentsDir, agent.agentRef, 'AGENT.md')]) {
+        if (fs.existsSync(file)) return pick(file);
+      }
+      throw new Error(`The agent "${agent.agentRef}" is not in ${this._agentsDir} any more`);
+    }
+    if (agent.template && !A.isRule(agent)) {
+      const file = path.join(path.dirname(this._file), ...A.AGENTS_SUBDIR, `${agent.template}.md`);
+      if (fs.existsSync(file)) {
+        const own = pick(file);
+        return { instructions: own.instructions || A.instructionsOf(agent), model: own.model };
+      }
+    }
+    return { instructions: A.instructionsOf(agent), model: null };
   }
 
   /** A line in the journal for one of the Navigator's prompts. */
@@ -424,12 +464,16 @@ class AutopilotService {
    * instructions, kinds }`). It starts on, in ASK.
    */
   addAgent({ projectId = null, agent }) {
-    const id = agent?.template && !agent.name ? agent.template : `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const clean = A.normalizeAgent({ ...agent, id, enabled: true, mode: 'ask' });
-    if (!clean) return { success: false, error: 'An agent needs a name, instructions and something to answer' };
+    // A role of the Autopilot exists once per pack, under its own id: there is
+    // no second Mechanic or Ground crew to create, under any name.
+    const template = agent?.template && A.TEMPLATES[agent.template] ? agent.template : null;
+    if (agent?.template && !template) return { success: false, error: 'No such Autopilot role' };
+    const id = template || `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const clean = A.normalizeAgent(template ? { id, template, enabled: true, mode: 'ask' } : { ...agent, id, template: null, enabled: true, mode: 'ask' });
+    if (!clean) return { success: false, error: 'An agent needs one of your agents and something to answer' };
     const list = projectId ? this._project(projectId).agents : this.store.defaults.agents;
     const inPack = projectId ? A.packFor(this.store, projectId) : list;
-    if (inPack.some((a) => a.id === clean.id)) return { success: false, error: 'Already in this pack' };
+    if (inPack.some((a) => a.id === clean.id || (clean.agentRef && a.agentRef === clean.agentRef))) return { success: false, error: 'Already in this pack' };
     list.push(clean);
     this._changed();
     return { success: true, agent: clean };

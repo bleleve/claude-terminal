@@ -11,6 +11,9 @@ const { loadSkills: loadSkillsService, getSkills, writeSkillContent } = require(
 const { loadAgents: loadAgentsService, getAgents, writeAgentContent } = require('../../services/AgentService');
 const { renderReadmeMarkdown } = require('../../utils/markdown');
 const { highlight } = require('../../utils/syntaxHighlight');
+const A = require('../../../shared/autopilot');
+const { MODEL_OPTIONS } = require('../../../shared/model-options');
+const { companionSvg } = require('../components/companion');
 
 class SkillsAgentsPanel extends BasePanel {
   constructor(el, options = {}) {
@@ -272,6 +275,8 @@ class SkillsAgentsPanel extends BasePanel {
       if (createBtn) {
         createBtn.onclick = () => document.getElementById('btn-new-agent')?.click();
       }
+      // The Autopilot's agents are there whether or not the user has their own.
+      this._renderAutopilotAgents(list);
       return;
     }
 
@@ -281,9 +286,128 @@ class SkillsAgentsPanel extends BasePanel {
     list.replaceWith(fresh);
     fresh.innerHTML = html;
     this._bindList(fresh, () => this.loadAgents());
+    this._renderAutopilotAgents(fresh);
   }
 
-  async _showEditorModal(type, id, filePath) {
+  // ── The Autopilot's agents ──
+  //
+  // Listed above the user's own, in a section of their own. The Navigator is
+  // a real agent file the user can edit (its instructions) and give a model;
+  // its copy lives in ~/.claude-terminal/agents/autopilot/, not in
+  // ~/.claude/agents, so Claude Code does not offer it as a subagent to every
+  // session. The Mechanic and the Ground crew are rules of the app: shown with
+  // what they really do, read-only. None of them can be created twice; the
+  // user's own agents join a pack from the Cockpit ("Add agent").
+
+  _autopilotFile() {
+    return this.api.path.join(this.api.os.homedir(), '.claude-terminal', ...A.AGENTS_SUBDIR, 'navigator.md');
+  }
+
+  /** The Navigator's file as it stands: the user's copy, or null while they have not edited it. */
+  async _readNavigatorCopy() {
+    try {
+      return A.parseAgentFile(await this.api.fs.promises.readFile(this._autopilotFile(), 'utf8'));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Write the Navigator's copy, creating it (and its folder) from the template first. */
+  async _writeNavigatorCopy(change) {
+    const current = (await this._readNavigatorCopy()) || {
+      name: t('autopilot.template.navigator.name'),
+      description: t('autopilot.template.navigator.description'),
+      model: '',
+      instructions: A.TEMPLATES.navigator.instructions,
+    };
+    const next = typeof change === 'string' ? change : A.agentFileText({ ...current, ...change });
+    const file = this._autopilotFile();
+    await this.api.fs.promises.mkdir(this.api.path.dirname(file), { recursive: true });
+    await this.api.fs.promises.writeFile(file, next, 'utf8');
+    return true;
+  }
+
+  async _renderAutopilotAgents(list) {
+    let host = document.getElementById('agents-autopilot');
+    if (!host) {
+      host = document.createElement('section');
+      host.id = 'agents-autopilot';
+      host.className = 'ap-agents';
+    }
+    if (list?.parentNode && host.nextElementSibling !== list) list.parentNode.insertBefore(host, list);
+    const own = await this._readNavigatorCopy();
+    const model = own?.model || '';
+    const modelOptions = MODEL_OPTIONS.map((o) => `<option value="${escapeHtml(o.value)}"${o.value === model ? ' selected' : ''}>${escapeHtml(o.value ? o.label : t('skillsAgents.autopilot.modelDefault'))}</option>`).join('')
+      + (model && !MODEL_OPTIONS.some((o) => o.value === model) ? `<option value="${escapeHtml(model)}" selected>${escapeHtml(model)}</option>` : '');
+    const rule = (id) => `
+      <div class="ap-agents-card" data-agent-id="${id}">
+        <div class="ap-agents-face">${companionSvg({ template: id, id, size: 40 })}</div>
+        <div class="ap-agents-body">
+          <div class="ap-agents-top"><strong>${escapeHtml(t(`autopilot.template.${id}.name`))}</strong><span class="ap-agents-badge">${escapeHtml(t('skillsAgents.autopilot.rule'))}</span></div>
+          <p class="ap-agents-how">${escapeHtml(t(`skillsAgents.autopilot.how.${id}`))}</p>
+        </div>
+      </div>`;
+    host.innerHTML = `
+      <div class="ap-agents-head">
+        <h3>${escapeHtml(t('skillsAgents.autopilot.title'))}</h3>
+        <span class="ap-agents-hint">${escapeHtml(t('skillsAgents.autopilot.hint'))}</span>
+      </div>
+      <div class="ap-agents-card" data-agent-id="navigator">
+        <div class="ap-agents-face">${companionSvg({ template: 'navigator', id: 'navigator', size: 40 })}</div>
+        <div class="ap-agents-body">
+          <div class="ap-agents-top">
+            <strong>${escapeHtml(t('autopilot.template.navigator.name'))}</strong>
+            <span class="ap-agents-badge llm">${escapeHtml(t('skillsAgents.autopilot.llm'))}</span>
+            ${own ? `<span class="ap-agents-badge edited">${escapeHtml(t('skillsAgents.autopilot.edited'))}</span>` : ''}
+          </div>
+          <p class="ap-agents-how">${escapeHtml(t('skillsAgents.autopilot.how.navigator'))}</p>
+          <div class="ap-agents-row">
+            <label class="ap-agents-model-label">${escapeHtml(t('skillsAgents.autopilot.model'))}
+              <select class="ap-agents-model">${modelOptions}</select>
+            </label>
+            <button type="button" class="btn-secondary btn-sm ap-agents-edit">${escapeHtml(t('skillsAgents.autopilot.edit'))}</button>
+            ${own ? `<button type="button" class="btn-secondary btn-sm ap-agents-restore">${escapeHtml(t('skillsAgents.autopilot.restore'))}</button>` : ''}
+          </div>
+        </div>
+      </div>
+      ${rule('mechanic')}
+      ${rule('ground-crew')}`;
+
+    host.querySelector('.ap-agents-model').onchange = async (e) => {
+      await this._writeNavigatorCopy({ model: e.target.value });
+      this._renderAutopilotAgents(document.getElementById('agents-list'));
+    };
+    host.querySelector('.ap-agents-edit').onclick = async () => {
+      if (!(await this._readNavigatorCopy())) await this._writeNavigatorCopy({});
+      this._showEditorModal('agent', 'autopilot-navigator', this._autopilotFile(), {
+        write: async (content) => { await this._writeNavigatorCopy(content); return true; },
+      });
+    };
+    const restore = host.querySelector('.ap-agents-restore');
+    if (restore) {
+      restore.onclick = async () => {
+        const ok = await showConfirm({ title: t('skillsAgents.autopilot.restore'), message: t('skillsAgents.autopilot.restoreConfirm'), confirmLabel: t('skillsAgents.autopilot.restore') });
+        if (!ok) return;
+        try { await this.api.fs.promises.unlink(this._autopilotFile()); } catch { /* already gone */ }
+        this._renderAutopilotAgents(document.getElementById('agents-list'));
+      };
+    }
+  }
+
+  /**
+   * From an agent's card on the Cockpit: bring that agent into view, the
+   * Autopilot's card for a role, the user's own card for one of theirs.
+   */
+  _focusAutopilotAgent(agentId, agentRef = null) {
+    const host = document.getElementById('agents-autopilot');
+    const own = agentRef ? Array.from(document.querySelectorAll('#agents-list .sa-card[data-kind="agent"]')).find((el) => el.dataset.id === agentRef) : null;
+    const card = own || (agentId && host ? Array.from(host.querySelectorAll('[data-agent-id]')).find((el) => el.dataset.agentId === agentId) : null) || host;
+    card?.scrollIntoView?.({ block: 'center' });
+    card?.classList.add('ap-agents-flash');
+    setTimeout(() => card?.classList.remove('ap-agents-flash'), 1600);
+  }
+
+  async _showEditorModal(type, id, filePath, { write = null } = {}) {
     let content;
     try {
       content = await this.api.fs.promises.readFile(filePath, 'utf8');
@@ -344,7 +468,9 @@ class SkillsAgentsPanel extends BasePanel {
             const editorEl = m.querySelector(`#${editorId}`);
             const newContent = editorEl.value;
             let success;
-            if (type === 'skill') {
+            if (write) {
+              success = await write(newContent);
+            } else if (type === 'skill') {
               success = await writeSkillContent(id, newContent);
             } else {
               success = await writeAgentContent(id, newContent);
@@ -353,7 +479,8 @@ class SkillsAgentsPanel extends BasePanel {
               closeModal(m);
               if (type === 'skill') this.loadSkills();
               else this.loadAgents();
-              this._hotReloadSessions(type);
+              // An Autopilot agent is no subagent of any session: nothing to reload there.
+              if (!write) this._hotReloadSessions(type);
             }
           }
         }
@@ -458,6 +585,12 @@ function init(context) {
     searchMarketplace: context.searchMarketplace,
     loadMarketplaceFeatured: context.loadMarketplaceFeatured,
     setMarketplaceSearchQuery: context.setMarketplaceSearchQuery
+  });
+  // An agent's card on the Cockpit sends here (AutopilotStrip.openAgentsScreen).
+  document.addEventListener('ct-open-autopilot-agent', (e) => {
+    const go = () => _instance?._focusAutopilotAgent(e.detail?.agentId || null, e.detail?.agentRef || null);
+    if (document.getElementById('agents-autopilot')) go();
+    else _instance?.loadAgents?.().then(go).catch(() => {});
   });
 }
 

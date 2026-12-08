@@ -4464,6 +4464,33 @@
   text-decoration: underline;
 }
 
+.autopilot-edit {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.autopilot-edit:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+/* What the agent did on the left, where it is edited (or explained) on the right. */
+.autopilot-agent-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.autopilot-agent-foot .autopilot-edit {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--font-2xs);
+}
+
 /* The trust ladder: AUTO suggested, never switched on by itself. */
 .autopilot-nudge {
   display: flex;
@@ -4743,6 +4770,72 @@
 .autopilot-custom-error {
   font-size: var(--font-xs);
   color: var(--danger);
+}
+
+/* The user's own agents, picked by name: their instructions stay in their file. */
+.autopilot-own-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.autopilot-own {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  cursor: pointer;
+}
+
+.autopilot-own:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.autopilot-own > span:first-of-type {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.autopilot-own strong {
+  font-size: var(--font-sm);
+  color: var(--text-primary);
+}
+
+.autopilot-own > span:first-of-type span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+}
+
+.autopilot-own input,
+.autopilot-kinds input {
+  accent-color: var(--accent);
+}
+
+.autopilot-own-model {
+  font-size: var(--font-2xs);
+  color: var(--text-muted);
+}
+
+.autopilot-own-none {
+  margin: 0;
+  font-size: var(--font-xs);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.autopilot-create-agent {
+  align-self: flex-start;
 }
 
 .move-autopilot {

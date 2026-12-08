@@ -5,12 +5,14 @@
 
 jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({ revealTab: jest.fn(), confirmCloseTopic: jest.fn() }));
 jest.mock('../../src/renderer/ui/components/Toast', () => ({ showToast: jest.fn() }));
+jest.mock('../../src/renderer/services/AgentService', () => ({ loadAgents: jest.fn() }));
 
 const A = require('../../src/shared/autopilot');
 const { autopilotState } = require('../../src/renderer/state/autopilot.state');
 const Strip = require('../../src/renderer/ui/components/AutopilotStrip');
 const Suggestion = require('../../src/renderer/ui/components/chat/autopilotSuggestion');
 const TerminalManager = require('../../src/renderer/ui/components/TerminalManager');
+const AgentService = require('../../src/renderer/services/AgentService');
 
 const ready = { requestId: 'r1', agentId: 'navigator', template: 'navigator', kind: 'plan', status: 'ready', proposal: { decision: 'approve', reason: 'As asked' } };
 let api;
@@ -71,16 +73,33 @@ describe('the pack on the dashboard', () => {
     });
   });
 
-  test('the Ground crew is a rule: nothing to teach it; a custom agent only takes prompts', () => {
+  test('the Ground crew is a rule: nothing to teach it, only a way to read what it does', () => {
     const host = document.getElementById('host');
     Strip.mount(host, { projectId: 'p1' });
     const crew = host.querySelector('.autopilot-agent[data-agent-id="ground-crew"]');
     expect(crew.querySelector('.autopilot-agent-meta').textContent).toContain('Finished topics');
     expect(crew.querySelector('.autopilot-rules')).toBeNull();
-    expect(host.querySelector('.autopilot-agent[data-agent-id="navigator"] .autopilot-rules')).not.toBeNull();
-    host.querySelector('.autopilot-add').click();
-    expect([...document.querySelectorAll('#autopilot-add-modal .autopilot-kinds input')].map((i) => i.value)).toEqual(['question', 'plan']);
-    document.getElementById('autopilot-add-modal')?.remove();
+    expect(crew.querySelector('.autopilot-edit').textContent).toBe('How it works');
+    const nav = host.querySelector('.autopilot-agent[data-agent-id="navigator"]');
+    expect(nav.querySelector('.autopilot-rules')).not.toBeNull();
+    expect(nav.querySelector('.autopilot-edit').textContent).toBe('Instructions');
+  });
+
+  test('either button opens Capacités > Agents on that agent', () => {
+    jest.useFakeTimers();
+    document.body.insertAdjacentHTML('beforeend', '<button class="nav-tab" data-tab="agents"></button>');
+    const tab = document.querySelector('.nav-tab[data-tab="agents"]');
+    const opened = jest.fn();
+    tab.addEventListener('click', opened);
+    const asked = [];
+    document.addEventListener('ct-open-autopilot-agent', (e) => asked.push(e.detail.agentId));
+    const host = document.getElementById('host');
+    Strip.mount(host, { projectId: 'p1' });
+    host.querySelector('.autopilot-agent[data-agent-id="mechanic"] .autopilot-edit').click();
+    jest.runAllTimers();
+    jest.useRealTimers();
+    expect(opened).toHaveBeenCalled();
+    expect(asked).toEqual(['mechanic']);
   });
 
   test('hidden until the store has loaded', () => {
@@ -88,6 +107,54 @@ describe('the pack on the dashboard', () => {
     const host = document.getElementById('host');
     Strip.mount(host);
     expect(host.hidden).toBe(true);
+  });
+});
+
+describe('adding an agent: one of the user\'s own, never a fourth kind of rule', () => {
+  const openModal = async () => {
+    const host = document.getElementById('host');
+    Strip.mount(host, { projectId: 'p1' });
+    host.querySelector('.autopilot-add').click();
+    for (let i = 0; i < 5 && !document.getElementById('autopilot-add-modal'); i++) await new Promise((r) => setTimeout(r, 0));
+    return document.getElementById('autopilot-add-modal');
+  };
+  afterEach(() => document.getElementById('autopilot-add-modal')?.remove());
+
+  test("lists the user's agents by name and adds a reference to the picked one", async () => {
+    AgentService.loadAgents.mockResolvedValue([
+      { id: 'strict-reviewer', name: 'Strict reviewer', description: 'Reviews plans', model: 'opus' },
+      { id: 'helper', name: 'Helper', description: '', model: 'sonnet' },
+      { id: '../escape', name: 'Bad', description: '' },
+    ]);
+    api.addAgent.mockResolvedValue({ success: true });
+    const modal = await openModal();
+    expect([...modal.querySelectorAll('.autopilot-own input')].map((i) => i.value)).toEqual(['strict-reviewer', 'helper']);
+    expect(modal.querySelector('.autopilot-own-model').textContent).toBe('opus');
+    expect([...modal.querySelectorAll('.autopilot-kinds input')].map((i) => i.value)).toEqual(['question', 'plan']);
+    // No instructions to type: the agent's own file is what it follows.
+    expect(modal.querySelector('textarea')).toBeNull();
+    modal.querySelector('.autopilot-own input[value="helper"]').checked = true;
+    modal.querySelector('.autopilot-kinds input[value="question"]').checked = false;
+    modal.querySelector('[data-action="confirm"]').click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.addAgent).toHaveBeenCalledWith({ projectId: 'p1', agent: { agentRef: 'helper', name: 'Helper', kinds: ['plan'] } });
+  });
+
+  test('an agent already in the pack is not offered twice', async () => {
+    const s = store();
+    s.projects.p1 = { overrides: {}, agents: [A.normalizeAgent({ id: 'c2', agentRef: 'helper', kinds: ['plan'], enabled: true })] };
+    autopilotState.set({ store: s });
+    AgentService.loadAgents.mockResolvedValue([{ id: 'helper', name: 'Helper' }, { id: 'other', name: 'Other' }]);
+    const modal = await openModal();
+    expect([...modal.querySelectorAll('.autopilot-own input')].map((i) => i.value)).toEqual(['other']);
+  });
+
+  test('without agents of their own: says where to create one, and there is nothing to confirm', async () => {
+    AgentService.loadAgents.mockResolvedValue([]);
+    const modal = await openModal();
+    expect(modal.querySelector('.autopilot-own-none')).not.toBeNull();
+    expect(modal.querySelector('.autopilot-create-agent')).not.toBeNull();
+    expect(modal.querySelector('[data-action="confirm"]').hasAttribute('disabled')).toBe(true);
   });
 });
 
