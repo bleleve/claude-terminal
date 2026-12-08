@@ -7001,6 +7001,7 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 
 .autopilot-suggestion[data-status="thinking"],
 .autopilot-suggestion[data-status="abstained"],
+.autopilot-suggestion[data-status="inherited"],
 .autopilot-suggestion[data-status="failed"] {
   background: none;
   border-style: dashed;

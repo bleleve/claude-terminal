@@ -4705,6 +4705,14 @@
       "keptDirs": "Kept: {dirs}",
       "ticketErrors": "Could not move {keys}"
     },
+    "mechanic": {
+      "conflicts": "Ask {session} to resolve the conflicts with {base}",
+      "ciFailed": "Ask {session} to fix the failing check {check}",
+      "changesRequested": "Ask {session} to address the review",
+      "behind": "Ask {session} to bring {base} in",
+      "inherited": "{agent}: {checks} fails on {base} too, not this branch’s to fix",
+      "sent": "{agent} sent {session} back to work"
+    },
     "autoInOne": "AUTO on {project}",
     "autoInMany": "AUTO on {count} projects",
     "modeTitle": {
@@ -4764,7 +4772,8 @@
     "kind": {
       "question": "Questions",
       "plan": "Plans",
-      "landed": "Merged topics"
+      "landed": "Merged topics",
+      "pr": "Pull requests"
     },
     "template": {
       "navigator": {
@@ -4774,6 +4783,10 @@
       "ground-crew": {
         "name": "Ground crew",
         "description": "Clears the runway after landing: once a topic’s pull requests are all merged, closes it, removes its merged worktrees and moves its tickets to Done."
+      },
+      "mechanic": {
+        "name": "Mechanic",
+        "description": "Keeps your pull requests flying: on a red check main does not fail too, conflicts, a base to bring in or changes requested, asks the session to fix it."
       }
     },
     "proposal": {

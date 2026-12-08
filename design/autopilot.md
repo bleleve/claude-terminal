@@ -49,7 +49,7 @@ blocked on.
 | Agent | Job | How |
 |---|---|---|
 | **Navigator** | Answers a session's questions and plans the way the user would | A one-off Claude call, read-only (stage A) |
-| **Mechanic** | Keeps a topic's pull requests flying: red CI (once per head commit, after checking main is not red too), branch behind main, conflicts, changes requested | Mostly the prompts the session Git tab already drafts; a Claude call only to tell an inherited failure from the branch's own |
+| **Mechanic** | Keeps a session's pull requests flying: red CI (once per head commit, after checking main is not red too), branch behind main, conflicts, changes requested | A rule: the prompts the session's Git tab already drafts, sent to the session; an inherited failure is told from the branch's own by reading the base's checks, not by a model |
 | **Ground crew** | Clears the runway after landing: a topic whose pull requests are all merged is closed, its worktrees removed, its ticket moved to Done | A rule, no model |
 
 This list comes from an existing autopilot made of five agents, triaged for
@@ -94,7 +94,7 @@ Taken from the same autopilot, and kept whatever the agent:
 |---|---|
 | A | The pack (default and per project, templates and custom agents, switches, End shift), the companions, and the **Navigator in ASK** on a session's **questions** and **plans** |
 | B | AUTO with the gates and the hourly cap, the trust ladder, lessons learned, "answered alone today" |
-| C | The Ground crew (this stage), then the Mechanic |
+| C | The Ground crew, then the Mechanic |
 
 Agents act on **chat sessions** only. A Claude CLI in a terminal tab can only
 be answered by typing into it, and a misread prompt there is a wrong
@@ -129,9 +129,34 @@ done or turned down it is not proposed again; a topic that lands again with
 another pull request is a new state. A rule of the app's, not a model: it has
 no instructions and nothing to be taught.
 
+**The Mechanic** looks at each resting chat session's pull requests, in a
+topic or not. One that needs the session gets the prompt its Git tab
+drafts, sent to the session in the background (the user's focus stays
+put), most pressing first: conflicts, a red check, changes requested, a
+base to bring in. One prompt at a time per session: the next waits for it
+to rest again.
+
+- **A red check** first reads the base's checks (cached five minutes). One
+  the base fails too is not the branch's to fix: the Mechanic says so on the
+  pull request's line and sends nothing; once the base is green again it
+  looks again. Unreadable base checks count the failure as the branch's own.
+  The prompt carries the end of the failing job's log when GitHub gives it.
+- **Changes requested** carry the reviewers' words and the comments on the
+  code, like the Git tab's button.
+- **Once per state**: a red check, conflicts or a base to bring in are asked
+  once per head commit, since a push is a new try; changes requested once
+  per review, since the request stands until the reviewer looks again,
+  whatever the session pushes meanwhile.
+
+In ASK the proposal sits under the pull request's line on the board; in
+AUTO the prompt is sent within the hourly cap. It is a rule as well: no
+model is asked whether a failure is inherited, the base's checks say it.
+
 Pull requests are read the board's way, one shared cache, only for the
-sessions of a topic whose project has a crew agent on, at most once a minute
-each, whatever screen is open.
+sessions the crew watches (in a topic for the Ground crew, any chat session
+for the Mechanic), at most once a minute each, whatever screen is open. What
+the crew settled is remembered here as well as in main, so a prompt is
+never sent twice while main's answer is on its way.
 
 ## How it runs
 

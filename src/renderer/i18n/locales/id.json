@@ -4705,6 +4705,14 @@
       "keptDirs": "Dipertahankan: {dirs}",
       "ticketErrors": "Tidak dapat memindahkan {keys}"
     },
+    "mechanic": {
+      "conflicts": "Minta {session} menyelesaikan konflik dengan {base}",
+      "ciFailed": "Minta {session} memperbaiki check {check}",
+      "changesRequested": "Minta {session} menindaklanjuti review",
+      "behind": "Minta {session} memasukkan {base}",
+      "inherited": "{agent}: {checks} juga gagal di {base}, bukan tugas branch ini untuk memperbaikinya",
+      "sent": "{agent} meminta {session} bekerja lagi"
+    },
     "autoInOne": "AUTO di {project}",
     "autoInMany": "AUTO di {count} proyek",
     "modeTitle": {
@@ -4764,7 +4772,8 @@
     "kind": {
       "question": "Pertanyaan",
       "plan": "Rencana",
-      "landed": "Topik yang di-merge"
+      "landed": "Topik yang di-merge",
+      "pr": "Pull request"
     },
     "template": {
       "navigator": {
@@ -4774,6 +4783,10 @@
       "ground-crew": {
         "name": "Kru darat",
         "description": "Membersihkan landasan setelah mendarat: setelah semua PR sebuah topik di-merge, menutupnya, menghapus worktree yang sudah di-merge, dan memindahkan tiketnya ke Done."
+      },
+      "mechanic": {
+        "name": "Mekanik",
+        "description": "Menjaga PR-mu tetap terbang: saat ada check merah yang tidak gagal juga di main, konflik, base yang perlu dimasukkan, atau perubahan yang diminta, meminta sesi memperbaikinya."
       }
     },
     "proposal": {
