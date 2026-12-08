@@ -30,6 +30,7 @@ function load(sdkPromise, accountEnv = async () => null, listAccounts = async ()
     '../../shared/api-error': { isApiErrorMessage: () => false },
     '../../shared/permission-modes': { isPermissionMode: () => true },
     '../../shared/model-options': require('../../src/shared/model-options'),
+    './PilotGuard': require('../../src/main/services/PilotGuard'),
     // Never the machine's own settings.json.
     '../utils/paths': { settingsFile: path.join(__dirname, '__no_app_settings__.json') },
   };

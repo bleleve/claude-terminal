@@ -36,6 +36,7 @@ const { ensureBgTaskSubscription, ensureWakeupTicker } = require('./chat/liveCar
 const { extractResultText, parseResultJson, parseCreatedTaskId } = require('./chat/resultParsing');
 const { createContextSuggestions } = require('./chat/contextSuggestions');
 const { createFollowupChips } = require('./chat/followupChips');
+const { createPilotReports } = require('./chat/pilotReports');
 const { createGitTab, ciStatusText } = require('./chat/gitTab');
 const { createElapsedTimer } = require('./chat/elapsedTimer');
 const { createLightbox } = require('./chat/lightbox');
@@ -124,6 +125,10 @@ class ChatView extends BaseComponent {
   // All starts (first prompt, account switch, fork retry) share tab ownership.
   async function startChatSession(params) {
     if (destroyed) return null;
+    // The tab's stable id, so main can ask about this tab's topic when one of
+    // its tool calls needs it (services/PilotReports.js).
+    const tabId = terminalId != null ? getTerminal(terminalId)?.tabId : null;
+    if (tabId && !params.tabId) params = { ...params, tabId };
     const result = await api.chat.start(params);
     if (destroyed) {
       if (result.success) api.chat.close({ sessionId: result.sessionId || params.sessionId });
@@ -409,6 +414,7 @@ class ChatView extends BaseComponent {
       <div class="chat-input-area">
         <div class="chat-mention-dropdown" style="display:none"></div>
         <div class="chat-slash-dropdown" style="display:none"></div>
+        <div class="chat-pilot-reports" hidden></div>
         <div class="chat-followup-suggestions" style="display:none"></div>
         <div class="chat-image-preview" style="display:none"></div>
         <!-- Shown when a new tab inherits a premium model from the stored
@@ -1977,6 +1983,8 @@ class ChatView extends BaseComponent {
 
   // ── Follow-up suggestion chips (shown after Claude responds) ──
   const followupChips = createFollowupChips(api, followupSuggestionsEl, inputAdapter, project, () => projectMentions.mayRead(project));
+  // On a topic's pilot: what its ticket sessions reported (services/PilotReports.js).
+  const pilotReports = createPilotReports({ hostEl: chatView.querySelector('.chat-pilot-reports'), getTerminalId: () => terminalId });
 
   // ── Turn elapsed time (the footer's wall clock) ──
   const elapsedTimer = createElapsedTimer(statusElapsedEl);
@@ -9797,6 +9805,7 @@ class ChatView extends BaseComponent {
         } catch (e) { /* events not ready */ }
       }
       idleHibernation?.destroy();
+      pilotReports.destroy();
       if (sessionId) api.chat.close({ sessionId });
       remoteChat.destroy();
       // Persist whatever the debounce was still holding, before the view goes.

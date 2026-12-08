@@ -5545,6 +5545,23 @@
     "unreadable": "Ticket {key} could not be read",
     "worktreeFailed": "Could not open the ticket's worktree"
   },
+  "pilotReports": {
+    "toast": "{session} sent something to the pilot",
+    "toastPr": "{session} tried a second pull request: sent to the pilot",
+    "show": "Show",
+    "head": "From {session}, outside its ticket. What should the pilot do with it?",
+    "headPr": "{session} tried a second pull request, refused. What should the pilot do with it?",
+    "branch": "Its changes may be on {branch}",
+    "openSession": "New ticket and session",
+    "sendToPilot": "Ask Claude here",
+    "dismiss": "Ignore",
+    "container": "Where the ticket goes",
+    "opened": "{key} created, its session is starting",
+    "failed": "Could not do it: {error}",
+    "gone": "This report is no longer there",
+    "noTracker": "The session that reported has no tracker connection",
+    "createFailed": "The tracker did not create the ticket"
+  },
   "ambience": {
     "galleryTitle": "Ambience",
     "galleryDesc": "Pick a living background for your sessions. Every theme can be customized, duplicated, exported and shared.",
