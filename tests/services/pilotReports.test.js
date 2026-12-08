@@ -98,6 +98,8 @@ describe('a report', () => {
     expect(text).toContain('"ENG-12 Fix the export" tried to open a second pull request');
     expect(text).toContain('**Fix dates**');
     expect(text).toContain('`eng-12-dates`');
+    // The pilot asks the user, it does not act on its own.
+    expect(text).toContain('Ask the user what to do with it before doing anything');
     expect(getTerminal(1).pilotReports).toEqual([]);
   });
 

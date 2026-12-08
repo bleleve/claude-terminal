@@ -134,11 +134,12 @@ function messageFor(entry) {
   if (entry.title) lines.push('', `**${entry.title}**`);
   if (entry.details) lines.push('', entry.details);
   if (entry.head) lines.push('', `Its changes may already be on the branch \`${entry.head}\`.`);
-  lines.push('', 'Decide where it goes: a ticket and a session of its own, another session\'s ticket, or nowhere.');
+  // The user handed it over from the card: Claude proposes, the user decides.
+  lines.push('', 'Ask the user what to do with it before doing anything: a ticket and a session of its own, another session\'s ticket, or nothing.');
   return lines.join('\n');
 }
 
-/** Hand a report to the pilot as a message (queued if it is working). */
+/** Hand a report to Claude in the pilot's conversation (queued if it is working), which asks the user what to do. */
 function sendToPilot(id, reportId) {
   const entry = find(id, reportId);
   const td = terminals().getTerminal(id);
