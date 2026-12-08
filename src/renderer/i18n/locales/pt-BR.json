@@ -4710,6 +4710,14 @@
       "keptDirs": "Mantidos: {dirs}",
       "ticketErrors": "Não foi possível mover {keys}"
     },
+    "mechanic": {
+      "conflicts": "Pedir a {session} que resolva os conflitos com {base}",
+      "ciFailed": "Pedir a {session} que corrija o check {check}",
+      "changesRequested": "Pedir a {session} que trate a revisão",
+      "behind": "Pedir a {session} que integre {base}",
+      "inherited": "{agent}: {checks} também falha em {base}, não cabe a esta branch corrigir",
+      "sent": "{agent} pôs {session} de volta ao trabalho"
+    },
     "autoInOne": "AUTO em {project}",
     "autoInMany": "AUTO em {count} projetos",
     "modeTitle": {
@@ -4769,7 +4777,8 @@
     "kind": {
       "question": "Perguntas",
       "plan": "Planos",
-      "landed": "Tópicos mesclados"
+      "landed": "Tópicos mesclados",
+      "pr": "Pull requests"
     },
     "template": {
       "navigator": {
@@ -4779,6 +4788,10 @@
       "ground-crew": {
         "name": "Equipe de solo",
         "description": "Libera a pista após o pouso: quando todas as PRs de um tópico estão mescladas, fecha-o, remove seus worktrees mesclados e move seus tickets para Done."
+      },
+      "mechanic": {
+        "name": "Mecânico",
+        "description": "Mantém suas PRs no ar: diante de um check vermelho que não falha também na main, conflitos, uma base a integrar ou mudanças pedidas, pede à sessão que corrija."
       }
     },
     "proposal": {

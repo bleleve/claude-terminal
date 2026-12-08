@@ -4710,6 +4710,14 @@
       "keptDirs": "Gardés : {dirs}",
       "ticketErrors": "Impossible de déplacer {keys}"
     },
+    "mechanic": {
+      "conflicts": "Demander à {session} de résoudre les conflits avec {base}",
+      "ciFailed": "Demander à {session} de corriger le check {check}",
+      "changesRequested": "Demander à {session} de traiter la review",
+      "behind": "Demander à {session} d’intégrer {base}",
+      "inherited": "{agent} : {checks} échoue aussi sur {base}, ce n’est pas à cette branche de le corriger",
+      "sent": "{agent} a relancé {session}"
+    },
     "autoInOne": "AUTO sur {project}",
     "autoInMany": "AUTO sur {count} projets",
     "modeTitle": {
@@ -4769,7 +4777,8 @@
     "kind": {
       "question": "Questions",
       "plan": "Plans",
-      "landed": "Topics mergés"
+      "landed": "Topics mergés",
+      "pr": "Pull requests"
     },
     "template": {
       "navigator": {
@@ -4779,6 +4788,10 @@
       "ground-crew": {
         "name": "Équipe au sol",
         "description": "Dégage la piste après l’atterrissage : quand toutes les PR d’un topic sont mergées, le ferme, retire ses worktrees mergés et passe ses tickets en Done."
+      },
+      "mechanic": {
+        "name": "Mécanicien",
+        "description": "Garde tes PR en vol : sur un check rouge que main ne rate pas aussi, des conflits, une base à intégrer ou des changements demandés, demande à la session de corriger."
       }
     },
     "proposal": {

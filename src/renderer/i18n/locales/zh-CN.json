@@ -4710,6 +4710,14 @@
       "keptDirs": "已保留：{dirs}",
       "ticketErrors": "无法移动 {keys}"
     },
+    "mechanic": {
+      "conflicts": "让 {session} 解决与 {base} 的冲突",
+      "ciFailed": "让 {session} 修复失败的检查 {check}",
+      "changesRequested": "让 {session} 处理评审意见",
+      "behind": "让 {session} 合入 {base}",
+      "inherited": "{agent}：{checks} 在 {base} 上也失败，不该由此分支修复",
+      "sent": "{agent} 已让 {session} 继续工作"
+    },
     "autoInOne": "在 {project} 上为 AUTO",
     "autoInMany": "在 {count} 个项目上为 AUTO",
     "modeTitle": {
@@ -4769,7 +4777,8 @@
     "kind": {
       "question": "问题",
       "plan": "计划",
-      "landed": "已合并的主题"
+      "landed": "已合并的主题",
+      "pr": "拉取请求"
     },
     "template": {
       "navigator": {
@@ -4779,6 +4788,10 @@
       "ground-crew": {
         "name": "地勤",
         "description": "落地后清理跑道：主题的拉取请求全部合并后，关闭该主题，移除已合并的工作树，并将其工单移至 Done。"
+      },
+      "mechanic": {
+        "name": "机械师",
+        "description": "让你的拉取请求保持飞行：遇到 main 上并未同样失败的红色检查、冲突、需要合入的基线或被要求修改时，让会话去修复。"
       }
     },
     "proposal": {

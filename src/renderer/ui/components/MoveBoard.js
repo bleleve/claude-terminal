@@ -28,7 +28,7 @@ const { buildCards, moveCount } = require('../../services/dashboard/moves');
 const { verdictText } = require('./chat/sessionPrs');
 const { suggestionHtml, handleSuggestionClick } = require('./chat/autopilotSuggestion');
 const { autopilotState, proposalFor } = require('../../state/autopilot.state');
-const { proposalForTopic } = require('../../services/AutopilotCrew');
+const { proposalForTopic, proposalForPr } = require('../../services/AutopilotCrew');
 
 const PR_TTL_MS = 60 * 1000;
 const REDRAW_MS = 300;
@@ -113,8 +113,8 @@ function reasonHtml(reason, now) {
     ? `data-url="${escapeHtml(reason.pr.url)}"`
     : `data-tab-id="${escapeHtml(String(reason.tabId))}"`;
   const who = reason.kind === 'session' && reason.tabName ? `<span class="move-reason-tab">${escapeHtml(reason.tabName)}</span>` : '';
-  // What an Autopilot agent proposes for this prompt, Confirm on the card itself.
-  const suggestion = reason.kind === 'session' ? suggestionHtml(proposalFor(reason.requestId)) : '';
+  // What an Autopilot agent proposes for this prompt or pull request, Confirm on the card itself.
+  const suggestion = suggestionHtml(reason.kind === 'session' ? proposalFor(reason.requestId) : proposalForPr(reason.pr?.url));
   return `<button type="button" class="move-reason" data-tone="${tone}" ${target}>
     <span class="move-reason-dot"></span><span class="move-reason-text">${escapeHtml(reasonText(reason))}</span>${who}${when ? `<span class="move-reason-age">${escapeHtml(when)}</span>` : ''}
   </button>${suggestion ? `<div class="move-autopilot">${suggestion}</div>` : ''}`;
