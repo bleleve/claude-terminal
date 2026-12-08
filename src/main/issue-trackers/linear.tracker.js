@@ -488,6 +488,7 @@ function createClient({ secret, fetch }) {
 
       return {
         keys: teams.map((t) => t.key),
+        containers: teams.map((t) => ({ id: t.id, name: `${t.name} (${t.key})` })),
         people: users.map(toPerson),
         states: states.map((s) => ({
           id: s.id,
@@ -562,6 +563,27 @@ function createClient({ secret, fetch }) {
       ${ISSUE_FIELDS}`, { id: key, input }, { notFound: 'Issue' });
       if (!data.issueUpdate?.success || !data.issueUpdate.issue) throw trackerError('PROVIDER', `Linear did not update ${key}`);
       const node = data.issueUpdate.issue;
+      return withProgress(toIssue(node), node, await subIssueCounts([node]));
+    },
+
+    /**
+     * A new ticket in a team. With no team given, the workspace's only one;
+     * with several, the caller has to choose.
+     */
+    async createIssue({ title, description = null, containerId = null }) {
+      let teamId = containerId;
+      if (!teamId) {
+        const teams = await collect(ctx, 'Teams', 'teams', 'id key name');
+        if (teams.length !== 1) throw trackerError('PROVIDER', 'Linear needs a team for a new ticket: choose one');
+        teamId = teams[0].id;
+      }
+      const input = { teamId, title, ...(description ? { description } : {}) };
+      const data = await request(ctx, 'IssueCreate', `mutation IssueCreate($input: IssueCreateInput!) {
+        issueCreate(input: $input) { success issue { ...IssueFields } }
+      }
+      ${ISSUE_FIELDS}`, { input });
+      if (!data.issueCreate?.success || !data.issueCreate.issue) throw trackerError('PROVIDER', 'Linear did not create the ticket');
+      const node = data.issueCreate.issue;
       return withProgress(toIssue(node), node, await subIssueCounts([node]));
     },
 
@@ -661,7 +683,7 @@ module.exports = {
     labels: true,
     estimate: true,
     comments: true,
-    write: ['state', 'assignee', 'priority', 'comment'],
+    write: ['state', 'assignee', 'priority', 'comment', 'create'],
   },
   createClient,
   refs: {
