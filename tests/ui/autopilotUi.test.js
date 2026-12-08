@@ -41,12 +41,12 @@ describe('the pack on the dashboard', () => {
     const host = document.getElementById('host');
     Strip.mount(host, { projectId: 'p1' });
     const agents = [...host.querySelectorAll('.autopilot-agent')];
-    expect(agents.map((a) => a.querySelector('.autopilot-agent-name').textContent)).toEqual(['Navigator', 'Strict']);
+    expect(agents.map((a) => a.querySelector('.autopilot-agent-name').textContent)).toEqual(['Navigator', 'Ground crew', 'Strict']);
     expect(agents[0].querySelector('.autopilot-mode').textContent).toBe('ASK');
     expect(agents[0].querySelector('.autopilot-agent-stats').textContent).toBe('Taken as proposed: 3 of 4');
     // A template from the default pack is switched off here, not removed; an agent of its own can be.
     expect(agents[0].querySelector('.autopilot-remove')).toBeNull();
-    agents[1].querySelector('.autopilot-remove').click();
+    agents[2].querySelector('.autopilot-remove').click();
     expect(api.removeAgent).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'c1' });
   });
 
@@ -69,6 +69,18 @@ describe('the pack on the dashboard', () => {
       expect(host.querySelector('.autopilot-off')).not.toBeNull();
       expect(host.querySelector('.autopilot-shift').textContent).toBe('Start shift');
     });
+  });
+
+  test('the Ground crew is a rule: nothing to teach it; a custom agent only takes prompts', () => {
+    const host = document.getElementById('host');
+    Strip.mount(host, { projectId: 'p1' });
+    const crew = host.querySelector('.autopilot-agent[data-agent-id="ground-crew"]');
+    expect(crew.querySelector('.autopilot-agent-meta').textContent).toContain('Merged topics');
+    expect(crew.querySelector('.autopilot-rules')).toBeNull();
+    expect(host.querySelector('.autopilot-agent[data-agent-id="navigator"] .autopilot-rules')).not.toBeNull();
+    host.querySelector('.autopilot-add').click();
+    expect([...document.querySelectorAll('#autopilot-add-modal .autopilot-kinds input')].map((i) => i.value)).toEqual(['question', 'plan']);
+    document.getElementById('autopilot-add-modal')?.remove();
   });
 
   test('hidden until the store has loaded', () => {

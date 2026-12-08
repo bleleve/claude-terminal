@@ -27,7 +27,7 @@ const { escapeHtml } = require('../../utils');
 const { autopilotState } = require('../../state/autopilot.state');
 const A = require('../../../shared/autopilot');
 const { companionSvg } = require('./companion');
-const { proposalSummary } = require('./chat/autopilotSuggestion');
+const { proposalSummary, proposalDetail } = require('./chat/autopilotSuggestion');
 const { rulesOf, openRulesModal } = require('./AutopilotLessons');
 
 const api = () => window.electron_api?.autopilot;
@@ -118,6 +118,8 @@ function agentHtml(agent, store, projectId, proposals) {
   const kinds = agent.kinds.map((k) => t(`autopilot.kind.${k}`)).join(' · ');
   const removable = projectId ? agent.scope === 'project' : !agent.template;
   const rules = rulesOf(store, projectId, agent.id).length;
+  // A rule of the app's has nothing to be taught.
+  const teachable = !A.isRule(agent);
   const earned = agent.enabled && store.onShift ? autoEarned(store, projectId, agent) : null;
   const other = agent.mode === 'auto' ? 'ask' : 'auto';
   // The default pack's chip is the default: say where a project went AUTO on its own.
@@ -140,7 +142,7 @@ function agentHtml(agent, store, projectId, proposals) {
       <button type="button" class="autopilot-mode" data-mode="${agent.mode}" data-next="${other}" title="${escapeHtml(t(`autopilot.modeTitle.${agent.mode}`))}">${escapeHtml(t(`autopilot.mode.${agent.mode}`))}</button>
       ${autoInText ? `<span class="autopilot-auto-in" title="${escapeHtml(autoIn.join(', '))}">${escapeHtml(autoInText)}</span>` : ''}
       <span>${escapeHtml(kinds)}</span>
-      <button type="button" class="autopilot-rules">${escapeHtml(rules ? t('autopilot.lessons.count', { count: rules }) : t('autopilot.lessons.none'))}</button>
+      ${teachable ? `<button type="button" class="autopilot-rules">${escapeHtml(rules ? t('autopilot.lessons.count', { count: rules }) : t('autopilot.lessons.none'))}</button>` : ''}
     </div>
     <div class="autopilot-agent-stats">${escapeHtml(state === 'asleep' ? t('autopilot.asleep') : plate.thinking ? t('autopilot.thinking') : meta)}</div>
     ${earned ? nudgeHtml(earned, projectId) : ''}
@@ -238,7 +240,7 @@ function todayHtml(store, projectId) {
     const time = new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const what = e.kind === 'question'
       ? Object.entries(e.proposal?.answers || {}).map(([q, a]) => `${q} ${a}`).join(' · ')
-      : proposalSummary({ proposal: e.proposal });
+      : [proposalSummary({ proposal: e.proposal }), proposalDetail({ proposal: e.proposal })].filter(Boolean).join(' · ');
     return `<li class="autopilot-today-entry">
       <span class="autopilot-today-time">${escapeHtml(time)}</span>
       <span class="autopilot-today-who">${escapeHtml(name)}${projectId ? '' : ` · ${escapeHtml(projectName(e.projectId) || e.projectId)}`}</span>
@@ -267,7 +269,7 @@ function openAddModal(projectId) {
   if (!store) return;
   const inPack = new Set((projectId ? A.packFor(store, projectId) : store.defaults.agents).map((a) => a.id));
   const templates = Object.keys(A.TEMPLATES).filter((id) => !inPack.has(id));
-  const kindBoxes = A.KINDS.map((k) => `<label class="autopilot-kind"><input type="checkbox" value="${k}" checked> ${escapeHtml(t(`autopilot.kind.${k}`))}</label>`).join('');
+  const kindBoxes = A.PROMPT_KINDS.map((k) => `<label class="autopilot-kind"><input type="checkbox" value="${k}" checked> ${escapeHtml(t(`autopilot.kind.${k}`))}</label>`).join('');
   const modal = createModal({
     id: 'autopilot-add-modal',
     title: t('autopilot.addTitle'),

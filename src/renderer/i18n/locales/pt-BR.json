@@ -4693,6 +4693,18 @@
     "stats": "Aceitas como propostas: {right} de {proposed}",
     "statsNone": "Nenhuma proposta ainda",
     "aloneToday": "Respondidas sozinho hoje: {count}",
+    "land": {
+      "tickets": "{keys} → Done",
+      "sessions": "Sessões a fechar: {count}",
+      "worktrees": "Worktrees a remover: {count}",
+      "kept": "Mantidos (com alterações ou em uso): {count}",
+      "landed": "{agent} pousou {topic}",
+      "closed": "Sessões fechadas: {count}",
+      "removed": "Worktrees removidos: {count}",
+      "moved": "{keys} movidos para Done",
+      "keptDirs": "Mantidos: {dirs}",
+      "ticketErrors": "Não foi possível mover {keys}"
+    },
     "autoInOne": "AUTO em {project}",
     "autoInMany": "AUTO em {count} projetos",
     "modeTitle": {
@@ -4707,7 +4719,8 @@
     },
     "held": {
       "gate": "Espera por você: isto envolve {gate}",
-      "cap": "Espera por você: {agent} já respondeu sozinho {count} vezes nesta hora"
+      "cap": "Espera por você: {agent} já respondeu sozinho {count} vezes nesta hora",
+      "unread": "Espera por você: há um resultado ainda não lido"
     },
     "gate": {
       "security": "segurança",
@@ -4750,12 +4763,17 @@
     },
     "kind": {
       "question": "Perguntas",
-      "plan": "Planos"
+      "plan": "Planos",
+      "landed": "Tópicos mesclados"
     },
     "template": {
       "navigator": {
         "name": "Navegador",
         "description": "Mantém o rumo que você definiu: responde às perguntas e planos de uma sessão como você faria, para você confirmar."
+      },
+      "ground-crew": {
+        "name": "Equipe de solo",
+        "description": "Libera a pista após o pouso: quando todas as PRs de um tópico estão mescladas, fecha-o, remove seus worktrees mesclados e move seus tickets para Done."
       }
     },
     "proposal": {
@@ -4767,7 +4785,8 @@
       "dismiss": "Descartar",
       "dismissTitle": "Não é o que eu responderia: a solicitação continua minha",
       "approve": "Aprovar o plano",
-      "revise": "Revisar o plano: {feedback}"
+      "revise": "Revisar o plano: {feedback}",
+      "land": "Pousar {topic}"
     }
   },
   "automation": {

@@ -22,7 +22,7 @@ npm run build:win        # Windows NSIS installer
 npm run build:mac        # macOS DMG
 npm run build:linux      # Linux AppImage
 npm run publish          # Build and publish Windows installer to update server
-npm test                 # Run Jest tests (jsdom, 338 test files)
+npm test                 # Run Jest tests (jsdom, 339 test files)
 npm run test:watch       # Jest in watch mode
 npm run check:docs       # Fail if CLAUDE.md or the README translations have drifted
 npm run lint             # ESLint over main, renderer, shared, MCP servers and scripts
@@ -86,7 +86,7 @@ Electron Main Process (Node.js)
 ├── main.js                          # Bootstrap, lifecycle, single-instance lock, global shortcuts
 ├── src/main/preload.js              # IPC bridge (window.electron_api)
 ├── src/main/preload-quickpicker.js  # Preload for Quick Picker window
-├── src/main/ipc/                    # 40 IPC files, 390 handlers total
+├── src/main/ipc/                    # 40 IPC files, 392 handlers total
 ├── src/main/services/               # 46 services
 ├── src/main/windows/                # 5 window managers
 ├── src/main/utils/                  # 33 utilities
@@ -98,7 +98,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/index.js            # Module loader & initialization
 ├── src/renderer/core/               # DI container, BaseService/Component/Panel, ApiProvider
 ├── src/renderer/state/              # 17 observable state modules
-├── src/renderer/services/           # 29 services + modular markdown renderer + mention sources
+├── src/renderer/services/           # 30 services + modular markdown renderer + mention sources
 ├── src/renderer/ui/components/      # 29 UI components
 ├── src/renderer/ui/panels/          # 27 UI panels
 ├── src/renderer/features/           # Keyboard shortcuts, quick picker, drag-drop
@@ -106,7 +106,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/workflow-fields/    # 14 custom UI fields for workflow nodes
 ├── src/renderer/workflow-triggers/  # 12 trigger types (definition + configurator)
 ├── src/renderer/viewers/            # PDF viewer + 3D (three.js) viewer
-├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (4577 keys each)
+├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (4592 keys each)
 └── src/renderer/utils/              # DOM, color, format, paths, icons, syntax highlighting, editor launch, projectFs (local/remote fs facade), nestedRepos (sub-folder repositories of a folder project and the one picked), focusGuard (keeps the user's focus and caret across a tab update an agent made)
 
 Project Types (Plugin System)
@@ -170,13 +170,13 @@ Remote UI (PWA for mobile)
 | `telemetry.ipc.js` | 1 | Opt-in anonymous telemetry |
 | `preview.ipc.js` | 1 | Serves ```html markdown blocks over the `ct-preview://` scheme (see below) |
 | `project-types.ipc.js` | 2 | List declarative project-type extensions from `~/.claude-terminal/project-types/`, create that directory |
-| `autopilot.ipc.js` | 11 | The Autopilot's packs and proposals (`AutopilotService`): state, End/Start shift, switch an agent for the default pack or a project, ASK or AUTO, "Not now" on the AUTO suggestion, add or remove an agent (template or custom), add or remove a rule it learnt, confirm or dismiss a proposal. From the renderer a proposal is only applied on `autopilot:confirm`, the user's click, and `autopilot:set-mode` is the only way into AUTO |
+| `autopilot.ipc.js` | 13 | The Autopilot's packs and proposals (`AutopilotService`): state, End/Start shift, switch an agent for the default pack or a project, ASK or AUTO, "Not now" on the AUTO suggestion, add or remove an agent (template or custom), add or remove a rule it learnt, confirm or dismiss a proposal. From the renderer a proposal is only applied on `autopilot:confirm`, the user's click, and `autopilot:set-mode` is the only way into AUTO. The crew acts in the renderer and only reports here: `crew-record` (proposed, then taken or turned down) and `crew-handled` (done alone) |
 | `ssh.ipc.js` | 13 | SSH host profiles (list/save/delete/test, identity file picker), "Verify host" (OpenSSH's own host key prompt in a local PTY whose argv main builds from the stored profile), connect/disconnect/status, network-online retry, and the Open Remote Project browser: list directories, mkdir, `git init`. `ssh-clone` goes through `cancellableOperation.handle`, so it is not in the count. Every handler takes a profile id, never a host, user or port. `ssh-fs` is the remote file API (`createSshFs`): one handler with an allowlisted `op` (stat, readdir, readFile, writeFile, mkdir, rm, rename, copy, listFiles, grep, cacheMedia, privatePaths) whose paths are URIs authorised in main: inside a registered project after POSIX normalisation, writes canonicalised with `cd -P` and refused outside the canonical root, the remote blocklist on the normalised and canonical paths, the project's private memory on the host as the one grant outside a root. Media previews are downloaded to `remote-cache/<projectId>/media/`, size capped |
 | `fivem.ipc.js` | - | Delegated to `src/project-types/fivem/` |
 | `cloud-shared.js` | - | Helpers shared by the three cloud IPC files |
 | `index.js` | - | Orchestrator - registers all handlers |
 
-**Total: 390 IPC handlers across 40 files.**
+**Total: 392 IPC handlers across 40 files.**
 
 ### Services (`src/main/services/`)
 
@@ -366,6 +366,7 @@ Base class `State.js`: observable, `subscribe()`, batched notifications via `req
 | `IdleAnimationPauser.js` | Pauses every infinite CSS animation while the window is unfocused. A composited animation forces a compositor frame per vsync and the cost grows with document size - on a 68k-node transcript a single 13px spinner cost ~30% of a core. All perpetual animations here are "still working" indicators, so freezing them while the user is elsewhere changes nothing actionable |
 | `WorkflowSchemaCache.js` | Workflow schema cache |
 | `SessionRecapService.js` | Auto-generated session summaries |
+| `AutopilotCrew.js` | The Autopilot's crew (`design/autopilot.md`): the agents that watch topics and pull requests rather than a prompt, so they run where those live. The Ground crew lands a topic whose pull requests are all merged and whose sessions rest: tickets moved to a Done state, the topic closed, its merged worktrees removed, never forced (one with changes, unpushed commits or a tab outside the topic in it is kept and named). ASK proposes it on the topic's card on the board; AUTO does it within the hourly cap. Reads pull requests through the board's cache (`MoveBoard.refreshOverviews`, `only` the sessions it watches), and reports to main (`crew-record`, `crew-handled`) so stats, trust ladder, the day's log, the cap and the states already settled are the Navigator's |
 | `ProjectTypeExtensionLoader.js` | Renderer side of third-party project types. Returns before the IPC call when `projectTypeExtensionsEnabled` is false, so a machine that has never opted in never looks at the directory, and folds every load failure into one Toast rather than a stack of them. Written not to reject: it runs on the boot path |
 | `TerminalSessionService.js` | Session naming, pins, history |
 | `BuiltinSystemPrompts.js` | Built-in system prompts |
@@ -456,7 +457,7 @@ The dashboard has three sub-views, switched by `_dashViews` and rendered from `D
 ### Internationalization (`src/renderer/i18n/locales/`)
 
 - **Languages:** French (default), English (fallback), Spanish, Indonesian, Simplified Chinese, Brazilian Portuguese (`fr.json`, `en.json`, `es.json`, `id.json`, `zh-CN.json`, `pt-BR.json`)
-- **Keys:** 4577 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
+- **Keys:** 4592 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
 - **Loading:** only `en.json` is bundled eagerly, as the guaranteed-loaded fallback for `t()`; the others are fetched by `initI18n()`
 - **Detection:** auto-detect from `navigator.language`, `DEFAULT_LANGUAGE` is `fr`
 - **Usage:** `t('projects.openFolder')`, `t('key', { count: 5 })`, `data-i18n="..."` for static HTML
@@ -797,7 +798,7 @@ Worker); neither is bundled into the desktop app.
 ## Testing
 
 ```bash
-npm test                    # Run all 338 unit test files (jsdom environment)
+npm test                    # Run all 339 unit test files (jsdom environment)
 npm run test:watch          # Watch mode
 npm run check:docs          # Verify this file and the READMEs still match the tree
 npm run lint                # ESLint (see below)
@@ -806,7 +807,7 @@ npm run test:e2e            # Playwright smoke test against the real Electron ap
 
 ### Unit tests (Jest)
 
-- **Framework:** Jest with jsdom, 338 test files
+- **Framework:** Jest with jsdom, 339 test files
 - **Setup:** `tests/setup.js` mocks `window.electron_nodeModules`, `window.electron_api`, `requestAnimationFrame`
 - **Pattern:** `**/tests/**/*.test.js`
 - **Directories:**

@@ -4195,4 +4195,9 @@
   flex-basis: 100%;
 }
 
+/* The column is narrow: the steps take the card's whole width, not the words'. */
+.move-autopilot .autopilot-steps {
+  padding-left: 0;
+}
+
 

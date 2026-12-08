@@ -289,3 +289,24 @@ describe('lessons learned', () => {
     again.destroy();
   });
 });
+
+describe('the crew reports', () => {
+  test('a proposal, then how it was taken: stats like any agent, and the state settled', () => {
+    expect(service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'proposed', key: 'landed:tp1:a' })).toEqual({ success: true });
+    expect(service.store.seen['landed:tp1:a']).toBeUndefined();
+    service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'unchanged', key: 'landed:tp1:a' });
+    expect(service.store.stats['p1:ground-crew']).toMatchObject({ proposed: 1, acceptedUnchanged: 1, streak: 1 });
+    expect(service.store.seen['landed:tp1:a']).toEqual(expect.any(Number));
+    // Only the crew reports from the renderer.
+    expect(service.crewRecord({ projectId: 'p1', agentId: 'navigator', outcome: 'unchanged' }).success).toBe(false);
+    expect(service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'maybe' }).success).toBe(false);
+  });
+
+  test('done alone: the day logs it, the cap counts it, the state is settled', () => {
+    service.crewHandled({ projectId: 'p1', agentId: 'ground-crew', kind: 'landed', proposal: { decision: 'land', topic: 'Checkout' }, key: 'landed:tp1:a' });
+    expect(service.store.log).toEqual([expect.objectContaining({ agentId: 'ground-crew', template: 'ground-crew', kind: 'landed', proposal: { decision: 'land', topic: 'Checkout' } })]);
+    expect(service.store.seen['landed:tp1:a']).toEqual(expect.any(Number));
+    expect(service.crewHandled({ projectId: 'p1', agentId: 'ground-crew', kind: 'plan' }).success).toBe(false);
+    expect(sent.some(([c]) => c === 'autopilot-changed')).toBe(true);
+  });
+});

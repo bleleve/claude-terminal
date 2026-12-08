@@ -16,8 +16,19 @@
 
 'use strict';
 
-/** The blockages an agent can take. Tool permissions are Claude Code's own `auto` mode's. */
-const KINDS = ['question', 'plan'];
+/**
+ * What a model-run agent (a template's or the user's own) can take: the
+ * prompts a session waits on. Tool permissions are Claude Code's own `auto`
+ * mode's.
+ */
+const PROMPT_KINDS = ['question', 'plan'];
+/**
+ * What the crew watches instead of a prompt, in the renderer, where the
+ * topics, tabs and pull requests are (services/AutopilotCrew.js): `landed`, a
+ * topic whose pull requests are all merged.
+ */
+const CREW_KINDS = ['landed'];
+const KINDS = [...PROMPT_KINDS, ...CREW_KINDS];
 const MODES = ['ask', 'auto'];
 /** Proposals accepted unchanged in a row before AUTO is suggested. */
 const TRUST_STREAK = 5;
@@ -46,6 +57,9 @@ const LESSON_MAX = 300;
 /** The log of answers given alone: kept a week, for "today" and the hourly cap. */
 const LOG_MAX = 500;
 const LOG_DAYS = 7;
+/** States the crew already settled (done, or turned down): a month, at most this many. */
+const SEEN_MAX = 500;
+const SEEN_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const TEMPLATES = {
@@ -65,7 +79,21 @@ const TEMPLATES = {
       'If the conversation does not tell you what they would choose, abstain.',
     ].join(' '),
   },
+  // The Ground crew clears the runway after landing: a topic whose pull
+  // requests are all merged is closed, its worktrees removed, its tickets
+  // moved to Done. A rule, no model: nothing to instruct, nothing to teach.
+  'ground-crew': {
+    id: 'ground-crew',
+    kinds: ['landed'],
+    rule: true,
+    instructions: '',
+  },
 };
+
+/** Whether an agent follows a rule of the app's rather than instructions to a model. */
+function isRule(agent) {
+  return !!TEMPLATES[agent?.template]?.rule;
+}
 
 /** Which kind of blockage a permission request is, or null for one no agent takes. */
 function kindOf(toolName) {
@@ -86,7 +114,8 @@ function normalizeAgent(raw) {
   const id = str(raw.id, 80);
   if (!id) return null;
   const template = raw.template && TEMPLATES[raw.template] ? raw.template : null;
-  const kinds = Array.isArray(raw.kinds) ? raw.kinds.filter((k) => KINDS.includes(k)) : [];
+  // A template's kinds are the template's; the user's own agent takes prompts.
+  const kinds = template ? [] : Array.isArray(raw.kinds) ? raw.kinds.filter((k) => PROMPT_KINDS.includes(k)) : [];
   const agent = {
     id,
     template,
@@ -115,6 +144,7 @@ function emptyStore() {
     stats: {},
     lessons: {},
     log: [],
+    seen: {},
   };
 }
 
@@ -152,7 +182,11 @@ function normalizeStore(raw) {
     if (clean.length) lessons[key] = clean;
   }
   const log = Array.isArray(raw.log) ? raw.log.map(normalizeLogEntry).filter(Boolean).slice(-LOG_MAX) : [];
-  return { version: 1, onShift: raw.onShift !== false, defaults: { agents: defaults }, projects, stats, lessons, log };
+  const seen = Object.fromEntries(Object.entries(raw.seen || {})
+    .filter(([key, at]) => key.length <= 400 && Number.isFinite(at))
+    .sort((a, b) => a[1] - b[1])
+    .slice(-SEEN_MAX));
+  return { version: 1, onShift: raw.onShift !== false, defaults: { agents: defaults }, projects, stats, lessons, log, seen };
 }
 
 function normalizeLesson(raw) {
@@ -380,6 +414,19 @@ function logHandled(store, entry, now = Date.now()) {
   return store.log;
 }
 
+/**
+ * Remember a state the crew settled, so it is never proposed again: done (on
+ * Confirm or alone), or turned down. Keys say what the state is, so a topic
+ * that lands again with another pull request is a new one.
+ */
+function markSeen(store, key, now = Date.now()) {
+  if (!key || typeof key !== 'string') return store.seen;
+  const since = now - SEEN_DAYS * DAY_MS;
+  const kept = Object.entries(store.seen || {}).filter(([k, at]) => at >= since && k !== key);
+  store.seen = Object.fromEntries([...kept, [key, now]].slice(-SEEN_MAX));
+  return store.seen;
+}
+
 /** How many answers an agent gave alone since a time, every project together. */
 function handledSince(log, agentId, since) {
   return (log || []).filter((e) => e.agentId === agentId && e.at >= since).length;
@@ -393,6 +440,8 @@ function handledToday(log, { projectId = null, agentId = null } = {}, now = Date
 }
 
 module.exports = {
+  PROMPT_KINDS,
+  CREW_KINDS,
   KINDS,
   MODES,
   TRUST_STREAK,
@@ -403,6 +452,8 @@ module.exports = {
   EVERY_PROJECT,
   TEMPLATES,
   PROPOSAL_SCHEMA,
+  isRule,
+  markSeen,
   kindOf,
   normalizeAgent,
   templateAgent,

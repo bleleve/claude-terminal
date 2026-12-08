@@ -8,9 +8,10 @@
  * - The tabs, read from the terminals state. The board redraws when they
  *   change, at most every 300 ms.
  * - Each session's pull requests (`git.sessionOverview`, the call the chat's
- *   Git tab makes). They are read only while the board is on screen, one
- *   session at a time, at most once a minute per session: GitHub is behind
- *   that call, and a board nobody looks at has nothing to say. A session
+ *   Git tab makes). They are read while the board is on screen, one session
+ *   at a time, at most once a minute per session: GitHub is behind that
+ *   call, and a board nobody looks at has nothing to say. The Autopilot's
+ *   crew reads the ones it watches into the same cache whatever the screen. A session
  *   needs a CLI session id and a local folder to be read; the rest show their
  *   tab state alone.
  * - The count of cards waiting on the user, kept up to date from boot
@@ -27,6 +28,7 @@ const { buildCards, moveCount } = require('../../services/dashboard/moves');
 const { verdictText } = require('./chat/sessionPrs');
 const { suggestionHtml, handleSuggestionClick } = require('./chat/autopilotSuggestion');
 const { autopilotState, proposalFor } = require('../../state/autopilot.state');
+const { proposalForTopic } = require('../../services/AutopilotCrew');
 
 const PR_TTL_MS = 60 * 1000;
 const REDRAW_MS = 300;
@@ -57,7 +59,7 @@ function sessionPath(td) {
  * other, calling `onRead` after each so the board fills in as they land.
  * @returns {Promise<number>} how many were read
  */
-async function refreshOverviews(onRead = () => {}, { isLive = () => true, now = Date.now } = {}) {
+async function refreshOverviews(onRead = () => {}, { isLive = () => true, now = Date.now, only = null } = {}) {
   const api = window.electron_api;
   if (!api?.git?.sessionOverview) return 0;
   const due = [];
@@ -65,6 +67,8 @@ async function refreshOverviews(onRead = () => {}, { isLive = () => true, now = 
     const sessionId = td.claudeSessionId;
     const projectPath = sessionPath(td);
     if (!sessionId || !projectPath || td.isBasic) continue;
+    // The Autopilot's crew reads only the sessions it watches (services/AutopilotCrew.js).
+    if (only && !only(td)) continue;
     const cached = _overviews.get(sessionId);
     if (cached && now() - cached.at < PR_TTL_MS) continue;
     if (!due.some((d) => d.sessionId === sessionId)) due.push({ sessionId, projectPath });
@@ -121,17 +125,22 @@ function cardHtml(card, now) {
     ? `<span class="topic-chip" data-topic-color="${escapeHtml(card.topic.color || '')}">${escapeHtml(card.title)}</span>`
     : `<span class="move-card-title">${escapeHtml(card.title)}</span>`;
   const projects = card.projects.length ? `<span class="move-card-projects">${escapeHtml(card.projects.join(' · '))}</span>` : '';
+  // All merged: the Ground crew's proposal to land the topic, whatever the column
+  // (an unread result keeps it in "your move"), or the plain Close when resting.
+  const landing = card.allMerged && card.topic ? suggestionHtml(proposalForTopic(card.topic.id)) : '';
   let body;
   if (card.column === 'you') {
     body = card.reasons.slice(0, 3).map((r) => reasonHtml(r, now)).join('')
-      + (card.reasons.length > 3 ? `<div class="move-card-more">${escapeHtml(t('dashboard.moves.more', { count: card.reasons.length - 3 }))}</div>` : '');
+      + (card.reasons.length > 3 ? `<div class="move-card-more">${escapeHtml(t('dashboard.moves.more', { count: card.reasons.length - 3 }))}</div>` : '')
+      + (landing ? `<div class="move-autopilot">${landing}</div>` : '');
   } else if (card.column === 'working') {
     body = `<div class="move-card-line"><span class="move-working-dots"></span>${escapeHtml(t('dashboard.moves.working', { count: card.working }))}</div>`;
   } else if (card.column === 'others') {
     body = card.waiting.slice(0, 2).map((r) => reasonHtml(r, now)).join('');
   } else {
     body = `<div class="move-card-line">${escapeHtml(card.allMerged ? t('dashboard.moves.allMerged') : t('dashboard.moves.sessions', { count: card.sessions }))}</div>`
-      + (card.allMerged && card.topic ? `<button type="button" class="move-card-close" data-topic-id="${escapeHtml(card.topic.id)}">${escapeHtml(t('topics.closeTitle'))}</button>` : '');
+      + (landing ? `<div class="move-autopilot">${landing}</div>` : '')
+      + (card.allMerged && card.topic && !landing ? `<button type="button" class="move-card-close" data-topic-id="${escapeHtml(card.topic.id)}">${escapeHtml(t('topics.closeTitle'))}</button>` : '');
   }
   return `<div class="move-card" data-column="${card.column}" data-tab-id="${escapeHtml(String(card.tabIds[0]))}" tabindex="0" role="button">
     <div class="move-card-head">${head}${projects}</div>
@@ -301,6 +310,7 @@ module.exports = {
   mount,
   boardHtml,
   refreshOverviews,
+  overviewOf,
   updateBadges,
   startMoveBadges,
   PR_TTL_MS,

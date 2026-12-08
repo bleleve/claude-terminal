@@ -20,7 +20,8 @@ let _wired = false;
 
 function apply(snapshot) {
   if (!snapshot) return;
-  const proposals = {};
+  // The crew's proposals are the renderer's own (services/AutopilotCrew.js): main's snapshot has none.
+  const proposals = Object.fromEntries(Object.entries(autopilotState.get().proposals || {}).filter(([, p]) => p?.plan));
   for (const p of snapshot.proposals || []) proposals[p.requestId] = p;
   autopilotState.set({ store: snapshot.store || null, proposals, loadFailed: !!snapshot.loadFailed });
 }
