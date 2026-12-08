@@ -1103,7 +1103,11 @@
       "cancel": "Annuler",
       "draftIntro": "Travaille sur le ticket {key}. Le voici :",
       "branchFailed": "La branche n'a pas pu être activée",
-      "noProject": "Ajoutez d'abord un projet : une session tourne dans un projet."
+      "noProject": "Ajoutez d'abord un projet : une session tourne dans un projet.",
+      "topic": "Topic",
+      "ownTopic": "Le sien : {name}",
+      "pilotTopic": "{name} (avec sa pilote)",
+      "worktree": "Dans son propre worktree, sur"
     }
   },
   "settings": {
@@ -2495,7 +2499,16 @@
       "filterPlaceholder": "Filtrer par clé ou titre",
       "filterAll": "Tous",
       "filterNone": "Aucun ticket ne correspond au filtre.",
-      "filterClear": "Effacer le filtre"
+      "filterClear": "Effacer le filtre",
+      "openSession": "Ouvrir une session sur ce ticket, dans son propre worktree",
+      "showSession": "Afficher sa session",
+      "openAll": "Une session par ticket ({count})",
+      "openAllHint": "Chaque ticket sans session reçoit la sienne, dans son propre worktree, lancée aussitôt",
+      "openAllTitle": "Ouvrir {count} sessions ?",
+      "openAllMessage": "Chaque ticket reçoit sa propre session, dans son propre worktree git, dans ce topic, et démarre aussitôt. Cette session devient la pilote du topic.",
+      "openAllConfirm": "Les ouvrir",
+      "opened": "Sessions ouvertes : {count}",
+      "openFailed": "Impossible d’ouvrir une session pour {keys}"
     },
     "tabTickets": "Tickets",
     "mentionTickets": "Tickets"
@@ -3217,7 +3230,8 @@
     "closeTitle": "Fermer le topic",
     "closeMessage": "Fermer toutes les sessions de « {name} » ({count}) ? Le topic disparaît avec elles.",
     "closeWorking": "Encore au travail : {count}.",
-    "closeConfirm": "Tout fermer"
+    "closeConfirm": "Tout fermer",
+    "pilot": "Session pilote : elle planifie le topic et confie chaque ticket à sa propre session"
   },
   "tabs": {
     "rename": "Renommer",
@@ -3244,7 +3258,8 @@
     "openRight": "Ouvrir à droite",
     "openBelow": "Ouvrir en bas",
     "removeFromSplit": "Retirer de la vue divisée",
-    "exitSplit": "Quitter la vue divisée"
+    "exitSplit": "Quitter la vue divisée",
+    "topicMakePilot": "En faire la pilote du topic"
   },
   "telemetry": {
     "consentTitle": "Aidez à améliorer Claude Terminal",
@@ -5362,5 +5377,9 @@
     "workflow": {
       "remoteOption": "{name} (distant, non pris en charge ici)"
     }
+  },
+  "ticketSessions": {
+    "unreadable": "Le ticket {key} n’a pas pu être lu",
+    "worktreeFailed": "Impossible d’ouvrir le worktree du ticket"
   }
 }

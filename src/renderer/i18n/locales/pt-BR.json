@@ -1008,7 +1008,11 @@
       "cancel": "Cancelar",
       "draftIntro": "Trabalhe no ticket {key}. Aqui está:",
       "branchFailed": "Não foi feito o checkout da branch",
-      "noProject": "Adicione um projeto primeiro: uma sessão roda em um projeto."
+      "noProject": "Adicione um projeto primeiro: uma sessão roda em um projeto.",
+      "topic": "Tópico",
+      "ownTopic": "O próprio: {name}",
+      "pilotTopic": "{name} (com sua piloto)",
+      "worktree": "No seu próprio worktree, em"
     }
   },
   "settings": {
@@ -2495,7 +2499,16 @@
       "filterPlaceholder": "Filtrar por chave ou título",
       "filterAll": "Todos",
       "filterNone": "Nenhum ticket corresponde ao filtro.",
-      "filterClear": "Limpar o filtro"
+      "filterClear": "Limpar o filtro",
+      "openSession": "Abrir uma sessão para este ticket, no seu próprio worktree",
+      "showSession": "Mostrar sua sessão",
+      "openAll": "Uma sessão por ticket ({count})",
+      "openAllHint": "Cada ticket sem sessão ganha a sua, no seu próprio worktree, iniciada na hora",
+      "openAllTitle": "Abrir {count} sessões?",
+      "openAllMessage": "Cada ticket ganha sua própria sessão, no seu próprio worktree git, neste tópico, e começa na hora. Esta sessão passa a ser a piloto do tópico.",
+      "openAllConfirm": "Abrir",
+      "opened": "Sessões abertas: {count}",
+      "openFailed": "Não foi possível abrir uma sessão para {keys}"
     },
     "tabTickets": "Tickets",
     "mentionTickets": "Tickets"
@@ -3217,7 +3230,8 @@
     "closeTitle": "Fechar tópico",
     "closeMessage": "Fechar todas as sessões de “{name}” ({count})? O tópico termina com elas.",
     "closeWorking": "Ainda trabalhando: {count}.",
-    "closeConfirm": "Fechar tudo"
+    "closeConfirm": "Fechar tudo",
+    "pilot": "Sessão piloto: planeja o tópico e entrega cada ticket a uma sessão própria"
   },
   "tabs": {
     "rename": "Renomear",
@@ -3244,7 +3258,8 @@
     "openRight": "Abrir à direita",
     "openBelow": "Abrir abaixo",
     "removeFromSplit": "Remover da visão dividida",
-    "exitSplit": "Sair da visão dividida"
+    "exitSplit": "Sair da visão dividida",
+    "topicMakePilot": "Tornar a piloto do tópico"
   },
   "telemetry": {
     "consentTitle": "Ajude a melhorar o Claude Terminal",
@@ -5362,5 +5377,9 @@
     "workflow": {
       "remoteOption": "{name} (remoto, não suportado aqui)"
     }
+  },
+  "ticketSessions": {
+    "unreadable": "Não foi possível ler o ticket {key}",
+    "worktreeFailed": "Não foi possível abrir o worktree do ticket"
   }
 }

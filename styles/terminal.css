@@ -1086,6 +1086,23 @@
   flex-shrink: 0;
 }
 
+/* A topic's pilot leads its group, a compass in the topic's colour before its name. */
+.tab-pilot-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-right: 4px;
+  color: var(--topic-color, var(--accent));
+}
+
+.tab-pilot-mark svg {
+  width: 12px;
+  height: 12px;
+}
+
+.terminal-tab.topic-pilot .tab-name {
+  font-weight: 600;
+}
+
 .terminal-tab.in-topic {
   position: relative;
 }

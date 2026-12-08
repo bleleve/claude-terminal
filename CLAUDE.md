@@ -22,7 +22,7 @@ npm run build:win        # Windows NSIS installer
 npm run build:mac        # macOS DMG
 npm run build:linux      # Linux AppImage
 npm run publish          # Build and publish Windows installer to update server
-npm test                 # Run Jest tests (jsdom, 341 test files)
+npm test                 # Run Jest tests (jsdom, 342 test files)
 npm run test:watch       # Jest in watch mode
 npm run check:docs       # Fail if CLAUDE.md or the README translations have drifted
 npm run lint             # ESLint over main, renderer, shared, MCP servers and scripts
@@ -98,7 +98,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/index.js            # Module loader & initialization
 ├── src/renderer/core/               # DI container, BaseService/Component/Panel, ApiProvider
 ├── src/renderer/state/              # 17 observable state modules
-├── src/renderer/services/           # 30 services + modular markdown renderer + mention sources
+├── src/renderer/services/           # 31 services + modular markdown renderer + mention sources
 ├── src/renderer/ui/components/      # 30 UI components
 ├── src/renderer/ui/panels/          # 27 UI panels
 ├── src/renderer/features/           # Keyboard shortcuts, quick picker, drag-drop
@@ -106,7 +106,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/workflow-fields/    # 14 custom UI fields for workflow nodes
 ├── src/renderer/workflow-triggers/  # 12 trigger types (definition + configurator)
 ├── src/renderer/viewers/            # PDF viewer + 3D (three.js) viewer
-├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (4604 keys each)
+├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (4621 keys each)
 └── src/renderer/utils/              # DOM, color, format, paths, icons, syntax highlighting, editor launch, projectFs (local/remote fs facade), nestedRepos (sub-folder repositories of a folder project and the one picked), focusGuard (keeps the user's focus and caret across a tab update an agent made)
 
 Project Types (Plugin System)
@@ -367,6 +367,7 @@ Base class `State.js`: observable, `subscribe()`, batched notifications via `req
 | `WorkflowSchemaCache.js` | Workflow schema cache |
 | `SessionRecapService.js` | Auto-generated session summaries |
 | `AutopilotCrew.js` | The Autopilot's crew (`design/autopilot.md`): the agents that watch topics and pull requests rather than a prompt, so they run where those live. The Mechanic sends a resting chat session the prompt its Git tab drafts for a pull request that needs it (conflicts, a red check, changes requested, a base to bring in), in the background, one at a time, once per state; a red check the base fails too is said and not sent, read from the base's checks rather than guessed. The Ground crew lands a topic whose pull requests are all merged and whose sessions rest: tickets moved to a Done state, the topic closed, its merged worktrees removed, never forced (one with changes, unpushed commits or a tab outside the topic in it is kept and named). ASK proposes it on the topic's card on the board; AUTO does it within the hourly cap. Reads pull requests through the board's cache (`MoveBoard.refreshOverviews`, `only` the sessions it watches), and reports to main (`crew-record`, `crew-handled`) so stats, trust ladder, the day's log, the cap and the states already settled are the Navigator's |
+| `TicketSessions.js` | A session per ticket: one chat session on one ticket, in its own git worktree (beside the project, on the tracker's branch name or `key-slug`, reused when it exists), inside a topic, with the ticket linked and its brief as first message. How a topic's **pilot** (the session that planned it, `termData.topicRole`, leading its group with a compass) hands the work out: from its Tickets tab, one ticket or all those without a session, sent at once; and from the Tickets screen, into the topic chosen there, brief left in the composer. A session in no topic becomes the pilot of a new one the first time it hands a ticket out. Each session records its `ticketRef`, saved with the tab |
 | `ProjectTypeExtensionLoader.js` | Renderer side of third-party project types. Returns before the IPC call when `projectTypeExtensionsEnabled` is false, so a machine that has never opted in never looks at the directory, and folds every load failure into one Toast rather than a stack of them. Written not to reject: it runs on the boot path |
 | `TerminalSessionService.js` | Session naming, pins, history |
 | `BuiltinSystemPrompts.js` | Built-in system prompts |
@@ -457,7 +458,7 @@ The dashboard has three sub-views, switched by `_dashViews` and rendered from `D
 ### Internationalization (`src/renderer/i18n/locales/`)
 
 - **Languages:** French (default), English (fallback), Spanish, Indonesian, Simplified Chinese, Brazilian Portuguese (`fr.json`, `en.json`, `es.json`, `id.json`, `zh-CN.json`, `pt-BR.json`)
-- **Keys:** 4604 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
+- **Keys:** 4621 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
 - **Loading:** only `en.json` is bundled eagerly, as the guaranteed-loaded fallback for `t()`; the others are fetched by `initI18n()`
 - **Detection:** auto-detect from `navigator.language`, `DEFAULT_LANGUAGE` is `fr`
 - **Usage:** `t('projects.openFolder')`, `t('key', { count: 5 })`, `data-i18n="..."` for static HTML
@@ -798,7 +799,7 @@ Worker); neither is bundled into the desktop app.
 ## Testing
 
 ```bash
-npm test                    # Run all 341 unit test files (jsdom environment)
+npm test                    # Run all 342 unit test files (jsdom environment)
 npm run test:watch          # Watch mode
 npm run check:docs          # Verify this file and the READMEs still match the tree
 npm run lint                # ESLint (see below)
@@ -807,7 +808,7 @@ npm run test:e2e            # Playwright smoke test against the real Electron ap
 
 ### Unit tests (Jest)
 
-- **Framework:** Jest with jsdom, 341 test files
+- **Framework:** Jest with jsdom, 342 test files
 - **Setup:** `tests/setup.js` mocks `window.electron_nodeModules`, `window.electron_api`, `requestAnimationFrame`
 - **Pattern:** `**/tests/**/*.test.js`
 - **Directories:**

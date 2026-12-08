@@ -543,4 +543,56 @@ describe('TerminalManager tab topics', () => {
       expect(create).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), expect.objectContaining({ topic: { ...A, color: 'blue' } }));
     });
   });
+
+  describe('the pilot', () => {
+    test('a topic made from a tab is piloted by it', async () => {
+      seedTab('t1', { name: 'Checkout plan' });
+      promptAnswers.push('Checkout');
+      const topic = await manager._newTopicFromTab('t1');
+      expect(topic).toMatchObject({ name: 'Checkout' });
+      expect(state.getTerminal('t1').topicRole).toBe('pilot');
+      expect(tabEl('t1').classList.contains('topic-pilot')).toBe(true);
+      expect(tabEl('t1').querySelector('.tab-pilot-mark').title).toContain('Pilot session');
+    });
+
+    test('it leads its group, and a topic has one', () => {
+      seedTab('t1'); seedTab('t2'); seedTab('t3');
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      manager.setTabTopic('t3', A);
+      expect(manager.setTopicPilot('t3')).toBe(true);
+      expect(bar()).toEqual(['[Auth]', 't3', 't1', 't2']);
+      expect(manager.pilotOf('a')).toBe('t3');
+
+      manager.setTopicPilot('t2');
+      expect(state.getTerminal('t3').topicRole).toBeNull();
+      expect(tabEl('t3').querySelector('.tab-pilot-mark')).toBeNull();
+      expect(bar()[1]).toBe('t2');
+      expect(sessions.saveTerminalSessions).toHaveBeenCalled();
+    });
+
+    test('a role is in a topic: leaving it, or moving, drops it; a rename keeps it', () => {
+      seedTab('t1'); seedTab('t2');
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', B);
+      manager.setTopicPilot('t1');
+      manager.renameTopic('a', 'Auth v2');
+      expect(state.getTerminal('t1').topicRole).toBe('pilot');
+      manager.setTabTopic('t1', B);
+      expect(state.getTerminal('t1').topicRole).toBeNull();
+      manager.setTopicPilot('t1');
+      manager.setTabTopic('t1', null);
+      expect(state.getTerminal('t1').topicRole).toBeNull();
+      expect(manager.setTopicPilot('t1')).toBe(false); // no topic, no pilot
+    });
+
+    test("the tab menu offers to make another session the pilot, not the pilot itself", () => {
+      const pilot = { mode: 'chat', topic: { ...A, color: 'blue' }, topicRole: 'pilot' };
+      const other = { mode: 'chat', topic: { ...A, color: 'blue' } };
+      const labels = (td) => topics.topicMenuItems(td, [], { t: (k) => k, onMove() {}, onNew() {}, onRemove() {}, onPilot() {} }).map((i) => i.label);
+      expect(labels(other)).toContain('tabs.topicMakePilot');
+      expect(labels(pilot)).not.toContain('tabs.topicMakePilot');
+      expect(labels({ mode: 'chat' })).not.toContain('tabs.topicMakePilot');
+    });
+  });
 });

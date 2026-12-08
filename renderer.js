@@ -165,6 +165,9 @@ const _LAZY_PANELS = {
         return { projects: s.projects || [], openedProjectId: s.openedProjectId || null };
       },
       startSession: (project, opts) => startChatFromTicket(project, opts),
+      // The open topics a ticket's session can join, its pilot's first.
+      getTopics: () => TerminalManager.listTopics().map(({ tabIds: _t, ...topic }) => ({ ...topic, hasPilot: TerminalManager.pilotOf(topic.id) != null }))
+        .sort((a, b) => b.hasPilot - a.hasPilot),
     })
   },
   DatabasePanel: {
@@ -569,6 +572,9 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
             try { TerminalManager.setTabPinned(restoredId, true); } catch (e) { /* ignore */ }
           }
           if (tab.topic && restoredId != null) TerminalManager.setTabTopic(restoredId, tab.topic, { restore: true });
+          // Its role in the topic, and the ticket a ticket's session works on (services/TicketSessions.js).
+          if (tab.topic && tab.topicRole === 'pilot' && restoredId != null) TerminalManager.setTopicPilot(restoredId, { restore: true });
+          if (tab.ticketRef && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ticketRef: tab.ticketRef });
         }
 
         // The saved index names the tab. The cwd cannot once several tabs share
@@ -2078,15 +2084,28 @@ function createTerminalForProject(project) {
 /**
  * A chat started from the Tickets screen: on the chosen project, shown as if
  * picked in the sidebar, with the ticket linked and its content in the
- * composer, unsent.
+ * composer, unsent. With `worktree`, it is a ticket's session
+ * (services/TicketSessions.js): in its own git worktree, its brief in the
+ * composer all the same.
  */
-function startChatFromTicket(project, { draftPrompt, initialTickets, topic = null }) {
+async function startChatFromTicket(project, { draftPrompt, initialTickets, topic = null, worktree = null }) {
   const projectIndex = projectsState.get().projects.findIndex((p) => p.id === project.id);
   document.querySelector('[data-tab="claude"]')?.click();
   if (projectIndex !== -1) {
     setSelectedProjectFilter(projectIndex);
     ProjectList.render();
     TerminalManager.filterByProject(projectIndex);
+  }
+  if (worktree) {
+    try {
+      const { id } = await require('./src/renderer/services/TicketSessions').launch({
+        project, topic, connectionId: worktree.connectionId, ref: worktree.ref, issue: worktree.issue, send: false, background: false,
+      });
+      return id;
+    } catch (e) {
+      showToast({ type: 'error', title: t('ticketSessions.worktreeFailed'), message: e.message });
+      return null;
+    }
   }
   return TerminalManager.createTerminal(project, {
     mode: 'chat',

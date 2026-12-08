@@ -1584,7 +1584,8 @@ class TerminalManager extends BaseComponent {
     }
     if (prev?.id === next?.id && prev?.name === next?.name && prev?.color === next?.color && !!prev?.collapsed === !!next?.collapsed) return false;
 
-    updateTerminal(id, { topic: next });
+    // A role is in a topic: a tab that changes topic, or leaves it, drops it.
+    updateTerminal(id, prev?.id === next?.id ? { topic: next } : { topic: next, topicRole: null });
     if (joinsFolded) this._setTopicCollapsed(next.id, false);
     this._refreshTopicGroups();
     const TerminalSessionService = require('../../services/TerminalSessionService');
@@ -1618,6 +1619,13 @@ class TerminalManager extends BaseComponent {
       last.set(topic.id, tab);
     }
 
+    // The pilot leads its group: right behind the label, before the sessions it hands tickets to.
+    for (const topicId of last.keys()) {
+      const tabs = Array.from(bar.querySelectorAll('.terminal-tab')).filter(tab => topicOf(tab)?.id === topicId);
+      const pilot = tabs.find(tab => getTerminal(this._resolveTabId(tab.dataset.id))?.topicRole === 'pilot');
+      if (pilot && tabs[0] !== pilot) bar.insertBefore(pilot, tabs[0]);
+    }
+
     // A tab hidden by the project filter does not end a run: the run is what
     // the user sees.
     const visible = Array.from(bar.querySelectorAll('.terminal-tab')).filter(tab => tab.style.display !== 'none');
@@ -1630,6 +1638,7 @@ class TerminalManager extends BaseComponent {
     for (const tab of Array.from(bar.querySelectorAll('.terminal-tab'))) {
       tab.classList.remove('in-topic', 'topic-last', 'topic-collapsed');
       delete tab.dataset.topicColor;
+      this._markPilot(tab, !!topicOf(tab) && getTerminal(this._resolveTabId(tab.dataset.id))?.topicRole === 'pilot');
     }
     for (const tab of visible) {
       const topic = topicOf(tab);
@@ -1668,6 +1677,46 @@ class TerminalManager extends BaseComponent {
       }
     }
     closeRun();
+  }
+
+  /** The compass before a pilot's name, with what it means on hover. */
+  _markPilot(tab, on) {
+    const mark = tab.querySelector('.tab-pilot-mark');
+    tab.classList.toggle('topic-pilot', on);
+    if (!on) { mark?.remove(); return; }
+    if (mark) return;
+    const el = document.createElement('span');
+    el.className = 'tab-pilot-mark';
+    el.title = t('topics.pilot');
+    el.setAttribute('aria-label', t('topics.pilot'));
+    el.innerHTML = tabTopics.PILOT_ICON;
+    const name = tab.querySelector('.tab-name');
+    tab.insertBefore(el, name || tab.firstChild);
+  }
+
+  /**
+   * Make a tab its topic's pilot: the session that plans the topic and hands
+   * each ticket to a session of its own. One per topic: the previous pilot
+   * becomes a session like the others.
+   * @returns {boolean} whether it is the pilot now
+   */
+  setTopicPilot(id, { restore = false } = {}) {
+    const td = getTerminal(id);
+    const topic = tabTopics.normalizeTopic(td?.topic);
+    if (!topic) return false;
+    for (const tabId of this.listTopics().find(tp => tp.id === topic.id)?.tabIds || []) {
+      if (String(tabId) !== String(id) && getTerminal(tabId)?.topicRole === 'pilot') updateTerminal(tabId, { topicRole: null });
+    }
+    updateTerminal(id, { topicRole: 'pilot' });
+    this._refreshTopicGroups();
+    if (!restore) require('../../services/TerminalSessionService').saveTerminalSessions();
+    return true;
+  }
+
+  /** A topic's pilot tab id, or null. */
+  pilotOf(topicId) {
+    const topic = this.listTopics().find(tp => tp.id === topicId);
+    return topic?.tabIds.find(tabId => getTerminal(tabId)?.topicRole === 'pilot') ?? null;
   }
 
   /**
@@ -1848,7 +1897,9 @@ class TerminalManager extends BaseComponent {
       placeholder: t('topics.namePlaceholder'),
     });
     const topic = name ? tabTopics.newTopic(name) : null;
-    if (topic) this.setTabTopic(id, topic);
+    // The session a topic is made from runs it: it is the pilot.
+    if (topic && this.setTabTopic(id, topic)) this.setTopicPilot(id);
+    return topic ? tabTopics.normalizeTopic(getTerminal(id)?.topic) : null;
   }
 
   /**
@@ -1973,6 +2024,7 @@ class TerminalManager extends BaseComponent {
       onMove: (topic) => self.setTabTopic(id, topic),
       onNew: () => self._newTopicFromTab(id),
       onRemove: () => self.setTabTopic(id, null),
+      onPilot: () => self.setTopicPilot(id),
     });
 
     showContextMenu({
@@ -3943,6 +3995,8 @@ class TerminalManager extends BaseComponent {
         try { this.setTabPinned(id, true); } catch (e) { /* ignore */ }
       }
       if (tab.topic) this.setTabTopic(id, tab.topic, { restore: true });
+      if (tab.topic && tab.topicRole === 'pilot') this.setTopicPilot(id, { restore: true });
+      if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef });
     }
     this.restoreSplitLayout(project.id, saved.split, restoredIds);
     return restored;
@@ -5692,6 +5746,9 @@ module.exports = {
   markShownTabsSeen: () => _getInstance().markShownTabsSeen(),
   listTopics: () => _getInstance().listTopics(),
   renameTopic: (topicId, name) => _getInstance().renameTopic(topicId, name),
+  setTopicPilot: (id, opts) => _getInstance().setTopicPilot(id, opts),
+  pilotOf: (topicId) => _getInstance().pilotOf(topicId),
+  newTopicFromTab: (id) => _getInstance()._newTopicFromTab(id),
   closeTopic: (topicId) => _getInstance().closeTopic(topicId),
   confirmCloseTopic: (topicId) => _getInstance().confirmCloseTopic(topicId),
   promptRenameTopic: (topicId) => _getInstance().promptRenameTopic(topicId),
