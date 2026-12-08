@@ -110,24 +110,32 @@ user took it and what it did alone (`crew-record`, `crew-handled`): its
 stats, trust ladder, log, cap and settled states are kept with the
 Navigator's.
 
-**The Ground crew** lands a topic when every pull request its sessions
-opened is merged and none of its sessions works or waits:
+**The Ground crew** clears the runway after each landing, session by session.
+A session of a topic whose pull requests are all done (one merged at least)
+and that rests is finished:
 
 1. its linked tickets move to the first Done state their tracker offers (one
    already done or canceled is left alone);
-2. the topic closes, which closes its sessions;
-3. the worktrees whose branch was merged are removed, never forced. One with
-   changes, commits not pushed, or a tab outside the topic in it is kept,
-   and the result names it.
+2. its tab closes;
+3. each worktree it leaves is cleaned and removed: the processes still running
+   in it stopped (a dev server, a watcher), the Docker Compose stacks started
+   from it taken down with the images they built, never their volumes; the
+   worktree removed, never forced (one with changes, commits not pushed, or a
+   tab outside the topic in it is kept, and the result names it); its branch
+   deleted with `git branch -d`, which git refuses when it is not merged here
+   (a squash merge), and the result says so.
 
-In ASK it is a proposal on the topic's card on the board, where the plain
-Close used to be; in AUTO it lands the topic itself within the hourly cap,
-but not over a result the user has not read: closing the session would take
-it out of sight, so it proposes instead and says why it waits.
-Each landing is keyed by the topic and the pull requests merged, and once
-done or turned down it is not proposed again; a topic that lands again with
-another pull request is a new state. A rule of the app's, not a model: it has
-no instructions and nothing to be taught.
+Never the topic's **pilot**. Once it is the only session left and its work is
+done (its tickets all done or canceled, or its own pull requests merged),
+closing it is proposed, and only ever proposed, in AUTO too. Its own tickets
+move with it only when it did the work itself.
+
+In ASK each is a proposal on the topic's card on the board, whatever its
+column, since other sessions of the topic may still work or wait; in AUTO the
+finished sessions close by themselves within the hourly cap, but not over a
+result the user has not read, nor the tab on screen: then it proposes and says
+why it waits. Each state is keyed by the sessions and their pull requests,
+and once done or turned down it is not proposed again.
 
 **The Mechanic** looks at each resting chat session's pull requests, in a
 topic or not. One that needs the session gets the prompt its Git tab

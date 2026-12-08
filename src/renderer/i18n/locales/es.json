@@ -4709,7 +4709,17 @@
       "removed": "Worktrees quitados: {count}",
       "moved": "{keys} pasados a Done",
       "keptDirs": "Conservados: {dirs}",
-      "ticketErrors": "No se pudo mover {keys}"
+      "ticketErrors": "No se pudo mover {keys}",
+      "sessionNames": "Sesiones: {names}",
+      "cleanup": "También se van sus procesos, stacks de Docker y ramas fusionadas",
+      "pilotWhyTickets": "Sus tickets están todos hechos",
+      "pilotWhyPrs": "Sus pull requests están fusionadas",
+      "finishedTitle": "{agent} cerró las sesiones terminadas de {topic}",
+      "pilotTitle": "{agent} cerró la piloto de {topic}",
+      "processes": "Procesos detenidos: {count}",
+      "stacks": "Stacks de Docker detenidos: {names}",
+      "branches": "Ramas borradas: {count}",
+      "branchesKept": "Ramas conservadas (no fusionadas aquí): {names}"
     },
     "mechanic": {
       "conflicts": "Pedir a {session} que resuelva los conflictos con {base}",
@@ -4734,7 +4744,9 @@
     "held": {
       "gate": "Te espera: esto toca {gate}",
       "cap": "Te espera: {agent} ya respondió solo {count} veces en esta hora",
-      "unread": "Te espera: hay un resultado sin leer"
+      "unread": "Te espera: hay un resultado sin leer",
+      "active": "Te espera: es la pestaña en pantalla",
+      "pilot": "Cerrar una piloto siempre se confirma"
     },
     "gate": {
       "security": "la seguridad",
@@ -4805,7 +4817,9 @@
       "dismissTitle": "No es lo que yo respondería: la solicitud sigue siendo mía",
       "approve": "Aprobar el plan",
       "revise": "Revisar el plan: {feedback}",
-      "land": "Aterrizar {topic}"
+      "land": "Aterrizar {topic}",
+      "finish": "Cerrar las sesiones terminadas de {topic}",
+      "closePilot": "Cerrar la piloto de {topic}"
     }
   },
   "automation": {

@@ -1,11 +1,14 @@
 /**
- * The Ground crew (services/AutopilotCrew.js): a topic whose pull requests
- * are all merged is landed, on Confirm in ASK or alone in AUTO. The tabs, the
- * autopilot state and the move board's model are real; the bridge, the
- * board's pull request cache, TerminalManager and the toast are faked.
+ * The Ground crew (services/AutopilotCrew.js), session by session: a session
+ * of a topic whose pull requests landed is closed and its worktree cleaned
+ * (processes, Compose stacks, the worktree, its merged branch); never the
+ * topic's pilot, whose closing is only ever proposed once it is alone and its
+ * work is done. The tabs, the autopilot state and the move board's model are
+ * real; the bridge, the board's pull request cache, TerminalManager and the
+ * toast are faked.
  */
 
-jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({ closeTopic: jest.fn(() => 2), revealTab: jest.fn(), confirmCloseTopic: jest.fn() }));
+jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({ closeTerminal: jest.fn(), closeTopic: jest.fn(), revealTab: jest.fn(), confirmCloseTopic: jest.fn() }));
 jest.mock('../../src/renderer/ui/components/Toast', () => ({ showToast: jest.fn() }));
 const overviews = {};
 jest.mock('../../src/renderer/ui/components/MoveBoard', () => ({
@@ -24,161 +27,218 @@ const Board = require('../../src/renderer/ui/components/MoveBoard');
 const topic = { id: 'tp1', name: 'Checkout redesign', color: 'blue' };
 const project = { id: 'p1', name: 'acme-web', path: '/code/acme' };
 const clean = { staged: 0, unstaged: 0, untracked: 0, conflicts: 0 };
-const merged = (n) => ({ pullRequest: { url: `https://github.com/o/r/pull/${n}`, number: n, repo: 'o/r', state: 'merged' } });
-const ws = (dir, n, extra = {}) => ({ dir, isRoot: false, branch: `feat/${n}`, dirty: clean, ahead: 0, pr: merged(n), ...extra });
+const pr = (n, state = 'merged') => ({ pullRequest: { url: `https://github.com/o/r/pull/${n}`, number: n, repo: 'o/r', state, title: `Change ${n}` } });
+const ws = (dir, n, extra = {}) => ({ dir, isRoot: false, branch: `feat/${n}`, dirty: clean, ahead: 0, pr: pr(n), ...extra });
+const session = (workspaces = [], createdPrs = []) => ({ isRepo: true, mode: 'session', workspaces, createdPrs });
 
-let api, calls;
+let api;
+let calls;
+let ticketStates;
+let links;
 
 function tab(id, extra = {}) {
   return [id, { project, mode: 'chat', status: 'ready', name: `Tab ${id}`, claudeSessionId: `s${id}`, topic, ...extra }];
 }
 
-function setup({ mode = 'ask', enabled = true, tabs = [tab(1), tab(2)], log = [] } = {}) {
+function setup({ mode = 'ask', tabs, active = null, log = [] } = {}) {
   const store = A.emptyStore();
   const crew = store.defaults.agents.find((a) => a.id === 'ground-crew');
-  crew.enabled = enabled;
+  crew.enabled = true;
   crew.mode = mode;
   store.log = log;
   autopilotState.set({ store, proposals: {}, handled: {} });
-  terminalsState.set({ terminals: new Map(tabs), activeTerminal: null });
+  terminalsState.set({ terminals: new Map(tabs), activeTerminal: active });
   return store;
 }
+
+/** The pilot (1), a finished session in a worktree (2), one still on its pull request (3). */
+const standard = () => [tab(1, { topicRole: 'pilot', name: 'Checkout plan' }), tab(2, { name: 'ENG-12 Address form' }), tab(3, { name: 'ENG-13 Coupon field' })];
 
 beforeEach(() => {
   jest.clearAllMocks();
   Crew._reset();
+  Crew._setCloseSettle(0);
   calls = [];
   for (const k of Object.keys(overviews)) delete overviews[k];
-  overviews.s1 = { isRepo: true, mode: 'session', workspaces: [ws('/code/acme/.wt/form', 41)], createdPrs: [] };
-  overviews.s2 = { isRepo: true, mode: 'session', workspaces: [], createdPrs: [merged(42)] };
+  overviews.s1 = session();
+  overviews.s2 = session([ws('/code/acme-eng-12', 41)]);
+  overviews.s3 = session([ws('/code/acme-eng-13', 42, { pr: pr(42, 'open') })]);
+  ticketStates = { 'ENG-12': 'started', 'ENG-13': 'started', 'ENG-1': 'started' };
+  links = { s1: ['ENG-12', 'ENG-13'], s2: ['ENG-12'], s3: ['ENG-13'] };
   api = {
     autopilot: { crewRecord: jest.fn(), crewHandled: jest.fn() },
-    issueLinks: { get: jest.fn(async (key) => ({ ok: true, links: key === 's1' ? [{ ref: 'linear:ACME-12', connectionId: 'c1', status: 'linked' }, { ref: 'linear:ACME-9', connectionId: 'c1', status: 'dismissed' }] : [] })) },
+    issueLinks: { get: jest.fn(async (key) => ({ ok: true, links: (links[key] || []).map((k) => ({ ref: `linear:${k}`, connectionId: 'c1', status: 'linked' })) })) },
     issueTrackers: {
-      getIssue: jest.fn(async (_c, key) => ({ ok: true, issue: { key, state: { id: 'st-prog', category: 'started' } } })),
-      metadata: jest.fn(async () => ({ ok: true, metadata: { states: [{ id: 'st-todo', category: 'todo', position: 0 }, { id: 'st-done', category: 'done', position: 0 }, { id: 'st-prog', category: 'started', position: 0 }] } })),
+      getIssue: jest.fn(async (_c, key) => ({ ok: true, issue: { key, state: { id: `st-${ticketStates[key]}`, category: ticketStates[key] } } })),
+      metadata: jest.fn(async () => ({ ok: true, metadata: { states: [{ id: 'st-started', category: 'started', position: 0 }, { id: 'st-done', category: 'done', position: 0 }] } })),
       updateIssue: jest.fn(async (_c, key) => { calls.push(`ticket ${key}`); return { ok: true }; }),
     },
-    git: { worktreeRemove: jest.fn(async ({ worktreePath }) => { calls.push(`remove ${worktreePath}`); return { success: true }; }) },
+    git: {
+      worktreeStopProcesses: jest.fn(async ({ worktreePath }) => { calls.push(`processes ${worktreePath}`); return { success: true, stopped: [{ pid: 9, command: 'vite' }], failed: [] }; }),
+      worktreeComposeDown: jest.fn(async ({ worktreePath }) => { calls.push(`compose ${worktreePath}`); return { success: true, projects: ['acme-eng-12'], failed: [] }; }),
+      worktreeRemove: jest.fn(async ({ worktreePath }) => { calls.push(`remove ${worktreePath}`); return { success: true }; }),
+      deleteBranch: jest.fn(async ({ branch }) => { calls.push(`branch ${branch}`); return { success: true }; }),
+    },
   };
   window.electron_api = api;
-  TerminalManager.closeTopic.mockImplementation(() => { calls.push('close'); return 2; });
+  TerminalManager.closeTerminal.mockImplementation((id) => { calls.push(`close ${id}`); });
 });
 
-describe('proposing a landing', () => {
-  test('a topic all merged and at rest: one proposal for the topic, counted once', async () => {
-    setup();
+describe('finished sessions', () => {
+  test('a session whose pull request landed, never the pilot: one proposal naming it, counted once', async () => {
+    setup({ tabs: standard() });
     await Crew.evaluate();
     await Crew.evaluate();
     const p = Crew.proposalForTopic('tp1');
-    expect(p).toMatchObject({ kind: 'landed', agentId: 'ground-crew', status: 'ready', projectId: 'p1' });
-    expect(p.proposal).toEqual({ decision: 'land', topic: 'Checkout redesign', topicId: 'tp1', sessions: 2, worktrees: 1, kept: 0, tickets: ['ACME-12'] });
+    expect(p.proposal).toEqual({ decision: 'finish', topic: 'Checkout redesign', topicId: 'tp1', sessions: ['ENG-12 Address form'], worktrees: 1, kept: 0, tickets: ['ENG-12'] });
     expect(api.autopilot.crewRecord).toHaveBeenCalledTimes(1);
-    expect(api.autopilot.crewRecord).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'ground-crew', outcome: 'proposed', key: p.requestId });
   });
 
-  test('nothing while a session works or waits, while a pull request is open, or with the crew off', async () => {
-    setup({ tabs: [tab(1), tab(2, { status: 'working' })] });
+  test('not finished: at work, a pull request still open, or none merged', async () => {
+    setup({ tabs: [tab(1, { topicRole: 'pilot' }), tab(2, { status: 'working' })] });
     await Crew.evaluate();
     expect(Crew.proposalForTopic('tp1')).toBeNull();
 
-    setup({ tabs: [tab(1), tab(2, { pendingPermission: { tool: 'ExitPlanMode', requestId: 'r', since: 1 } })] });
-    await Crew.evaluate();
-    expect(Crew.proposalForTopic('tp1')).toBeNull();
-
-    setup({ enabled: false });
-    await Crew.evaluate();
-    expect(Crew.proposalForTopic('tp1')).toBeNull();
-
-    setup();
-    overviews.s2 = { ...overviews.s2, createdPrs: [{ pullRequest: { ...merged(42).pullRequest, state: 'open' } }] };
+    overviews.s2 = session([ws('/code/acme-eng-12', 41, { pr: pr(41, 'closed') })]);
+    setup({ tabs: [tab(1, { topicRole: 'pilot' }), tab(2)] });
     await Crew.evaluate();
     expect(Crew.proposalForTopic('tp1')).toBeNull();
   });
 
-  test('a proposal goes when its topic gets busy again', async () => {
-    setup();
-    await Crew.evaluate();
-    expect(Crew.proposalForTopic('tp1')).not.toBeNull();
-    terminalsState.set({ terminals: new Map([tab(1, { status: 'working' }), tab(2)]) });
-    await Crew.evaluate();
-    expect(Crew.proposalForTopic('tp1')).toBeNull();
-  });
-
-  test('worktrees kept: changes or commits not pushed, or a tab outside the topic in it; a ticket already done is left', async () => {
-    overviews.s1.workspaces = [
-      ws('/code/acme/.wt/form', 41),
-      ws('/code/acme/.wt/dirty', 43, { dirty: { ...clean, unstaged: 2 } }),
-      ws('/code/acme/.wt/ahead', 44, { ahead: 1 }),
-      ws('/code/acme/.wt/shared', 45),
-      ws('/code/acme/.wt/open', 46, { pr: { pullRequest: { ...merged(46).pullRequest, state: 'open' } } }),
-    ];
-    api.issueTrackers.getIssue.mockResolvedValue({ ok: true, issue: { key: 'ACME-12', state: { category: 'done' } } });
-    const store = setup({ tabs: [tab(1), tab(2), [9, { project, mode: 'chat', status: 'ready', cwd: '/code/acme/.wt/shared/src' }]] });
-    const terminals = terminalsState.get().terminals;
-    const card = require('../../src/renderer/services/dashboard/moves').buildCards(terminals, Board.overviewOf).find((c) => c.topic);
-    expect(store).toBeTruthy();
-    const plan = await Crew.landingPlan(card, terminals, Board.overviewOf);
-    expect(plan.worktrees).toEqual([{ dir: '/code/acme/.wt/form', branch: 'feat/41', projectPath: '/code/acme' }]);
-    expect(plan.kept).toEqual([
-      { dir: '/code/acme/.wt/dirty', reason: 'changes' },
-      { dir: '/code/acme/.wt/ahead', reason: 'changes' },
-      { dir: '/code/acme/.wt/shared', reason: 'inUse' },
-    ]);
-    expect(plan.tickets).toEqual([]);
-  });
-});
-
-describe('landing', () => {
-  test('Confirm: tickets to Done, then the topic closed, then its worktrees removed, never forced', async () => {
-    setup();
+  test('Confirm: its ticket to Done, its tab closed, then its worktree cleaned in order', async () => {
+    setup({ tabs: standard() });
     await Crew.evaluate();
     const { requestId } = Crew.proposalForTopic('tp1');
     expect(await Crew.confirm(requestId)).toBe(true);
-    expect(calls).toEqual(['ticket ACME-12', 'close', 'remove /code/acme/.wt/form']);
-    expect(api.issueTrackers.updateIssue).toHaveBeenCalledWith('c1', 'ACME-12', { stateId: 'st-done' });
-    expect(api.git.worktreeRemove).toHaveBeenCalledWith({ projectPath: '/code/acme', worktreePath: '/code/acme/.wt/form', force: false });
-    expect(TerminalManager.closeTopic).toHaveBeenCalledWith('tp1');
+    expect(calls).toEqual(['ticket ENG-12', 'close 2', 'processes /code/acme-eng-12', 'compose /code/acme-eng-12', 'remove /code/acme-eng-12', 'branch feat/41']);
+    expect(TerminalManager.closeTerminal).toHaveBeenCalledWith(2, { background: true });
+    expect(api.git.worktreeRemove).toHaveBeenCalledWith({ projectPath: '/code/acme', worktreePath: '/code/acme-eng-12', force: false });
+    expect(api.git.deleteBranch).toHaveBeenCalledWith({ projectPath: '/code/acme', branch: 'feat/41', force: false });
     expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith({ projectId: 'p1', agentId: 'ground-crew', outcome: 'unchanged', key: requestId });
-    expect(Crew.proposalForTopic('tp1')).toBeNull();
-    expect(Toast.showToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', title: 'Ground crew landed Checkout redesign' }));
+    const toast = Toast.showToast.mock.calls[0][0];
+    expect(toast).toMatchObject({ type: 'success', title: 'Ground crew closed the finished sessions of Checkout redesign' });
+    expect(toast.message).toContain('Processes stopped: 1');
+    expect(toast.message).toContain('Docker stacks down: acme-eng-12');
+    expect(toast.message).toContain('Branches deleted: 1');
   });
 
-  test('what git refuses is kept and said', async () => {
-    setup();
-    api.git.worktreeRemove.mockResolvedValue({ success: false, error: 'contains modified files' });
+  test('a branch git will not delete is kept and said; a worktree with changes or in use is left alone', async () => {
+    overviews.s2 = session([ws('/code/acme-eng-12', 41), ws('/code/acme-eng-12b', 43, { dirty: { ...clean, unstaged: 1 } }), ws('/code/acme-shared', 44)]);
+    api.git.deleteBranch.mockResolvedValue({ success: false, error: "error: the branch 'feat/41' is not fully merged" });
+    setup({ tabs: [...standard(), [9, { project, mode: 'terminal', status: 'ready', cwd: '/code/acme-shared/src' }]] });
     await Crew.evaluate();
     await Crew.confirm(Crew.proposalForTopic('tp1').requestId);
-    expect(Toast.showToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning', message: expect.stringContaining('Kept: form') }));
+    expect(api.git.worktreeStopProcesses.mock.calls.map(([a]) => a.worktreePath)).toEqual(['/code/acme-eng-12']);
+    const toast = Toast.showToast.mock.calls[0][0];
+    expect(toast.type).toBe('warning');
+    expect(toast.message).toContain('Branches kept (not merged here): feat/41');
+    expect(toast.message).toContain('Kept: acme-eng-12b, acme-shared');
   });
 
-  test('Dismiss: nothing touched, and the state is not proposed again', async () => {
-    const store = setup();
+  test('a worktree on a remote host: removed, without process or Docker cleanup', async () => {
+    overviews.s2 = session([ws('ssh-remote://box/home/me/acme-eng-12', 41)]);
+    setup({ tabs: standard() });
+    await Crew.evaluate();
+    await Crew.confirm(Crew.proposalForTopic('tp1').requestId);
+    expect(api.git.worktreeStopProcesses).not.toHaveBeenCalled();
+    expect(api.git.worktreeComposeDown).not.toHaveBeenCalled();
+    expect(api.git.worktreeRemove).toHaveBeenCalled();
+  });
+
+  test('AUTO closes them alone, but not over a result unread, nor the tab on screen', async () => {
+    setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot' }), tab(2, { unseenResultAt: Date.now() })] });
+    await Crew.evaluate();
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'unread', count: 1 });
+
+    setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot' }), tab(2)], active: 2 });
+    await Crew.evaluate();
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'active' });
+
+    setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot' }), tab(2)], active: 1 });
+    await Crew.evaluate();
+    expect(calls).toContain('close 2');
+    expect(calls).not.toContain('close 1');
+    expect(api.autopilot.crewHandled).toHaveBeenCalledWith(expect.objectContaining({ kind: 'landed', proposal: expect.objectContaining({ decision: 'finish' }) }));
+  });
+
+  test('a topic without a pilot, all finished at once: one proposal closes them all', async () => {
+    overviews.s3 = session([ws('/code/acme-eng-13', 42)]);
+    setup({ tabs: [tab(2), tab(3)] });
+    await Crew.evaluate();
+    const p = Crew.proposalForTopic('tp1');
+    expect(p.proposal.sessions).toEqual(['Tab 2', 'Tab 3']);
+    await Crew.confirm(p.requestId);
+    expect(calls.filter((c) => c.startsWith('close'))).toEqual(['close 2', 'close 3']);
+  });
+
+  test('Dismiss: nothing touched, the state settled', async () => {
+    setup({ tabs: standard() });
     await Crew.evaluate();
     const { requestId } = Crew.proposalForTopic('tp1');
-    expect(Crew.dismiss(requestId)).toBe(true);
-    expect(TerminalManager.closeTopic).not.toHaveBeenCalled();
-    expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith({ projectId: 'p1', agentId: 'ground-crew', outcome: 'rejected', key: requestId });
-    // Main marks it seen; the next pass reads that.
-    autopilotState.set({ store: { ...store, seen: { [requestId]: Date.now() } } });
+    Crew.dismiss(requestId);
+    await Crew.evaluate();
+    expect(Crew.proposalForTopic('tp1')).toBeNull();
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+  });
+});
+
+describe('the pilot', () => {
+  test('alone and its tickets all done: only ever proposed, in AUTO too', async () => {
+    ticketStates['ENG-12'] = 'done';
+    ticketStates['ENG-13'] = 'canceled';
+    setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot', name: 'Checkout plan' })] });
+    await Crew.evaluate();
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    const p = Crew.proposalForTopic('tp1');
+    expect(p.held).toEqual({ reason: 'pilot' });
+    expect(p.proposal).toMatchObject({ decision: 'close-pilot', why: 'tickets', tickets: [] });
+    await Crew.confirm(p.requestId);
+    expect(calls).toEqual(['close 1']);
+    expect(Toast.showToast.mock.calls[0][0].title).toBe('Ground crew closed the pilot of Checkout redesign');
+  });
+
+  test('with work left, or not alone yet: not proposed', async () => {
+    setup({ tabs: [tab(1, { topicRole: 'pilot' })] }); // ENG-12, ENG-13 still started
+    await Crew.evaluate();
+    expect(Crew.proposalForTopic('tp1')).toBeNull();
+
+    ticketStates['ENG-12'] = 'done';
+    ticketStates['ENG-13'] = 'done';
+    overviews.s3 = session([ws('/code/acme-eng-13', 42, { pr: pr(42, 'open') })]);
+    setup({ tabs: [tab(1, { topicRole: 'pilot' }), tab(3, { status: 'working' })] });
+    await Crew.evaluate();
+    expect(Crew.proposalForTopic('tp1')).toBeNull();
+
+    links.s1 = []; // a pilot with nothing linked and no pull request has nothing to say it is done
+    setup({ tabs: [tab(1, { topicRole: 'pilot' })] });
     await Crew.evaluate();
     expect(Crew.proposalForTopic('tp1')).toBeNull();
   });
 
-  test('AUTO: lands alone once the topic rests, and logs it', async () => {
-    setup({ mode: 'auto' });
+  test('a pilot that did the work itself: its own tickets move with it', async () => {
+    overviews.s1 = session([], [pr(50)]);
+    links.s1 = ['ENG-1'];
+    setup({ tabs: [tab(1, { topicRole: 'pilot' })] });
     await Crew.evaluate();
-    expect(calls).toEqual(['ticket ACME-12', 'close', 'remove /code/acme/.wt/form']);
-    expect(api.autopilot.crewHandled).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'ground-crew', kind: 'landed', proposal: expect.objectContaining({ decision: 'land', worktrees: 1 }) }));
-    expect(Crew.proposalForTopic('tp1')).toBeNull();
+    expect(Crew.proposalForTopic('tp1').proposal).toMatchObject({ decision: 'close-pilot', why: 'prs', tickets: ['ENG-1'] });
   });
+});
 
-  test('AUTO past the hourly cap: it waits for the user and says why', async () => {
-    const log = Array.from({ length: A.AUTO_CAP_PER_HOUR }, () => ({ at: Date.now(), projectId: 'p2', agentId: 'ground-crew', kind: 'landed', proposal: null }));
-    setup({ mode: 'auto', log });
+describe('on the board', () => {
+  const RealBoard = jest.requireActual('../../src/renderer/ui/components/MoveBoard');
+
+  test("on the topic's card while another session still works", async () => {
+    setup({ tabs: [tab(1, { topicRole: 'pilot', name: 'Checkout plan' }), tab(2, { name: 'ENG-12 Address form' }), tab(3, { status: 'working' })] });
     await Crew.evaluate();
-    expect(TerminalManager.closeTopic).not.toHaveBeenCalled();
-    expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'cap', cap: A.AUTO_CAP_PER_HOUR });
+    const cards = require('../../src/renderer/services/dashboard/moves').buildCards(terminalsState.get().terminals, Board.overviewOf);
+    document.body.innerHTML = RealBoard.boardHtml(cards);
+    const box = document.querySelector('.move-col[data-column="working"] .move-autopilot .autopilot-suggestion');
+    expect(box.textContent.replace(/\s+/g, ' ')).toContain('Ground crew suggests: Close the finished sessions of Checkout redesign');
+    expect([...box.querySelectorAll('.autopilot-steps li')].map((li) => li.textContent)).toEqual([
+      'Sessions: ENG-12 Address form', 'ENG-12 → Done', 'Worktrees to remove: 1', 'Their processes, Docker stacks and merged branches go too',
+    ]);
   });
 
   test('a pass reads only the sessions it watches', async () => {
@@ -187,55 +247,6 @@ describe('landing', () => {
     const only = Board.refreshOverviews.mock.calls[0][1].only;
     const terminals = terminalsState.get().terminals;
     expect(only(terminals.get(1))).toBe(true);
-    expect(only(terminals.get(5))).toBe(false); // in no topic
-  });
-});
-
-describe('on the board and the suggestion', () => {
-  const RealBoard = jest.requireActual('../../src/renderer/ui/components/MoveBoard');
-  const Suggestion = require('../../src/renderer/ui/components/chat/autopilotSuggestion');
-
-  test("the all-merged card shows the landing instead of Close; Confirm goes to the crew", async () => {
-    setup();
-    await Crew.evaluate();
-    const cards = require('../../src/renderer/services/dashboard/moves').buildCards(terminalsState.get().terminals, Board.overviewOf);
-    document.body.innerHTML = RealBoard.boardHtml(cards);
-    const suggestion = document.querySelector('.move-autopilot .autopilot-suggestion');
-    expect(suggestion.querySelector('.autopilot-text').firstElementChild.parentElement.textContent.replace(/\s+/g, ' ')).toContain('Ground crew suggests: Land Checkout redesign');
-    // The steps in a quiet list across the card: the board's column is narrow.
-    expect([...suggestion.querySelectorAll('.autopilot-steps li')].map((li) => li.textContent)).toEqual(['ACME-12 → Done', 'Sessions to close: 2', 'Worktrees to remove: 1']);
-    expect(document.querySelector('.move-card-close')).toBeNull();
-
-    Suggestion.handleSuggestionClick({ target: document.querySelector('.autopilot-confirm'), stopPropagation() {} });
-    await new Promise((r) => require('timers').setImmediate(r));
-    expect(TerminalManager.closeTopic).toHaveBeenCalledWith('tp1');
-    expect(Toast.showToast).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'Teach a rule' }));
-  });
-
-  test('no proposal: the plain Close stays', () => {
-    setup({ enabled: false });
-    const cards = require('../../src/renderer/services/dashboard/moves').buildCards(terminalsState.get().terminals, Board.overviewOf);
-    document.body.innerHTML = RealBoard.boardHtml(cards);
-    expect(document.querySelector('.move-card-close')).not.toBeNull();
-  });
-});
-
-describe('an unread result', () => {
-  const RealBoard = jest.requireActual('../../src/renderer/ui/components/MoveBoard');
-
-  test('AUTO does not close a session over a result not read yet: it proposes, and the card shows it in "your move"', async () => {
-    setup({ mode: 'auto', tabs: [tab(1, { unseenResultAt: Date.now() }), tab(2)] });
-    await Crew.evaluate();
-    expect(TerminalManager.closeTopic).not.toHaveBeenCalled();
-    expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'unread', count: 1 });
-    const cards = require('../../src/renderer/services/dashboard/moves').buildCards(terminalsState.get().terminals, Board.overviewOf);
-    expect(cards[0].column).toBe('you');
-    document.body.innerHTML = RealBoard.boardHtml(cards);
-    expect(document.querySelector('.move-col[data-column="you"] .move-autopilot').textContent).toContain('Waits for you: a result is still unread');
-
-    // Read: it lands.
-    terminalsState.set({ terminals: new Map([tab(1), tab(2)]) });
-    await Crew.evaluate();
-    expect(TerminalManager.closeTopic).toHaveBeenCalledWith('tp1');
+    expect(only(terminals.get(5))).toBe(false);
   });
 });

@@ -4709,7 +4709,17 @@
       "removed": "Worktrees removed: {count}",
       "moved": "{keys} moved to Done",
       "keptDirs": "Kept: {dirs}",
-      "ticketErrors": "Could not move {keys}"
+      "ticketErrors": "Could not move {keys}",
+      "sessionNames": "Sessions: {names}",
+      "cleanup": "Their processes, Docker stacks and merged branches go too",
+      "pilotWhyTickets": "Its tickets are all done",
+      "pilotWhyPrs": "Its pull requests are merged",
+      "finishedTitle": "{agent} closed the finished sessions of {topic}",
+      "pilotTitle": "{agent} closed the pilot of {topic}",
+      "processes": "Processes stopped: {count}",
+      "stacks": "Docker stacks down: {names}",
+      "branches": "Branches deleted: {count}",
+      "branchesKept": "Branches kept (not merged here): {names}"
     },
     "mechanic": {
       "conflicts": "Ask {session} to resolve the conflicts with {base}",
@@ -4734,7 +4744,9 @@
     "held": {
       "gate": "Waits for you: this touches {gate}",
       "cap": "Waits for you: {agent} already answered {count} times alone this hour",
-      "unread": "Waits for you: a result is still unread"
+      "unread": "Waits for you: a result is still unread",
+      "active": "Waits for you: it is the tab on screen",
+      "pilot": "Closing a pilot is always yours to confirm"
     },
     "gate": {
       "security": "security",
@@ -4805,7 +4817,9 @@
       "dismissTitle": "Not what I would answer: the prompt stays mine",
       "approve": "Approve the plan",
       "revise": "Revise the plan: {feedback}",
-      "land": "Land {topic}"
+      "land": "Land {topic}",
+      "finish": "Close the finished sessions of {topic}",
+      "closePilot": "Close the pilot of {topic}"
     }
   },
   "automation": {

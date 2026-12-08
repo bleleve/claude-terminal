@@ -12,20 +12,25 @@
  * sends nothing. Each state is asked once: a red check, conflicts or a base
  * per head commit, changes requested per review.
  *
- * A topic lands when every pull request its sessions opened is merged and
- * none of its sessions works or waits. The Ground crew then proposes, in one
- * line, what is left to do by hand today:
+ * The Ground crew clears the runway after each landing, session by session:
  *
- *   - move the tickets its sessions are linked to into a Done state;
- *   - close the topic, which closes its sessions;
- *   - remove the worktrees whose branch was merged, never forced: one with
- *     changes or commits not pushed, or that a tab outside the topic still
- *     uses, is kept and the result says so.
+ *   - a session of a topic whose pull requests are all done (one merged at
+ *     least) and that rests is finished: its linked tickets move to a Done
+ *     state, its tab closes, and its worktree is cleaned and removed: the
+ *     processes still running in it stopped, the Docker Compose stacks
+ *     started from it taken down (never their volumes), the worktree removed
+ *     (never forced: one with changes or commits not pushed, or that a tab
+ *     outside the topic uses, is kept and said), its branch deleted with
+ *     `git branch -d`, which git refuses when it is not merged here;
+ *   - never the topic's pilot (the session that planned it): once it is the
+ *     only session left and its work is done (its tickets all done, or its
+ *     own pull requests merged), closing it is proposed, and only ever
+ *     proposed, in AUTO too.
  *
- * In ASK it waits on the topic's card on the board, Confirm or Dismiss; in
- * AUTO it lands the topic itself, within the hourly cap, and says what it did.
- * Not over a result the user has not read yet: closing the session would take
- * it out of sight, so then it proposes, and says why it waits.
+ * In ASK each is a proposal on the topic's card on the board, Confirm or
+ * Dismiss; in AUTO the finished sessions close by themselves within the
+ * hourly cap, and it says what it did. Not over a result the user has not
+ * read yet, nor the tab on screen: then it proposes, and says why it waits.
  * It is a rule of the app's, not a model: nothing to instruct, nothing to
  * teach.
  *
@@ -46,7 +51,7 @@
 const A = require('../../shared/autopilot');
 const { t } = require('../i18n');
 const { autopilotState, proposalFor } = require('../state/autopilot.state');
-const { buildCards, sessionPrRows } = require('./dashboard/moves');
+const { sessionPrRows } = require('./dashboard/moves');
 
 const TICK_MS = 60 * 1000;
 const SETTLE_MS = 3000;
@@ -113,91 +118,85 @@ function hash(text) {
   return h.toString(36);
 }
 
-/**
- * What a landing settles: the topic and the pull requests merged. A topic that
- * lands again later, with another one, is a new state.
- */
-function landingKey(card, terminals, overviewOf) {
-  const urls = [];
-  for (const id of card.tabIds) {
-    const ov = overviewOf(terminals.get(id));
-    if (ov?.mode !== 'session') continue;
-    for (const ws of ov.workspaces || []) if (ws.pr?.pullRequest?.url) urls.push(ws.pr.pullRequest.url);
-    for (const e of ov.createdPrs || []) if (e.pullRequest?.url) urls.push(e.pullRequest.url);
-  }
-  return `landed:${card.topic.id}:${hash([...new Set(urls)].sort().join('|'))}`;
+// ── The Ground crew ──────────────────────────────────────────────────────────
+
+/** How long the closed sessions' own processes are given to exit before the cleanup looks. */
+let closeSettleMs = 1500;
+
+/** A session's own pull requests: what it opened, read from its overview. */
+function prsOf(td, overviewOf) {
+  return sessionPrRows(overviewOf(td)).filter((r) => r.kind === 'pr' && r.pr);
 }
 
-/**
- * What landing a topic takes, from its sessions' overviews and ticket links.
- * Async only for the tickets: which are linked, and which are not done yet.
- */
-async function landingPlan(card, terminals, overviewOf) {
-  const tds = card.tabIds.map((id) => terminals.get(id)).filter(Boolean);
-  const inTopic = new Set(card.tabIds.map(String));
-  const elsewhere = [...terminals.entries()].filter(([id]) => !inTopic.has(String(id))).map(([, td]) => td);
+/** All done, one merged at least: a session whose work landed. */
+function landedPrs(rows) {
+  return rows.length > 0 && rows.every((r) => r.verdict.group === 'done') && rows.some((r) => r.pr.state === 'merged');
+}
+
+const sessionKeyOf = (tabId, td) => td.claudeSessionId || `tab:${tabId}`;
+const urlsOf = (rows) => rows.map((r) => r.pr.url).filter(Boolean).sort();
+
+/** The worktrees a session leaves: to remove (its branch merged, clean), or kept and why. */
+function worktreesOf(td, overviewOf, elsewhere) {
   const worktrees = [];
   const kept = [];
-  const dirs = new Set();
-  for (const td of tds) {
-    const ov = overviewOf(td);
-    if (ov?.mode !== 'session') continue;
-    for (const ws of ov.workspaces || []) {
-      if (ws.isRoot || ws.removed || !ws.dir || dirs.has(ws.dir)) continue;
-      dirs.add(ws.dir);
-      // Only a worktree whose branch landed: anything else is still work.
-      if (ws.pr?.pullRequest?.state !== 'merged') continue;
-      const d = ws.dirty || {};
-      const changes = (d.staged || 0) + (d.unstaged || 0) + (d.untracked || 0) + (d.conflicts || 0);
-      if (changes || ws.ahead > 0) kept.push({ dir: ws.dir, reason: 'changes' });
-      else if (elsewhere.some((o) => inside(o.cwd, ws.dir))) kept.push({ dir: ws.dir, reason: 'inUse' });
-      else worktrees.push({ dir: ws.dir, branch: ws.branch || null, projectPath: projectPathOf(td) });
-    }
+  const ov = overviewOf(td);
+  if (ov?.mode !== 'session') return { worktrees, kept };
+  for (const ws of ov.workspaces || []) {
+    if (ws.isRoot || ws.removed || !ws.dir) continue;
+    // Only a worktree whose branch landed: anything else is still work.
+    if (ws.pr?.pullRequest?.state !== 'merged') continue;
+    const d = ws.dirty || {};
+    const changes = (d.staged || 0) + (d.unstaged || 0) + (d.untracked || 0) + (d.conflicts || 0);
+    if (changes || ws.ahead > 0) kept.push({ dir: ws.dir, reason: 'changes' });
+    else if (elsewhere.some((o) => inside(o.cwd || o.project?.path, ws.dir))) kept.push({ dir: ws.dir, reason: 'inUse' });
+    else worktrees.push({ dir: ws.dir, branch: ws.branch || null, projectPath: projectPathOf(td), remote: String(ws.dir).includes('://') });
   }
+  return { worktrees, kept };
+}
 
-  const tickets = [];
+/** A session's linked tickets, each with its state category, or null when unreadable. */
+async function linkedTickets(td) {
   const links = api()?.issueLinks;
   const trackers = api()?.issueTrackers;
-  for (const td of tds) {
-    if (!td.claudeSessionId || !links?.get) continue;
-    let res = null;
-    try { res = await links.get(td.claudeSessionId); } catch (e) { /* no tickets read */ }
-    for (const l of res?.ok ? res.links : []) {
-      if (l.status !== 'linked' || tickets.some((x) => x.ref === l.ref)) continue;
-      const key = l.ref.slice(l.ref.indexOf(':') + 1);
-      // Already done or canceled: nothing to move. Unreadable: try at landing.
-      let category = null;
-      try {
-        const got = await trackers?.getIssue?.(l.connectionId, key);
-        category = got?.ok ? got.issue?.state?.category || null : null;
-      } catch (e) { /* unknown */ }
-      if (!FINISHED.includes(category)) tickets.push({ ref: l.ref, key, connectionId: l.connectionId });
-    }
+  if (!td.claudeSessionId || !links?.get) return [];
+  let res = null;
+  try { res = await links.get(td.claudeSessionId); } catch (e) { /* no tickets read */ }
+  const out = [];
+  for (const l of res?.ok ? res.links : []) {
+    if (l.status !== 'linked' || out.some((x) => x.ref === l.ref)) continue;
+    const key = l.ref.slice(l.ref.indexOf(':') + 1);
+    let category = null;
+    try {
+      const got = await trackers?.getIssue?.(l.connectionId, key);
+      category = got?.ok ? got.issue?.state?.category || null : null;
+    } catch (e) { /* unknown */ }
+    out.push({ ref: l.ref, key, connectionId: l.connectionId, category });
   }
+  return out;
+}
 
-  return {
-    topicId: card.topic.id,
-    topic: card.title,
-    sessions: card.tabIds.length,
-    worktrees,
-    kept,
-    tickets,
-  };
+/** What closing one session takes: its tickets to move, its worktrees. */
+async function sessionPlan(tabId, td, overviewOf, elsewhere, { tickets = true } = {}) {
+  const { worktrees, kept } = worktreesOf(td, overviewOf, elsewhere);
+  const open = tickets ? (await linkedTickets(td)).filter((tk) => !FINISHED.includes(tk.category)) : [];
+  return { tabId, name: td.name || '', worktrees, kept, tickets: open.map(({ ref, key, connectionId }) => ({ ref, key, connectionId })) };
 }
 
 /** The proposal's own words: what the suggestion line and the day's log show. */
 function proposalOf(plan) {
+  const all = (field) => plan.sessions.flatMap((s) => s[field]);
   return {
-    decision: 'land',
+    decision: plan.pilot ? 'close-pilot' : 'finish',
     topic: plan.topic,
-    sessions: plan.sessions,
-    worktrees: plan.worktrees.length,
-    kept: plan.kept.length,
-    tickets: plan.tickets.map((tk) => tk.key),
+    topicId: plan.topicId,
+    sessions: plan.sessions.map((s) => s.name),
+    worktrees: all('worktrees').length,
+    kept: all('kept').length,
+    tickets: all('tickets').map((tk) => tk.key),
+    ...(plan.pilot ? { why: plan.why } : {}),
   };
 }
-
-// ── Landing ──────────────────────────────────────────────────────────────────
 
 /** Move a ticket to the first Done state its tracker offers it. */
 async function moveToDone({ connectionId, key }) {
@@ -215,51 +214,81 @@ async function moveToDone({ connectionId, key }) {
   return true;
 }
 
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
 /**
- * Land a topic: tickets first (nothing local), then the sessions, then the
- * worktrees they ran in, never forced.
- * @returns {Promise<{ tickets: string[], ticketErrors: string[], closed: number, removed: string[], kept: Array }>}
+ * Do it: the tickets first (nothing local), then the sessions close, then
+ * each worktree they leave is cleaned and removed: its processes stopped, its
+ * Compose stacks taken down, the worktree removed (never forced), its branch
+ * deleted when git agrees it is merged.
  */
-async function land(plan) {
-  const out = { tickets: [], ticketErrors: [], closed: 0, removed: [], kept: [...plan.kept] };
-  for (const tk of plan.tickets) {
+async function land(plan, { settleMs = closeSettleMs } = {}) {
+  const out = { tickets: [], ticketErrors: [], closed: 0, removed: [], kept: plan.sessions.flatMap((s) => s.kept), processes: 0, stacks: [], branches: [], branchesKept: [] };
+  for (const tk of plan.sessions.flatMap((s) => s.tickets)) {
     try {
       if (await moveToDone(tk)) out.tickets.push(tk.key);
     } catch (e) {
       out.ticketErrors.push(tk.key);
     }
   }
-  try {
-    out.closed = require('../ui/components/TerminalManager').closeTopic(plan.topicId) || 0;
-  } catch (e) {
-    console.error('[AutopilotCrew] closing the topic failed:', e.message);
+  const TM = require('../ui/components/TerminalManager');
+  const terminals = terminalsState().get().terminals;
+  for (const s of plan.sessions) {
+    const id = [...terminals.keys()].find((k) => String(k) === String(s.tabId));
+    if (id === undefined) continue;
+    try {
+      TM.closeTerminal(id, { background: true });
+      out.closed++;
+    } catch (e) {
+      console.error('[AutopilotCrew] closing a session failed:', e.message);
+    }
   }
-  for (const wt of plan.worktrees) {
+  const worktrees = plan.sessions.flatMap((s) => s.worktrees);
+  if (worktrees.length && settleMs) await pause(settleMs);
+  const git = api().git;
+  for (const wt of worktrees) {
+    if (!wt.remote) {
+      const procs = await git.worktreeStopProcesses?.({ worktreePath: wt.dir }).catch(() => null);
+      out.processes += procs?.stopped?.length || 0;
+      const compose = await git.worktreeComposeDown?.({ worktreePath: wt.dir }).catch(() => null);
+      out.stacks.push(...(compose?.projects || []));
+    }
     let res;
     try {
-      res = await api().git.worktreeRemove({ projectPath: wt.projectPath, worktreePath: wt.dir, force: false });
+      res = await git.worktreeRemove({ projectPath: wt.projectPath, worktreePath: wt.dir, force: false });
     } catch (e) {
       res = { success: false, error: e.message };
     }
-    if (res?.success) out.removed.push(wt.dir);
-    else out.kept.push({ dir: wt.dir, reason: 'refused', error: res?.error || null });
+    if (!res?.success) {
+      out.kept.push({ dir: wt.dir, reason: 'refused', error: res?.error || null });
+      continue;
+    }
+    out.removed.push(wt.dir);
+    if (!wt.branch) continue;
+    const del = await git.deleteBranch?.({ projectPath: wt.projectPath, branch: wt.branch, force: false }).catch(() => null);
+    if (del?.success) out.branches.push(wt.branch);
+    else out.branchesKept.push(wt.branch);
   }
   return out;
 }
 
-/** What a landing did, in one toast. */
+/** What it did, in one toast. */
 function report(label, plan, out) {
   const done = [];
   if (out.closed) done.push(t('autopilot.land.closed', { count: out.closed }));
   if (out.removed.length) done.push(t('autopilot.land.removed', { count: out.removed.length }));
+  if (out.processes) done.push(t('autopilot.land.processes', { count: out.processes }));
+  if (out.stacks.length) done.push(t('autopilot.land.stacks', { names: out.stacks.join(', ') }));
+  if (out.branches.length) done.push(t('autopilot.land.branches', { count: out.branches.length }));
   if (out.tickets.length) done.push(t('autopilot.land.moved', { keys: out.tickets.join(', ') }));
   const issues = [];
   if (out.kept.length) issues.push(t('autopilot.land.keptDirs', { dirs: out.kept.map((k) => k.dir.split(/[\\/]/).pop()).join(', ') }));
+  if (out.branchesKept.length) issues.push(t('autopilot.land.branchesKept', { names: out.branchesKept.join(', ') }));
   if (out.ticketErrors.length) issues.push(t('autopilot.land.ticketErrors', { keys: out.ticketErrors.join(', ') }));
   try {
     require('../ui/components/Toast').showToast({
       type: issues.length ? 'warning' : 'success',
-      title: t('autopilot.land.landed', { agent: label, topic: plan.topic }),
+      title: t(plan.pilot ? 'autopilot.land.pilotTitle' : 'autopilot.land.finishedTitle', { agent: label, topic: plan.topic }),
       message: [...done, ...issues].join(' · '),
     });
   } catch (e) { /* no toast in tests without a DOM */ }
@@ -477,45 +506,86 @@ async function evaluate(now = Date.now()) {
 
   await evaluateMechanic(store, terminals, overviewOf, standing, now);
 
-  for (const card of buildCards(terminals, overviewOf)) {
-    if (!card.topic || !card.allMerged) continue;
-    const tds = card.tabIds.map((id) => terminals.get(id)).filter(Boolean);
-    const projectId = projectIdOf(tds[0]);
+  const activeId = terminalsState().get().activeTerminal;
+  const { listTopics } = require('../ui/components/terminal/topics');
+  for (const topic of listTopics(terminals)) {
+    const tabs = topic.tabIds.map((id) => [id, terminals.get(id)]).filter(([, td]) => td);
+    if (!tabs.length) continue;
+    const projectId = projectIdOf(tabs[0][1]);
     const agent = A.agentFor(store, projectId, 'landed');
-    // Nobody to land it, or something still runs: nothing to do yet.
-    if (!agent || tds.some(isBusy)) continue;
-    const key = landingKey(card, terminals, overviewOf);
-    if (settled(store, key)) continue;
-    standing.add(key);
-    const existing = proposalFor(key);
+    if (!agent) continue;
+    const inTopic = new Set(topic.tabIds.map(String));
+    const elsewhere = [...terminals.entries()].filter(([id]) => !inTopic.has(String(id))).map(([, td]) => td);
+    const pilot = tabs.find(([, td]) => td.topicRole === 'pilot') || null;
 
-    if (agent.mode === 'auto') {
-      const unread = tds.filter((td) => td.unseenResultAt).length;
-      const held = unread ? { reason: 'unread', count: unread }
-        : A.handledSince(store.log, agent.id, now - HOUR_MS) >= A.AUTO_CAP_PER_HOUR ? { reason: 'cap', cap: A.AUTO_CAP_PER_HOUR }
-          : null;
-      if (held) {
-        if (existing?.held?.reason !== held.reason) await propose(key, card, agent, projectId, terminals, overviewOf, held);
-        continue;
+    // The sessions whose work landed and that rest: never the pilot.
+    const finished = tabs.filter(([, td]) => td !== pilot?.[1] && !isBusy(td) && landedPrs(prsOf(td, overviewOf)));
+    if (finished.length) {
+      const key = `finished:${topic.id}:${hash(finished.map(([id, td]) => `${sessionKeyOf(id, td)}=${urlsOf(prsOf(td, overviewOf)).join(',')}`).sort().join('|'))}`;
+      if (!settled(store, key)) {
+        standing.add(key);
+        const existing = proposalFor(key);
+        const makePlan = async () => ({
+          topicId: topic.id,
+          topic: topic.name,
+          sessions: await Promise.all(finished.map(([id, td]) => sessionPlan(id, td, overviewOf, elsewhere))),
+        });
+        if (agent.mode === 'auto') {
+          const unread = finished.filter(([, td]) => td.unseenResultAt).length;
+          const held = unread ? { reason: 'unread', count: unread }
+            : finished.some(([id]) => String(id) === String(activeId)) ? { reason: 'active' }
+              : A.handledSince(store.log, agent.id, now - HOUR_MS) >= A.AUTO_CAP_PER_HOUR ? { reason: 'cap', cap: A.AUTO_CAP_PER_HOUR }
+                : null;
+          if (held) {
+            if (existing?.held?.reason !== held.reason) await propose(key, await makePlan(), agent, projectId, held);
+          } else {
+            const plan = existing?.plan || await makePlan();
+            settle(key);
+            dropProposal(key);
+            standing.delete(key);
+            const out = await land(plan);
+            api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'landed', proposal: proposalOf(plan), key });
+            report(labelOf(agent), plan, out);
+          }
+        } else if (!existing) {
+          await propose(key, await makePlan(), agent, projectId, null);
+        }
       }
-      const plan = existing?.plan || await landingPlan(card, terminals, overviewOf);
-      settle(key);
-      dropProposal(key);
-      standing.delete(key);
-      const out = await land(plan);
-      api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'landed', proposal: proposalOf(plan), key });
-      report(labelOf(agent), plan, out);
-      continue;
     }
-    if (!existing) await propose(key, card, agent, projectId, terminals, overviewOf, null);
+
+    // The pilot, once it is the only session left and its work is done: only ever proposed.
+    if (pilot && tabs.length === 1 && !isBusy(pilot[1])) {
+      const [pid, ptd] = pilot;
+      const rows = prsOf(ptd, overviewOf);
+      const tickets = await linkedTickets(ptd);
+      const why = landedPrs(rows) ? 'prs'
+        : tickets.length && tickets.every((tk) => FINISHED.includes(tk.category)) ? 'tickets'
+          : null;
+      if (why) {
+        const key = `pilot:${topic.id}:${hash(`${sessionKeyOf(pid, ptd)}|${urlsOf(rows).join(',')}|${tickets.map((tk) => tk.ref).sort().join(',')}`)}`;
+        if (!settled(store, key)) {
+          standing.add(key);
+          if (!proposalFor(key)) {
+            const plan = {
+              topicId: topic.id,
+              topic: topic.name,
+              pilot: true,
+              why,
+              // Its own tickets move with it only when it did the work itself.
+              sessions: [await sessionPlan(pid, ptd, overviewOf, elsewhere, { tickets: why === 'prs' })],
+            };
+            await propose(key, plan, agent, projectId, agent.mode === 'auto' ? { reason: 'pilot' } : null);
+          }
+        }
+      }
+    }
   }
 
   // What is gone, busy again or no longer the case takes its proposal with it.
   for (const p of crewProposals()) if (!standing.has(p.requestId)) dropProposal(p.requestId);
 }
 
-async function propose(key, card, agent, projectId, terminals, overviewOf, held) {
-  const plan = await landingPlan(card, terminals, overviewOf);
+async function propose(key, plan, agent, projectId, held) {
   setProposal({
     requestId: key,
     projectId,
@@ -525,7 +595,7 @@ async function propose(key, card, agent, projectId, terminals, overviewOf, held)
     kind: 'landed',
     status: 'ready',
     held,
-    proposal: { ...proposalOf(plan), topicId: plan.topicId },
+    proposal: proposalOf(plan),
     plan,
     at: Date.now(),
   });
@@ -626,15 +696,17 @@ function _reset() {
   _baseChecks.clear();
 }
 
+/** Tests: no wait between closing the sessions and cleaning their worktrees. */
+function _setCloseSettle(ms) { closeSettleMs = ms; }
+
 module.exports = {
+  _setCloseSettle,
   start,
   stop,
   tick,
   evaluate,
   confirm,
   dismiss,
-  landingPlan,
-  landingKey,
   land,
   proposalForTopic,
   proposalForPr,

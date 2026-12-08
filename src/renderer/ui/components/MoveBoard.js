@@ -125,18 +125,21 @@ function cardHtml(card, now) {
     ? `<span class="topic-chip" data-topic-color="${escapeHtml(card.topic.color || '')}">${escapeHtml(card.title)}</span>`
     : `<span class="move-card-title">${escapeHtml(card.title)}</span>`;
   const projects = card.projects.length ? `<span class="move-card-projects">${escapeHtml(card.projects.join(' · '))}</span>` : '';
-  // All merged: the Ground crew's proposal to land the topic, whatever the column
-  // (an unread result keeps it in "your move"), or the plain Close when resting.
-  const landing = card.allMerged && card.topic ? suggestionHtml(proposalForTopic(card.topic.id)) : '';
+  // The Ground crew's proposal for the topic (its finished sessions, its pilot),
+  // whatever the column: other sessions can still work, or wait on the user.
+  // Resting and all merged without one, the plain Close.
+  const landing = card.topic ? suggestionHtml(proposalForTopic(card.topic.id)) : '';
   let body;
   if (card.column === 'you') {
     body = card.reasons.slice(0, 3).map((r) => reasonHtml(r, now)).join('')
       + (card.reasons.length > 3 ? `<div class="move-card-more">${escapeHtml(t('dashboard.moves.more', { count: card.reasons.length - 3 }))}</div>` : '')
       + (landing ? `<div class="move-autopilot">${landing}</div>` : '');
   } else if (card.column === 'working') {
-    body = `<div class="move-card-line"><span class="move-working-dots"></span>${escapeHtml(t('dashboard.moves.working', { count: card.working }))}</div>`;
+    body = `<div class="move-card-line"><span class="move-working-dots"></span>${escapeHtml(t('dashboard.moves.working', { count: card.working }))}</div>`
+      + (landing ? `<div class="move-autopilot">${landing}</div>` : '');
   } else if (card.column === 'others') {
-    body = card.waiting.slice(0, 2).map((r) => reasonHtml(r, now)).join('');
+    body = card.waiting.slice(0, 2).map((r) => reasonHtml(r, now)).join('')
+      + (landing ? `<div class="move-autopilot">${landing}</div>` : '');
   } else {
     body = `<div class="move-card-line">${escapeHtml(card.allMerged ? t('dashboard.moves.allMerged') : t('dashboard.moves.sessions', { count: card.sessions }))}</div>`
       + (landing ? `<div class="move-autopilot">${landing}</div>` : '')
