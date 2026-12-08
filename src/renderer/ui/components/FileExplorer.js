@@ -885,6 +885,21 @@ class FileExplorer extends BaseComponent {
     this._updateSelectionVisuals();
   }
 
+  /**
+   * Select one file and scroll it into view. Used when a file is opened from
+   * outside the tree (a path clicked in a terminal).
+   * @param {string} filePath
+   */
+  selectFile(filePath) {
+    this._selectedFiles.clear();
+    this._selectedFiles.add(filePath);
+    this._lastSelectedFile = filePath;
+    this._updateSelectionVisuals();
+    const treeEl = document.getElementById('file-explorer-tree');
+    const node = treeEl && [...treeEl.querySelectorAll('.fe-node[data-path]')].find(n => n.dataset.path === filePath);
+    node?.scrollIntoView?.({ block: 'center' });
+  }
+
   _updateSelectionVisuals() {
     const treeEl = document.getElementById('file-explorer-tree');
     if (!treeEl) return;
@@ -1587,6 +1602,14 @@ class FileExplorer extends BaseComponent {
       // There is no local folder to reveal for a remote file.
       ...(isRemoteNode ? { disabled: true, title: t('ssh.disabled.openInExplorer') } : {}),
       onClick: () => this._api.dialog.openInExplorer(isDirectory ? filePath : this._path.dirname(filePath))
+    });
+
+    items.push({
+      label: t('projects.openExternalTerminal'),
+      icon: '<svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zM6 10l1.4-1.4L11.8 13l-4.4 4.4L6 16l3-3-3-3zm6 6h6v-2h-6v2z"/></svg>',
+      // A terminal application started here has no remote folder to open in.
+      ...(isRemoteNode ? { disabled: true, title: t('ssh.disabled.openExternalTerminal') } : {}),
+      onClick: () => require('../../utils/externalTerminal').openExternalTerminal(isDirectory ? filePath : this._path.dirname(filePath))
     });
 
     items.push({ separator: true });
@@ -2299,6 +2322,7 @@ module.exports = {
   setSessionOverlay: (overlay) => _getInstance().setSessionOverlay(overlay),
   setExtraRoots: (paths) => _getInstance().setExtraRoots(paths),
   revealPaths: (paths) => _getInstance().revealPaths(paths),
+  selectFile: (filePath) => _getInstance().selectFile(filePath),
   toggleDotfiles: () => _getInstance().toggleDotfiles(),
   init: () => _getInstance().init(),
   resetDomBindings: () => _getInstance().resetDomBindings(),

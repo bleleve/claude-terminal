@@ -14,6 +14,12 @@
  * lost (a refused refresh, a sign-out elsewhere) instead of adding one: no
  * name to ask for, and main refuses a sign-in that lands on another account.
  *
+ * With `onboarding`, it is the first-launch prompt shown when the machine has
+ * no Claude login at all: worded as a welcome, "Later" instead of "Cancel".
+ * `onboarding` and `makeDefault` both make the account it signs in the
+ * default, since nothing else would put it in the machine-wide store that
+ * unbound work, and the CLI in a terminal tab, read.
+ *
  * Resolves with the account's summary, or null if the user gave up.
  */
 
@@ -35,9 +41,9 @@ function accountErrorMessage(res, fallback) {
 }
 
 /**
- * @param {{ reconnect?: { id: string, name: string } }} [opts]
+ * @param {{ reconnect?: { id: string, name: string }, onboarding?: boolean, makeDefault?: boolean }} [opts]
  */
-function showAccountLoginModal({ reconnect = null } = {}) {
+function showAccountLoginModal({ reconnect = null, onboarding = false, makeDefault = false } = {}) {
   const api = window.electron_api;
 
   return new Promise((resolve) => {
@@ -57,10 +63,14 @@ function showAccountLoginModal({ reconnect = null } = {}) {
 
     const modal = createModal({
       id: 'account-login-modal',
-      title: reconnect ? t('accounts.reconnectTitle', { name: reconnect.name }) : t('accounts.loginTitle'),
+      title: reconnect
+        ? t('accounts.reconnectTitle', { name: reconnect.name })
+        : t(onboarding ? 'accounts.onboardingTitle' : 'accounts.loginTitle'),
       size: 'small',
       content: `
-        <div class="account-switch-scope">${escapeHtml(reconnect ? t('accounts.reconnectIntro', { name: reconnect.name }) : t('accounts.loginIntro'))}</div>
+        <div class="account-switch-scope">${escapeHtml(reconnect
+          ? t('accounts.reconnectIntro', { name: reconnect.name })
+          : t(onboarding ? 'accounts.onboardingIntro' : 'accounts.loginIntro'))}</div>
         <div class="form-group"${reconnect ? ' hidden' : ''}>
           <label for="account-login-name">${escapeHtml(t('accounts.loginNameLabel'))}</label>
           <input type="text" id="account-login-name" autocomplete="off" placeholder="${escapeHtml(t('accounts.loginNamePlaceholder'))}">
@@ -85,7 +95,7 @@ function showAccountLoginModal({ reconnect = null } = {}) {
       `,
       buttons: [
         {
-          label: t('common.cancel'),
+          label: onboarding ? t('accounts.onboardingLater') : t('common.cancel'),
           action: 'cancel',
           onClick: (m) => { closeModal(m); finish(null); }
         },
@@ -146,6 +156,14 @@ function showAccountLoginModal({ reconnect = null } = {}) {
       running = false;
       if (done) return;
 
+      if (res?.success && (onboarding || makeDefault) && !reconnect && res.data?.id) {
+        // The first account on a machine with no login is the one everything
+        // runs as: putting it in the machine-wide store is what makes a plain
+        // `claude` in a terminal tab signed in too.
+        const def = await api.accounts.setDefault(res.data.id);
+        if (!def?.success) console.warn('[AccountLoginModal] could not make the new account the default:', def?.error);
+      }
+
       if (res?.success) {
         const { showSuccess } = require('./Toast');
         showSuccess(t(reconnect ? 'accounts.reconnectSuccess' : 'accounts.loginSuccess', { name: res.data?.name || '' }));
@@ -194,4 +212,104 @@ function showAccountLoginModal({ reconnect = null } = {}) {
   });
 }
 
-module.exports = { showAccountLoginModal, accountErrorMessage };
+/**
+ * First-launch prompt: offer to connect a Claude account when the machine has
+ * none, neither saved here nor signed in through `claude /login`.
+ *
+ * Asked once, on a fresh profile only. `accountOnboardingDone` is set
+ * whatever the answer, and also when an account is already there or the
+ * profile already has projects, so a user who signs out later, or who has
+ * been running Claude Code on an API key (no OAuth login either), is not met
+ * with it after an update; Settings, Accounts is where that is fixed.
+ *
+ * @param {{ accountsState: Object, getSetting: Function, setSetting: Function, isFreshProfile: boolean }} deps
+ * @returns {Promise<Object|null>} the connected account, or null
+ */
+async function maybeShowAccountOnboarding({ accountsState, getSetting, setSetting, isFreshProfile }) {
+  if (getSetting('accountOnboardingDone')) return null;
+  const { loaded, accounts = [], hasCredentials } = accountsState.get();
+  // Not loaded means the list could not be read, which says nothing about
+  // whether there is an account: ask again next launch.
+  if (!loaded) return null;
+  setSetting('accountOnboardingDone', true);
+  if (!isFreshProfile || accounts.length > 0 || hasCredentials !== false) return null;
+  return showAccountLoginModal({ onboarding: true });
+}
+
+/**
+ * Sign the account a conversation runs on back in, after Claude refused its
+ * login.
+ *
+ * A conversation bound to an account reconnects that account. An unbound one
+ * runs on the machine-wide login, so the account that holds it (else the
+ * default) is reconnected and made the default, which is what writes the
+ * fresh login back into that store. With no saved account to name, it signs
+ * a new one in and makes it the default.
+ *
+ * @param {{ accountId?: string|null, projectId?: string|null, state?: Object }} opts
+ *   `state` is the renderer state module, injectable for tests
+ * @returns {Promise<Object|null>} the account now signed in, or null
+ */
+async function reconnectForConversation({ accountId = null, projectId = null, state = require('../../state') } = {}) {
+  const bound = accountId ? state.getAccount(accountId) : null;
+  const target = bound || (accountId ? null : state.getUsageAccountForProject(projectId)?.account) || null;
+  if (!target) {
+    const none = !(state.getAccounts() || []).length;
+    return showAccountLoginModal({ makeDefault: true, onboarding: none });
+  }
+  const account = await showAccountLoginModal({ reconnect: { id: target.id, name: target.name } });
+  if (account && !bound) {
+    const def = await window.electron_api.accounts.setDefault(target.id);
+    if (!def?.success) console.warn('[AccountLoginModal] could not put the reconnected account in the machine-wide store:', def?.error);
+  }
+  return account;
+}
+
+/**
+ * Say at startup which saved accounts are signed out, before a session on
+ * one of them fails: one toast per account, with its Reconnect button.
+ *
+ * Only accounts something runs on: the default, the one holding the
+ * machine-wide login, and any bound to a project. A spare account nobody uses
+ * being signed out is worth a line in Settings, not an interruption.
+ *
+ * "Signed out" is UsageService's verdict, which only a store that answered
+ * can give (an empty token, or the very one the API refused), so a Keychain
+ * that did not answer never raises this.
+ *
+ * @param {{ api?: Object, state?: Object, getProjectsForAccount?: Function, toast?: Function }} [deps]
+ * @returns {Promise<Object[]>} the accounts reported
+ */
+async function warnSignedOutAccounts({
+  api = window.electron_api,
+  state = require('../../state'),
+  getProjectsForAccount = require('../../state/projects.state').getProjectsForAccount,
+  toast = (opts) => require('./Toast').showToast(opts),
+} = {}) {
+  const accounts = state.getAccounts() || [];
+  if (!accounts.length || typeof api?.accounts?.usage !== 'function') return [];
+  const res = await api.accounts.usage();
+  if (!res?.success || !res.data) return [];
+  const { defaultId, liveId } = state.accountsState.get();
+  const inUse = (a) => a.id === defaultId || a.id === liveId || (getProjectsForAccount(a.id) || []).length > 0;
+  const signedOut = accounts.filter(a => res.data[a.id]?.signedOut && inUse(a));
+  for (const account of signedOut) {
+    toast({
+      type: 'warning',
+      title: t('accounts.signedOutTitle', { name: account.name }),
+      message: t('accounts.signedOutToast'),
+      action: t('accounts.reconnect'),
+      duration: 0,
+      onAction: () => showAccountLoginModal({ reconnect: { id: account.id, name: account.name } }),
+    });
+  }
+  return signedOut;
+}
+
+module.exports = {
+  showAccountLoginModal,
+  maybeShowAccountOnboarding,
+  reconnectForConversation,
+  warnSignedOutAccounts,
+  accountErrorMessage
+};
