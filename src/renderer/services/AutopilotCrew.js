@@ -94,6 +94,10 @@ const _counted = new Set();
 const _settled = new Set();
 const settled = (store, key) => _settled.has(key) || !!store.seen?.[key];
 function settle(key) { _settled.add(key); }
+/** Pull request URL -> what the Mechanic would do once its session rests (it is at work). */
+const _mechanicWaiting = new Map();
+/** Keys the journal was told the Mechanic waits on, once per state. */
+const _waitNoted = new Set();
 /** `${repo}@${base}` -> { at, failing: Set<string>|null }: the base's red checks. */
 const _baseChecks = new Map();
 /** `${connectionId}:${key}` -> { at, category }: a ticket's state, as last read. */
@@ -435,14 +439,51 @@ function proposalForPr(url) {
   return url ? crewProposals().find((p) => p.kind === 'pr' && p.proposal?.pr?.url === url) || null : null;
 }
 
+/**
+ * The journal line for a crew proposal: its kind, what it proposes, the tab
+ * it is about (by its stable id, which survives a restart), held or not.
+ */
+function journalEntry(p) {
+  const id = p.plan?.tabId ?? p.plan?.sessions?.[0]?.tabId ?? null;
+  const td = id != null ? terminalsState().get().terminals.get(id) : null;
+  return {
+    kind: p.kind,
+    proposal: p.proposal,
+    tabId: td?.tabId || null,
+    held: p.held || null,
+    subject: p.kind === 'pr' ? (p.proposal?.pr ? `#${p.proposal.pr.number} ${p.proposal.pr.title || ''}`.trim() : null) : (p.proposal?.topic || null),
+  };
+}
+
+/** What the Mechanic waits to do on a pull request, its session being at work; null if nothing. */
+function mechanicWaits(url) {
+  return (url && _mechanicWaiting.get(url)) || null;
+}
+
 /** One pass of the Mechanic over the resting chat sessions. */
 async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
+  const waiting = new Set();
   for (const [tabId, td] of terminals) {
     if (td?.mode !== 'chat' || !td.claudeSessionId) continue;
     const projectId = projectIdOf(td);
     const agent = A.agentFor(store, projectId, 'pr');
-    // A session at work is on it already; it is looked at again once it rests.
-    if (!agent || isBusy(td)) continue;
+    if (!agent) continue;
+    // A session at work is on it already; it is looked at again once it
+    // rests. Meanwhile the board says the Mechanic waits for that, and the
+    // journal hears it once per state, so it reads as on it, not idle.
+    if (isBusy(td)) {
+      for (const row of mechanicRows(td, overviewOf)) {
+        const key = prKey(row.pr, row.verdict.code);
+        if (settled(store, key) || !row.pr?.url) continue;
+        waiting.add(row.pr.url);
+        _mechanicWaiting.set(row.pr.url, { code: row.verdict.code, agentId: agent.id, template: agent.template, agentName: agent.name || null });
+        if (!_waitNoted.has(key)) {
+          _waitNoted.add(key);
+          api()?.autopilot?.crewWaiting?.({ projectId, agentId: agent.id, entry: { kind: 'pr', proposal: { code: row.verdict.code, session: td.name || '', pr: { number: row.pr.number, title: row.pr.title || '', url: row.pr.url } }, tabId: td.tabId || null, subject: `#${row.pr.number} ${row.pr.title || ''}`.trim() } });
+        }
+      }
+      continue;
+    }
     let sent = false;
     for (const row of mechanicRows(td, overviewOf)) {
       const key = prKey(row.pr, row.verdict.code);
@@ -455,7 +496,7 @@ async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
         setProposal(p);
         if (p.status === 'ready' && !_counted.has(key)) {
           _counted.add(key);
-          api()?.autopilot?.crewRecord?.({ projectId, agentId: agent.id, outcome: 'proposed', key });
+          api()?.autopilot?.crewRecord?.({ projectId, agentId: agent.id, outcome: 'proposed', key, entry: journalEntry(p) });
         }
       }
       // One prompt at a time: the session works on it, the next waits for it to rest.
@@ -469,10 +510,11 @@ async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
       settle(key);
       dropProposal(key);
       standing.delete(key);
-      api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'pr', proposal: { decision: 'send', code: p.proposal.code, session: p.proposal.session, check: p.proposal.check, base: p.proposal.base, pr: p.proposal.pr }, key });
+      api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'pr', proposal: { decision: 'send', code: p.proposal.code, session: p.proposal.session, check: p.proposal.check, base: p.proposal.base, pr: p.proposal.pr }, key, entry: journalEntry(p) });
       reportSent(labelOf(agent), p);
     }
   }
+  for (const url of [..._mechanicWaiting.keys()]) if (!waiting.has(url)) _mechanicWaiting.delete(url);
 }
 
 function reportSent(label, p) {
@@ -574,7 +616,7 @@ async function evaluate(now = Date.now()) {
             dropProposal(key);
             standing.delete(key);
             const out = await land(plan);
-            api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'landed', proposal: proposalOf(plan), key });
+            api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'landed', proposal: proposalOf(plan), key, entry: journalEntry({ kind: 'landed', proposal: proposalOf(plan), plan }) });
             report(labelOf(agent), plan, out);
           }
         } else if (!existing) {
@@ -627,7 +669,7 @@ async function propose(key, plan, agent, projectId, held) {
   });
   if (!_counted.has(key)) {
     _counted.add(key);
-    api()?.autopilot?.crewRecord?.({ projectId, agentId: agent.id, outcome: 'proposed', key });
+    api()?.autopilot?.crewRecord?.({ projectId, agentId: agent.id, outcome: 'proposed', key, entry: journalEntry(proposalFor(key)) });
   }
 }
 
@@ -640,14 +682,14 @@ async function confirm(requestId) {
     if (!sendPrompt(p.plan)) return false;
     settle(requestId);
     dropProposal(requestId);
-    api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'unchanged', key: requestId });
+    api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'unchanged', key: requestId, entry: journalEntry(p) });
     reportSent(p.agentName || t(`autopilot.template.${p.template}.name`), p);
     return true;
   }
   settle(requestId);
   dropProposal(requestId);
   const out = await land(p.plan);
-  api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'unchanged', key: requestId });
+  api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'unchanged', key: requestId, entry: journalEntry(p) });
   report(p.agentName || t(`autopilot.template.${p.template}.name`), p.plan, out);
   return true;
 }
@@ -658,7 +700,7 @@ function dismiss(requestId) {
   if (!p) return false;
   settle(requestId);
   dropProposal(requestId);
-  api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'rejected', key: requestId });
+  api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'rejected', key: requestId, entry: journalEntry(p) });
   return true;
 }
 
@@ -725,6 +767,8 @@ function _reset() {
   _counted.clear();
   _settled.clear();
   _baseChecks.clear();
+  _mechanicWaiting.clear();
+  _waitNoted.clear();
   _ticketStates.clear();
 }
 
@@ -742,6 +786,7 @@ module.exports = {
   land,
   proposalForTopic,
   proposalForPr,
+  mechanicWaits,
   prKey,
   mechanicPlan,
   _reset,

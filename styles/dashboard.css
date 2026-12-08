@@ -4765,3 +4765,157 @@
 }
 
 
+
+/* ── The Cockpit ─────────────────────────────────────────────────────────────
+   What is going on now: the Autopilot pack, the sessions in columns by who has
+   the move, and the agents' journal (DashboardService.renderCockpitView). */
+.cockpit-view {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 24px;
+}
+
+.cockpit-board-empty {
+  padding: 12px 14px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
+/* The Mechanic seeing a pull request to take on, its session at work. */
+.move-autopilot-wait {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 4px 18px;
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+}
+
+/* The agents' journal (AutopilotJournal): one line per thing an agent looked
+   at or did, newest first. The left edge says how it ended. */
+.ap-journal-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.ap-journal-head h3 {
+  margin: 0;
+  font-size: var(--font-md);
+}
+
+.ap-journal-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.ap-journal-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border-color);
+  border-left: 2px solid transparent;
+  background: var(--bg-secondary);
+  font-size: var(--font-sm);
+}
+
+.ap-journal-row:last-child {
+  border-bottom: none;
+}
+
+.ap-journal-row[data-event="handled"],
+.ap-journal-row[data-event="unchanged"] {
+  border-left-color: var(--success);
+}
+
+.ap-journal-row[data-event="held"],
+.ap-journal-row[data-event="waiting"],
+.ap-journal-row[data-event="proposed"] {
+  border-left-color: var(--warning);
+}
+
+.ap-journal-row[data-event="rejected"],
+.ap-journal-row[data-event="failed"] {
+  border-left-color: var(--danger);
+}
+
+.ap-journal-who {
+  display: flex;
+  justify-content: center;
+}
+
+.ap-journal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ap-journal-line,
+.ap-journal-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ap-journal-line {
+  color: var(--text-secondary);
+}
+
+.ap-journal-line b {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ap-journal-what {
+  margin-left: 6px;
+  color: var(--text-primary);
+}
+
+.ap-journal-subject {
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+}
+
+.ap-journal-open {
+  max-width: 200px;
+  padding: 2px 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ap-journal-open:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.ap-journal-when {
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-journal-empty {
+  padding: 14px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}

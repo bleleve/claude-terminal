@@ -1228,6 +1228,8 @@ class ChatService {
               projectId: session?.projectId || null,
               accountId: session?.accountId || null,
               cliSessionId: session?.sdkSessionId || session?.resumedCliSessionId || null,
+              // The tab, so the Autopilot's journal can lead back to it.
+              tabId: session?.tabId || null,
             },
           });
         } catch (e) {

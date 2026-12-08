@@ -141,6 +141,7 @@ class AutopilotService {
       agentId: agent.id,
       template: agent.template,
       agentName: agent.name || null,
+      tabId: session.tabId || null,
       status: 'thinking',
       at: Date.now(),
     };
@@ -182,9 +183,12 @@ class AutopilotService {
         p.status = 'ready';
         if (this._answerAlone(p)) return;
         A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), 'proposed');
-        this._changed(); // the strip's counts move
       }
     }
+    // What the agent made of it goes in the journal, whatever it was: a
+    // proposal (held or not), nothing to say, or a failure.
+    this._journal(p, p.status === 'ready' ? (p.held ? 'held' : 'proposed') : p.status);
+    this._changed(); // the strip's counts and the journal move
     this._send('autopilot-proposal', publicProposal(p));
   }
 
@@ -214,8 +218,18 @@ class AutopilotService {
       projectId: p.projectId, agentId: p.agentId, template: p.template, agentName: p.agentName, kind: p.kind,
       proposal: { decision: p.proposal.decision, answers: p.proposal.answers, feedback: p.proposal.feedback },
     });
+    this._journal(p, 'handled');
     this._changed();
     return true;
+  }
+
+  /** A line in the journal for one of the Navigator's prompts. */
+  _journal(p, event) {
+    A.journalAdd(this.store, {
+      projectId: p.projectId, agentId: p.agentId, template: p.template, agentName: p.agentName,
+      kind: p.kind, event, proposal: p.proposal || null, subject: A.subjectOf(p.kind, p.input),
+      tabId: p.tabId || null, held: p.held || null,
+    });
   }
 
   onResolved(requestId, result, reason) {
@@ -224,7 +238,9 @@ class AutopilotService {
     this.proposals.delete(requestId);
     // An answer given alone is not a guess the user checked: no accuracy.
     if (p.status === 'ready' && reason === 'answered' && p.appliedBy !== 'auto') {
-      A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), A.outcomeOf(p.kind, p.proposal, result));
+      const outcome = A.outcomeOf(p.kind, p.proposal, result);
+      A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), outcome);
+      this._journal(p, outcome);
       this._changed();
     }
     // Who answered stays on the session's card once the prompt is gone.
@@ -250,6 +266,7 @@ class AutopilotService {
     this.proposals.delete(requestId);
     if (p.status === 'ready') {
       A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), 'rejected');
+      this._journal(p, 'rejected');
       this._changed();
     }
     this._send('autopilot-proposal-cleared', { requestId });
@@ -309,21 +326,49 @@ class AutopilotService {
    * 'rejected' on Dismiss). An answer settles the state: `key` is not
    * proposed again.
    */
-  crewRecord({ projectId, agentId, outcome, key = null }) {
+  crewRecord({ projectId, agentId, outcome, key = null, entry = null }) {
     if (!['proposed', 'unchanged', 'changed', 'rejected'].includes(outcome)) return { success: false, error: 'Unknown outcome' };
-    if (!this._crewAgent(projectId, agentId)) return { success: false, error: 'No crew agent here' };
+    const agent = this._crewAgent(projectId, agentId);
+    if (!agent) return { success: false, error: 'No crew agent here' };
     A.recordStat(this.store.stats, A.statsKey(projectId, agentId), outcome);
     if (outcome !== 'proposed' && key) A.markSeen(this.store, key);
+    this._crewJournal(agent, projectId, outcome === 'proposed' && entry?.held ? 'held' : outcome, entry);
+    this._changed();
+    return { success: true };
+  }
+
+  /**
+   * A line in the journal for the crew, from what the renderer says of the
+   * proposal (`entry`: its kind, proposal, session tab, held reason).
+   */
+  _crewJournal(agent, projectId, event, entry) {
+    A.journalAdd(this.store, {
+      projectId, agentId: agent.id, template: agent.template, agentName: agent.name || null,
+      kind: entry?.kind || agent.kinds.find((k) => A.CREW_KINDS.includes(k)) || null,
+      event, proposal: entry?.proposal || null, subject: entry?.subject || null,
+      tabId: entry?.tabId || null, held: entry?.held || null,
+    });
+  }
+
+  /**
+   * The crew saw something to do but waits (the Mechanic, for a session at
+   * work to rest): only a journal line, so the user can tell it is on it.
+   */
+  crewWaiting({ projectId, agentId, entry = null }) {
+    const agent = this._crewAgent(projectId, agentId);
+    if (!agent) return { success: false, error: 'No crew agent here' };
+    this._crewJournal(agent, projectId, 'waiting', entry);
     this._changed();
     return { success: true };
   }
 
   /** Something the crew did alone, in AUTO: the day's log and the hourly cap count it. */
-  crewHandled({ projectId, agentId, kind, proposal = null, key = null }) {
+  crewHandled({ projectId, agentId, kind, proposal = null, key = null, entry = null }) {
     const agent = this._crewAgent(projectId, agentId);
     if (!agent || !A.CREW_KINDS.includes(kind)) return { success: false, error: 'No crew agent here' };
     A.logHandled(this.store, { projectId, agentId, template: agent.template, agentName: agent.name || null, kind, proposal });
     if (key) A.markSeen(this.store, key);
+    this._crewJournal(agent, projectId, 'handled', { ...(entry || {}), kind, proposal });
     this._changed();
     return { success: true };
   }

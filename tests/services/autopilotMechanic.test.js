@@ -59,7 +59,7 @@ beforeEach(() => {
   Crew._reset();
   for (const k of Object.keys(overviews)) delete overviews[k];
   api = {
-    autopilot: { crewRecord: jest.fn(), crewHandled: jest.fn() },
+    autopilot: { crewRecord: jest.fn(), crewHandled: jest.fn(), crewWaiting: jest.fn() },
     github: {
       checkRuns: jest.fn(async () => ({ success: true, authenticated: true, checkRuns: [{ name: 'test', conclusion: 'success' }, { name: 'lint', conclusion: 'failure' }] })),
       jobLogs: jest.fn(async () => ({ success: true, logs: 'FAIL src/form.test.js\n  expected 2, got 3' })),
@@ -80,11 +80,11 @@ describe('the Mechanic', () => {
     expect(p.plan.prompt).toContain('The branch is checked out in `/code/acme/.wt/212`.');
     expect(p.plan.prompt).toContain('expected 2, got 3');
     expect(api.github.checkRuns).toHaveBeenCalledWith({ remoteUrl: 'https://github.com/o/r', ref: 'main' });
-    expect(api.autopilot.crewRecord).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'mechanic', outcome: 'proposed', key: p.requestId });
+    expect(api.autopilot.crewRecord).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'mechanic', outcome: 'proposed', key: p.requestId }));
 
     expect(await Crew.confirm(p.requestId)).toBe(true);
     expect(TerminalManager.sendToTab).toHaveBeenCalledWith('tab-1', p.plan.prompt, { background: true });
-    expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith({ projectId: 'p1', agentId: 'mechanic', outcome: 'unchanged', key: p.requestId });
+    expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'mechanic', outcome: 'unchanged', key: p.requestId }));
     expect(Crew.proposalForPr('https://github.com/o/r/pull/212')).toBeNull();
   });
 
@@ -174,7 +174,7 @@ describe('the Mechanic', () => {
     const { requestId } = Crew.proposalForPr('https://github.com/o/r/pull/221');
     expect(Crew.dismiss(requestId)).toBe(true);
     expect(TerminalManager.sendToTab).not.toHaveBeenCalled();
-    expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith({ projectId: 'p1', agentId: 'mechanic', outcome: 'rejected', key: requestId });
+    expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'mechanic', outcome: 'rejected', key: requestId }));
   });
 
   test('on the board, under the pull request it is about', async () => {
@@ -203,3 +203,24 @@ describe('the Mechanic', () => {
     expect(Board.refreshOverviews).not.toHaveBeenCalled();
   });
 });
+
+describe('the Mechanic and a session at work', () => {
+  test('it waits for the session to rest, says so on the board and once in the journal, then proposes', async () => {
+    overviews.s1 = session(pr(221, { mergeableState: 'dirty' }));
+    setup({ tabs: [tab(1, { status: 'working' })] });
+    await Crew.evaluate();
+    await Crew.evaluate();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/221')).toBeNull();
+    expect(Crew.mechanicWaits('https://github.com/o/r/pull/221')).toMatchObject({ code: 'conflicts', agentId: 'mechanic', template: 'mechanic' });
+    expect(api.autopilot.crewWaiting).toHaveBeenCalledTimes(1);
+    expect(api.autopilot.crewWaiting.mock.calls[0][0]).toMatchObject({ projectId: 'p1', agentId: 'mechanic', entry: { kind: 'pr', tabId: 'tab-1', subject: '#221 Change 221', proposal: { code: 'conflicts' } } });
+
+    // At rest: no more waiting, a proposal instead, written in the journal with its tab.
+    setup({ tabs: [tab(1)] });
+    await Crew.evaluate();
+    expect(Crew.mechanicWaits('https://github.com/o/r/pull/221')).toBeNull();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/221')).toMatchObject({ status: 'ready' });
+    expect(api.autopilot.crewRecord).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'proposed', entry: expect.objectContaining({ kind: 'pr', tabId: 'tab-1' }) }));
+  });
+});
+

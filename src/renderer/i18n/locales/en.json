@@ -508,6 +508,13 @@
     "nothingToCommit": "Nothing to commit. The working tree is clean."
   },
   "dashboard": {
+    "views": {
+      "cockpit": "Cockpit",
+      "project": "Project",
+      "projects": "Projects",
+      "noSessions": "No Claude session open here: the board fills in as sessions start.",
+      "handledToday": "Answered alone today"
+    },
     "moves": {
       "title": "Topics",
       "count": "{count} waiting on you",
@@ -4871,6 +4878,25 @@
     "stats": "Taken as proposed: {right} of {proposed}",
     "statsNone": "No proposal yet",
     "aloneToday": "Answered alone today: {count}",
+    "journal": {
+      "title": "Agents’ journal",
+      "subtitle": "What each agent looked at and did, newest first",
+      "empty": "Nothing yet: each agent notes here what it looks at, proposes or does, and what it waits for.",
+      "open": "Open the session",
+      "waitsForRest": "once the session rests",
+      "mechanicWaits": "{agent}: once the session rests",
+      "event": {
+        "proposed": "proposes",
+        "unchanged": "accepted as proposed",
+        "changed": "accepted with changes",
+        "rejected": "set aside",
+        "handled": "did it alone",
+        "held": "proposes, held for you",
+        "abstained": "had nothing to propose",
+        "failed": "could not answer",
+        "waiting": "waits"
+      }
+    },
     "land": {
       "sessions": "Sessions to close: {count}",
       "worktrees": "Worktrees to remove: {count}",

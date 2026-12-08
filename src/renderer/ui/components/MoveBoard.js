@@ -28,7 +28,8 @@ const { buildCards, moveCount } = require('../../services/dashboard/moves');
 const { verdictText } = require('./chat/sessionPrs');
 const { suggestionHtml, handleSuggestionClick } = require('./chat/autopilotSuggestion');
 const { autopilotState, proposalFor } = require('../../state/autopilot.state');
-const { proposalForTopic, proposalForPr } = require('../../services/AutopilotCrew');
+const { proposalForTopic, proposalForPr, mechanicWaits } = require('../../services/AutopilotCrew');
+const { companionSvg } = require('./companion');
 
 const PR_TTL_MS = 60 * 1000;
 const REDRAW_MS = 300;
@@ -42,8 +43,18 @@ function terminalsState() {
   return require('../../state/terminals.state').terminalsState;
 }
 
-function currentCards() {
-  return buildCards(terminalsState().get().terminals, overviewOf);
+/** The project a tab belongs to: a worktree tab belongs to its parent project. */
+const projectOfTab = (td) => td?.parentProjectId || td?.project?.id || null;
+
+/**
+ * The board's cards: every session, or a project's alone (the project
+ * dashboard's Cockpit). A topic spanning projects shows there with its
+ * sessions in that project.
+ */
+function currentCards(projectId = null) {
+  const all = terminalsState().get().terminals;
+  const terminals = projectId ? new Map([...all].filter(([, td]) => projectOfTab(td) === projectId)) : all;
+  return buildCards(terminals, overviewOf);
 }
 
 // ── Pull requests ────────────────────────────────────────────────────────────
@@ -115,9 +126,15 @@ function reasonHtml(reason, now) {
   const who = reason.kind === 'session' && reason.tabName ? `<span class="move-reason-tab">${escapeHtml(reason.tabName)}</span>` : '';
   // What an Autopilot agent proposes for this prompt or pull request, Confirm on the card itself.
   const suggestion = suggestionHtml(reason.kind === 'session' ? proposalFor(reason.requestId) : proposalForPr(reason.pr?.url));
+  // Or, its session being at work, that the Mechanic waits for it to rest:
+  // without this line an agent that is on it looked idle.
+  const wait = !suggestion && reason.kind === 'pr' ? mechanicWaits(reason.pr?.url) : null;
+  const waitLine = wait
+    ? `<div class="move-autopilot-wait">${companionSvg({ template: wait.template, id: wait.agentId, state: 'asleep', size: 16 })}<span>${escapeHtml(t('autopilot.journal.mechanicWaits', { agent: wait.agentName || t(`autopilot.template.${wait.template || 'mechanic'}.name`) }))}</span></div>`
+    : '';
   return `<button type="button" class="move-reason" data-tone="${tone}" ${target}>
     <span class="move-reason-dot"></span><span class="move-reason-text">${escapeHtml(reasonText(reason))}</span>${who}${when ? `<span class="move-reason-age">${escapeHtml(when)}</span>` : ''}
-  </button>${suggestion ? `<div class="move-autopilot">${suggestion}</div>` : ''}`;
+  </button>${suggestion ? `<div class="move-autopilot">${suggestion}</div>` : ''}${waitLine}`;
 }
 
 function cardHtml(card, now) {
@@ -184,7 +201,7 @@ let _current = null;
  * page or another board is mounted. Hidden while there is no Claude session.
  * @returns {() => void} dispose
  */
-function mount(host) {
+function mount(host, { projectId = null } = {}) {
   _current?.dispose();
   let disposed = false;
   let timer = null;
@@ -194,10 +211,11 @@ function mount(host) {
   const draw = () => {
     timer = null;
     if (!live()) { dispose(); return; }
-    const cards = currentCards();
+    const cards = currentCards(projectId);
     host.hidden = cards.length === 0;
     if (cards.length) host.innerHTML = boardHtml(cards);
-    updateBadges(cards);
+    // The badges count every project, whatever this board shows.
+    updateBadges(projectId ? currentCards() : cards);
   };
   const schedule = () => { if (!timer && !disposed) timer = setTimeout(draw, REDRAW_MS); };
 
@@ -206,7 +224,7 @@ function mount(host) {
   host.addEventListener('keydown', onKey);
   const unsubscribe = terminalsState().subscribe(schedule);
   const unsubscribeAutopilot = autopilotState.subscribe(schedule);
-  const readPrs = () => refreshOverviews(schedule, { isLive: live }).catch(() => {});
+  const readPrs = () => refreshOverviews(schedule, { isLive: live, only: projectId ? (td) => projectOfTab(td) === projectId : null }).catch(() => {});
   poll = setInterval(() => { if (live()) readPrs(); else dispose(); }, PR_TTL_MS);
   draw();
   readPrs();
@@ -278,6 +296,9 @@ function updateBadges(cards = currentCards()) {
     if (count && !badge) {
       badge = document.createElement('span');
       badge.className = 'nav-tab-badge';
+      // What it counts is the Cockpit's: the click lands there, then opens the
+      // dashboard as the tab's own click does.
+      badge.addEventListener('click', () => require('../../services/DashboardService').focusCockpit());
       tab.appendChild(badge);
     }
     if (badge) {

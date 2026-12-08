@@ -36,6 +36,7 @@ function registerAutopilotHandlers() {
   ipcMain.handle('autopilot:remove-lesson', guard((args) => autopilot.removeLesson(args)));
   ipcMain.handle('autopilot:crew-record', guard((args) => autopilot.crewRecord(args)));
   ipcMain.handle('autopilot:crew-handled', guard((args) => autopilot.crewHandled(args)));
+  ipcMain.handle('autopilot:crew-waiting', guard((args) => autopilot.crewWaiting(args)));
   ipcMain.handle('autopilot:confirm', guard(({ requestId }) => autopilot.confirm(requestId)));
   ipcMain.handle('autopilot:dismiss', guard(({ requestId }) => autopilot.dismiss(requestId)));
 }

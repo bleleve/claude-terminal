@@ -508,6 +508,13 @@
     "nothingToCommit": "Tidak ada yang di-commit. Working tree bersih."
   },
   "dashboard": {
+    "views": {
+      "cockpit": "Cockpit",
+      "project": "Proyek",
+      "projects": "Semua proyek",
+      "noSessions": "Belum ada sesi Claude yang terbuka di sini: papan terisi saat sesi dimulai.",
+      "handledToday": "Dikerjakan sendiri hari ini"
+    },
     "moves": {
       "title": "Topik",
       "count": "{count} menunggu tindakanmu",
@@ -4871,6 +4878,25 @@
     "stats": "Diterima apa adanya: {right} dari {proposed}",
     "statsNone": "Belum ada usulan",
     "aloneToday": "Dijawab sendiri hari ini: {count}",
+    "journal": {
+      "title": "Jurnal agen",
+      "subtitle": "Apa yang dilihat dan dilakukan setiap agen, terbaru di atas",
+      "empty": "Belum ada: setiap agen mencatat di sini apa yang dilihat, diusulkan, atau dikerjakan, dan apa yang ditunggu.",
+      "open": "Buka sesi",
+      "waitsForRest": "setelah sesi beristirahat",
+      "mechanicWaits": "{agent}: setelah sesi beristirahat",
+      "event": {
+        "proposed": "mengusulkan",
+        "unchanged": "diterima apa adanya",
+        "changed": "diterima dengan perubahan",
+        "rejected": "dikesampingkan",
+        "handled": "mengerjakannya sendiri",
+        "held": "mengusulkan, menunggu persetujuan Anda",
+        "abstained": "tidak punya usulan",
+        "failed": "tidak bisa menjawab",
+        "waiting": "menunggu"
+      }
+    },
     "land": {
       "sessions": "Sesi yang ditutup: {count}",
       "worktrees": "Worktree yang dihapus: {count}",

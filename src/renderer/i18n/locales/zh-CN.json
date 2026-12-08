@@ -508,6 +508,13 @@
     "nothingToCommit": "没有需要提交的更改。工作树是干净的。"
   },
   "dashboard": {
+    "views": {
+      "cockpit": "驾驶舱",
+      "project": "项目",
+      "projects": "所有项目",
+      "noSessions": "这里没有打开的 Claude 会话：会话开始后看板会填满。",
+      "handledToday": "今日自行处理"
+    },
     "moves": {
       "title": "主题",
       "count": "{count} 个等你处理",
@@ -4871,6 +4878,25 @@
     "stats": "原样采纳：{right}/{proposed}",
     "statsNone": "暂无建议",
     "aloneToday": "今日自行回答：{count}",
+    "journal": {
+      "title": "代理日志",
+      "subtitle": "每个代理查看和做过的事，最新的在上",
+      "empty": "暂无：每个代理会在这里记录它查看、建议或执行的事，以及在等待什么。",
+      "open": "打开会话",
+      "waitsForRest": "会话空闲后",
+      "mechanicWaits": "{agent}：会话空闲后处理",
+      "event": {
+        "proposed": "建议",
+        "unchanged": "按建议接受",
+        "changed": "修改后接受",
+        "rejected": "已搁置",
+        "handled": "自行完成",
+        "held": "建议，等你确认",
+        "abstained": "没有可建议的",
+        "failed": "无法回答",
+        "waiting": "等待"
+      }
+    },
     "land": {
       "sessions": "待关闭会话：{count}",
       "worktrees": "待移除工作树：{count}",

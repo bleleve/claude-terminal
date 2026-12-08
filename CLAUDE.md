@@ -86,7 +86,7 @@ Electron Main Process (Node.js)
 ├── main.js                          # Bootstrap, lifecycle, single-instance lock, global shortcuts
 ├── src/main/preload.js              # IPC bridge (window.electron_api)
 ├── src/main/preload-quickpicker.js  # Preload for Quick Picker window
-├── src/main/ipc/                    # 41 IPC files, 414 handlers total
+├── src/main/ipc/                    # 41 IPC files, 415 handlers total
 ├── src/main/services/               # 50 services
 ├── src/main/windows/                # 5 window managers
 ├── src/main/utils/                  # 36 utilities
@@ -101,14 +101,14 @@ Electron Renderer Process (Browser)
 ├── src/renderer/services/           # 32 services + modular markdown renderer + mention sources
 ├── src/renderer/ui/companion/       # Claude companion desk pet: ClaudeCompanion (behaviour), sprite (pixel art, colours, accessories, props), sound (Web Audio), prompt (the first-launch question)
 ├── src/renderer/ambience/           # App themes: ThemeEngine, animated scenes (canvas), palette derivation, procedural ambient sound
-├── src/renderer/ui/components/      # 36 UI components
+├── src/renderer/ui/components/      # 37 UI components
 ├── src/renderer/ui/panels/          # 28 UI panels
 ├── src/renderer/features/           # Keyboard shortcuts, quick picker, drag-drop
 ├── src/renderer/events/             # Claude event bus (hook + scraping providers)
 ├── src/renderer/workflow-fields/    # 14 custom UI fields for workflow nodes
 ├── src/renderer/workflow-triggers/  # 12 trigger types (definition + configurator)
 ├── src/renderer/viewers/            # PDF viewer + 3D (three.js) viewer
-├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (5236 keys each)
+├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (5256 keys each)
 └── src/renderer/utils/              # DOM, color, format, paths, icons, syntax highlighting, editor launch, projectFs (local/remote fs facade), nestedRepos (sub-folder repositories of a folder project and the one picked), focusGuard (keeps the user's focus and caret across a tab update an agent made)
 
 Project Types (Plugin System)
@@ -172,14 +172,14 @@ Remote UI (PWA for mobile)
 | `telemetry.ipc.js` | 1 | Anonymous telemetry (opt-out, gated on the first-launch notice) |
 | `preview.ipc.js` | 1 | Serves ```html markdown blocks over the `ct-preview://` scheme (see below) |
 | `project-types.ipc.js` | 2 | List declarative project-type extensions from `~/.claude-terminal/project-types/`, create that directory |
-| `autopilot.ipc.js` | 13 | The Autopilot's packs and proposals (`AutopilotService`): state, End/Start shift, switch an agent for the default pack or a project, ASK or AUTO, "Not now" on the AUTO suggestion, add or remove an agent (template or custom), add or remove a rule it learnt, confirm or dismiss a proposal. From the renderer a proposal is only applied on `autopilot:confirm`, the user's click, and `autopilot:set-mode` is the only way into AUTO. The crew acts in the renderer and only reports here: `crew-record` (proposed, then taken or turned down) and `crew-handled` (done alone) |
+| `autopilot.ipc.js` | 14 | The Autopilot's packs and proposals (`AutopilotService`): state, End/Start shift, switch an agent for the default pack or a project, ASK or AUTO, "Not now" on the AUTO suggestion, add or remove an agent (template or custom), add or remove a rule it learnt, confirm or dismiss a proposal. From the renderer a proposal is only applied on `autopilot:confirm`, the user's click, and `autopilot:set-mode` is the only way into AUTO. The crew acts in the renderer and only reports here: `crew-record` (proposed, then taken or turned down) and `crew-handled` (done alone) |
 | `ssh.ipc.js` | 13 | SSH host profiles (list/save/delete/test, identity file picker), "Verify host" (OpenSSH's own host key prompt in a local PTY whose argv main builds from the stored profile), connect/disconnect/status, network-online retry, and the Open Remote Project browser: list directories, mkdir, `git init`. `ssh-clone` goes through `cancellableOperation.handle`, so it is not in the count. Every handler takes a profile id, never a host, user or port. `ssh-fs` is the remote file API (`createSshFs`): one handler with an allowlisted `op` (stat, readdir, readFile, writeFile, mkdir, rm, rename, copy, listFiles, grep, cacheMedia, privatePaths) whose paths are URIs authorised in main: inside a registered project after POSIX normalisation, writes canonicalised with `cd -P` and refused outside the canonical root, the remote blocklist on the normalised and canonical paths, the project's private memory on the host as the one grant outside a root. Media previews are downloaded to `remote-cache/<projectId>/media/`, size capped |
 | `vault.ipc.js` | 12 | The notes vault (Obsidian-compatible), see `VaultService`: status, Obsidian's known vaults, connect (a folder dialog shown by main, or a vault id from Obsidian's list, never a path from the renderer), disconnect, options, search, read, resolve a link, append to the daily note, create a note, open in Obsidian, reveal in the file manager |
 | `fivem.ipc.js` | - | Delegated to `src/project-types/fivem/` |
 | `cloud-shared.js` | - | Helpers shared by the three cloud IPC files |
 | `index.js` | - | Orchestrator - registers all handlers |
 
-**Total: 414 IPC handlers across 41 files.**
+**Total: 415 IPC handlers across 41 files.**
 
 ### Services (`src/main/services/`)
 
@@ -387,7 +387,7 @@ Base class `State.js`: observable, `subscribe()`, batched notifications via `req
 
 ### UI Components (`src/renderer/ui/components/`)
 
-`ProjectList`, `ProjectBar`, `TerminalManager`, `ChatView`, `FileExplorer`, `FileViewer`, `Modal`, `CustomizePicker`, `QuickActions`, `ContextMenu`, `Tab`, `Toast`, `ClaudeMdSuggestionModal`, `AccountMenu`, `AccountSwitchModal`, `AccountLoginModal`, `TranscriptPruner`, `WhatsNew`, `ControlTowerIncidents`, `usageChip`, `accountUsage`, `RemoteProjectModal`, `RemoteHostBadge`, `ticketsSettings`, `AmbiencePopover`, `NewProjectModal`, `EmptyState`, `ProjectImportModal`, `GitHubConnectModal`, `terminalShellSettings`, `settingsSearchMatching`, `MoveBoard`, `SidebarCompanion` (the board in one line at the foot of the sidebar, its face asleep, thinking or awake with the count), `AutopilotStrip`, `AutopilotLessons` (the rules an agent learnt: taught after a dismissed proposal, listed and removed from its card), `companion` (the Autopilot's agents drawn as the app's mascot with their role's gear; asleep, thinking or awake).
+`ProjectList`, `ProjectBar`, `TerminalManager`, `ChatView`, `FileExplorer`, `FileViewer`, `Modal`, `CustomizePicker`, `QuickActions`, `ContextMenu`, `Tab`, `Toast`, `ClaudeMdSuggestionModal`, `AccountMenu`, `AccountSwitchModal`, `AccountLoginModal`, `TranscriptPruner`, `WhatsNew`, `ControlTowerIncidents`, `usageChip`, `accountUsage`, `RemoteProjectModal`, `RemoteHostBadge`, `ticketsSettings`, `AmbiencePopover`, `NewProjectModal`, `EmptyState`, `ProjectImportModal`, `GitHubConnectModal`, `terminalShellSettings`, `settingsSearchMatching`, `MoveBoard`, `SidebarCompanion` (the board in one line at the foot of the sidebar, its face asleep, thinking or awake with the count), `AutopilotStrip`, `AutopilotJournal` (the Cockpit's agents' journal: each thing an agent looked at, proposed, had taken or set aside, did alone, held back or waits for, newest first, with the session it was about; written by `AutopilotService` into `store.journal`, a week of it), `AutopilotLessons` (the rules an agent learnt: taught after a dismissed proposal, listed and removed from its card), `companion` (the Autopilot's agents drawn as the app's mascot with their role's gear; asleep, thinking or awake).
 
 `NewProjectModal` is "New project" in one screen: source (existing folder / create / clone / template), name, location, a type chip row preselected from the folder's content (`utils/newProject.js` `detectProjectType`), colour and group, the per-type fields behind "More options", and "start a conversation right away". Everything that would make Create fail is checked as the user types (`validateDraft`), including a duplicate before a clone starts. The parent folder of the last creation is `projectsRootDir`, granted to the renderer at boot by `rendererSecurity` (never the home folder or a filesystem root, `isGrantableProjectsRoot`) and used as the folder dialog's `defaultPath`. A folder dropped on the projects list or the project bar opens it prefilled, then the folder dialog on that folder, since only the dialog grants a path. A project can carry its own picture as its glyph (Customize, Icon tab, "Image…"): `utils/projectImage.js` reads the file the dialog granted, crops it to a centred 96px square and stores it on the project as a small webp data: URL (`project.image`, `setProjectImage`), re-checked by `isSafeImage` before every render since projects.json is writable by other processes. `AmbiencePopover` is the titlebar's ambience button: theme strip, sound, animation, zen mode.
 
@@ -442,7 +442,7 @@ The tests are the point, not the line count. Everything listed above was unreach
 
 The all-projects Overview opens on the **"your move" board** (`MoveBoard`, sorted by `services/dashboard/moves.js`): every Claude session, one card per topic or per session outside topics, in the first column that applies: **Your move** (a session waits on the user: an error, a plan, a question, a permission, or a result that finished off screen, `unseenResultAt`; or one of its PRs needs them or is ready to merge), **Agents working**, **Waiting on others** (PRs waiting on a review, CI, a base), **Resting**. It reads only what tabs and the Git tab already know: the tab state, and each session's own `git.sessionOverview` (`mode: 'session'` only, since the folder's is every session's), read while the board is on screen, one session at a time, once a minute each. A card opens its tab through `TerminalManager.revealTab`, a PR reason opens the PR. The overview's week metrics add **Agents waited on you** (`dashboard/waits.js` pure, `dashboard/waitLog.js` state and file): time sessions were blocked on the user (plan, question, permission, a CLI waiting for an answer; not an unread result, not an error), summed per day in `agent-waits.json`, compared with the same span of last week. A gap of more than 5 min between snapshots (a one-minute tick runs even hidden) is a machine asleep, not a wait; waits still open at quit count up to it and are written synchronously. An unreadable `agent-waits.json` latches saving off for the session, as `timetracking.json` does. The count of "your move" cards is on the Dashboard nav tab and the dock from boot (`startMoveBadges`). A tab's result counts as unread only when it finished while not on screen, the active tab included while another view covers the Claude view; showing it, or returning to the Claude view, reads it.
 
-The dashboard has three sub-views, switched by `_dashViews` and rendered from `DashboardService`: **Overview** (the default), **Kanban** (delegated to `KanbanPanel`) and **Timeline**. The timeline is the only one that loads its own data, through `ProjectTimeline`; it caches the collected events for 30 s so changing the period or a filter chip redraws without six more round trips, and `invalidateCache()` drops that cache alongside the dashboard one.
+A project's dashboard has four sub-views, switched by `_dashViews` and rendered from `DashboardService`: **Cockpit** (the default: the project's Autopilot pack, its sessions in columns by who has the move from `MoveBoard` filtered to the project, and `AutopilotJournal`), **Project** (the git, pull requests, CI and activity overview), **Kanban** (delegated to `KanbanPanel`) and **Timeline**. The all-projects dashboard has two, **Cockpit** (every session, the default pack with End shift, the journal, and the agents' waited/answered-alone counts) and **Projects** (the week's metrics, what to handle and the project cards). The view last picked is kept per dashboard in the `dashboardViews` setting (`*` for the all-projects one); the Dashboard tab's badge opens the Cockpit (`focusCockpit`). The timeline is the only one that loads its own data, through `ProjectTimeline`; it caches the collected events for 30 s so changing the period or a filter chip redraws without six more round trips, and `invalidateCache()` drops that cache alongside the dashboard one.
 
 ### Features (`src/renderer/features/`)
 
@@ -478,7 +478,7 @@ The dashboard has three sub-views, switched by `_dashViews` and rendered from `D
 ### Internationalization (`src/renderer/i18n/locales/`)
 
 - **Languages:** French (default), English (fallback), Spanish, Indonesian, Simplified Chinese, Brazilian Portuguese (`fr.json`, `en.json`, `es.json`, `id.json`, `zh-CN.json`, `pt-BR.json`)
-- **Keys:** 5236 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
+- **Keys:** 5256 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
 - **Loading:** only `en.json` is bundled eagerly, as the guaranteed-loaded fallback for `t()`; the others are fetched by `initI18n()`
 - **Detection:** auto-detect from `navigator.language`, `DEFAULT_LANGUAGE` is `fr`
 - **Usage:** `t('projects.openFolder')`, `t('key', { count: 5 })`, `data-i18n="..."` for static HTML

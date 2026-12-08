@@ -866,6 +866,7 @@ contextBridge.exposeInMainWorld('electron_api', {
     removeLesson: (args) => ipcRenderer.invoke('autopilot:remove-lesson', args),
     crewRecord: (args) => ipcRenderer.invoke('autopilot:crew-record', args),
     crewHandled: (args) => ipcRenderer.invoke('autopilot:crew-handled', args),
+    crewWaiting: (args) => ipcRenderer.invoke('autopilot:crew-waiting', args),
     confirm: (requestId) => ipcRenderer.invoke('autopilot:confirm', { requestId }),
     dismiss: (requestId) => ipcRenderer.invoke('autopilot:dismiss', { requestId }),
     onChanged: createListener('autopilot-changed'),
