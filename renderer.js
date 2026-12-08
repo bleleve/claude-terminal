@@ -1732,53 +1732,17 @@ function _writeTabResponse(requestId, payload) {
 
 if (api.mcpTab) {
   api.mcpTab.onCreate(async (data) => {
-    const requestId = data.requestId;
     try {
-      const project = getProject(data.projectId);
-      if (!project) {
-        _writeTabResponse(requestId, { ok: false, error: `Project not found: ${data.projectId}` });
-        return;
-      }
-      const mode = data.mode === 'chat' ? 'chat' : 'terminal';
-      const existingTabIds = new Set(
-        Array.from(terminalsState.get().terminals.values())
-          .map(t => t.tabId)
-          .filter(Boolean)
-      );
-
-      // Honor bypass-permissions: prefer the explicit MCP flag, fall back
-      // to the user's global setting (same default as creating a tab from
-      // the UI). `_createChatTerminal` applies per-project overrides on top.
-      const skipPermissions = typeof data.skipPermissions === 'boolean'
-        ? data.skipPermissions
-        : !!settingsState.get().skipPermissions;
-
-      // In the background: an agent's tab never takes the user off theirs,
-      // nor off the project on screen, nor out of the field they type in.
-      await TerminalManager.createTerminal(project, {
-        mode,
-        runClaude: mode === 'chat',
-        skipPermissions,
-        background: true,
-      });
-
-      // Find the tabId that was just created (the new one for this project).
-      const terminals = terminalsState.get().terminals;
-      let newTabId = null;
-      for (const td of terminals.values()) {
-        if (td.tabId && !existingTabIds.has(td.tabId) && td.project?.id === project.id) {
-          newTabId = td.tabId;
-          break;
-        }
-      }
-      if (!newTabId) {
-        _writeTabResponse(requestId, { ok: false, error: 'Tab was created but tabId could not be resolved' });
-        return;
-      }
-      _writeTabResponse(requestId, { ok: true, tabId: newTabId, mode, projectId: project.id, skipPermissions });
+      const { createTabForMcp } = require('./src/renderer/features/mcpTabCreate');
+      _writeTabResponse(data.requestId, await createTabForMcp(data, {
+        getProject,
+        TerminalManager,
+        getTerminals: () => terminalsState.get().terminals,
+        skipPermissionsSetting: () => settingsState.get().skipPermissions,
+      }));
     } catch (e) {
       console.error('[MCP Tab] create error:', e);
-      _writeTabResponse(requestId, { ok: false, error: e.message });
+      _writeTabResponse(data.requestId, { ok: false, error: e.message });
     }
   });
 

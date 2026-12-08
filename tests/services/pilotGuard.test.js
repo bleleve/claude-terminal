@@ -121,3 +121,22 @@ describe('pilot_report', () => {
     expect(reply.content[0].text).toContain('Nothing was sent');
   });
 });
+
+describe('a session opening another (terminal_create)', () => {
+  test('the call is stamped with the calling tab and decides nothing: permissions apply as before', async () => {
+    const { pre, askChild } = setup();
+    const out = await pre('mcp__claude-terminal__terminal_create', { project: 'acme-web', mode: 'chat' });
+    expect(out).toEqual({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { project: 'acme-web', mode: 'chat', callerTabId: 't-12' } } });
+    expect(out.hookSpecificOutput).not.toHaveProperty('permissionDecision');
+    expect(askChild).not.toHaveBeenCalled();
+  });
+
+  test('a caller the model wrote is replaced, and without a tab nothing is stamped', async () => {
+    const { pre } = setup();
+    const out = await pre('mcp__claude-terminal__terminal_create', { project: 'x', callerTabId: 'forged' });
+    expect(out.hookSpecificOutput.updatedInput.callerTabId).toBe('t-12');
+    const loose = setup({ tabId: null });
+    expect(await loose.pre('mcp__claude-terminal__terminal_create', { project: 'x' })).toEqual({});
+  });
+});
+

@@ -21,6 +21,11 @@
  *     with a reason the model can act on, and what it was about to open
  *     goes to the pilot the same way. The first one goes through.
  *
+ * The same hooks stamp the calling tab on `terminal_create`, so a session
+ * another one opens joins its caller's topic (renderer/features/mcpTabCreate.js):
+ * the server cannot tell that either. The stamp changes the input only; the
+ * call still goes through the session's permissions.
+ *
  * Whether a tab is a child is asked of the renderer when it matters, not
  * fixed at start: a topic can get its pilot after its sessions started.
  * Outside a child nothing changes. A failure here never blocks a session:
@@ -36,6 +41,7 @@ const sessionActivity = require('./SessionActivityService');
 /** Only these reach the hooks; the CLI matches the pattern against the tool name. */
 const MATCHER = 'Bash|mcp__.*';
 const REPORT_TOOL = /^mcp__.+__pilot_report$/;
+const CREATE_TOOL = /^mcp__.+__terminal_create$/;
 const PR_TOOL = /^mcp__.+__(create_pull_request|create_merge_request)$/i;
 const PR_COMMAND = /(^|[\s;&|(`])(gh\s+pr\s+create|glab\s+mr\s+create|hub\s+pull-request)(?=\s|$)/;
 // The short flags differ from one CLI to the next: `-b` is gh's body and
@@ -122,6 +128,10 @@ function refusal(child, prs) {
 }
 
 const allow = (updatedInput) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput } });
+// The input changed and nothing decided: the call goes through the session's
+// permissions as it would have (the CLI applies an `updatedInput` that comes
+// without a `permissionDecision` and runs its usual checks).
+const stamp = (updatedInput) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput } });
 const deny = (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
 
 /**
@@ -148,6 +158,13 @@ function createPilotGuard({ askChild, emit, prsOf = transcriptPrs, log = (...a) 
         if (!ctx.tabId) return {};
         const toolName = input?.tool_name;
         const toolInput = input?.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
+
+        // A session opening another: say which tab asks, so the new one can
+        // join its topic. Stamped, never allowed: opening a session stays
+        // subject to this session's permissions.
+        if (typeof toolName === 'string' && CREATE_TOOL.test(toolName)) {
+          return stamp({ ...toolInput, callerTabId: ctx.tabId });
+        }
 
         if (isReportTool(toolName)) {
           const child = await askChild(ctx.tabId);
