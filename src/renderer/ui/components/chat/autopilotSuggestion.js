@@ -77,6 +77,7 @@ function heldText(p) {
   if (p?.held?.reason === 'active') return t('autopilot.held.active');
   if (p?.held?.reason === 'pilot') return t('autopilot.held.pilot');
   if (p?.held?.reason === 'unread') return t('autopilot.held.unread');
+  if (p?.held?.reason === 'noTicket') return t('autopilot.held.noTicket');
   return '';
 }
 

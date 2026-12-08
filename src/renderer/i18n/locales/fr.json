@@ -4908,6 +4908,7 @@
       "gate": "T’attend : ça touche {gate}",
       "cap": "T’attend : {agent} a déjà répondu seul {count} fois cette heure-ci",
       "unread": "T’attend : un résultat n’est pas encore lu",
+      "noTicket": "Attend ton accord : sans ticket, rien ne dit qu’aucune autre pull request n’arrive",
       "active": "T’attend : c’est l’onglet à l’écran",
       "pilot": "Fermer une pilote se confirme toujours"
     },

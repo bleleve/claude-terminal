@@ -4908,6 +4908,7 @@
       "gate": "Menunggumu: ini menyangkut {gate}",
       "cap": "Menunggumu: {agent} sudah menjawab sendiri {count} kali dalam jam ini",
       "unread": "Menunggumu: ada hasil yang belum dibaca",
+      "noTicket": "Menunggu Anda: tanpa tiket, tidak ada yang memastikan tidak ada pull request lain",
       "active": "Menunggumu: ini tab yang sedang tampil",
       "pilot": "Menutup pilot selalu perlu konfirmasimu"
     },

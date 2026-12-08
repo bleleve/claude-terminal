@@ -137,6 +137,29 @@ describe('finished sessions', () => {
     expect(Crew.proposalForTopic('tp1').proposal.sessions).toEqual(['ENG-12 Address form']);
   });
 
+  test('without a ticket, a session that may open another pull request is only proposed, in AUTO too', async () => {
+    links.s2 = [];
+    setup({ mode: 'auto', tabs: standard(), active: 1 });
+    await Crew.evaluate();
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'noTicket', count: 1 });
+    // With its ticket done, AUTO closes it as before.
+    links.s2 = ['ENG-12'];
+    Crew._reset();
+    setup({ mode: 'auto', tabs: standard(), active: 1 });
+    await Crew.evaluate();
+    expect(calls).toContain('close 2');
+  });
+
+  test('several pull requests: all merged and the ticket still open, it stays', async () => {
+    ticketStates['ENG-12'] = 'started';
+    overviews.s2 = session([ws('/code/acme-eng-12', 41), ws('/code/acme-eng-12b', 43)]);
+    setup({ mode: 'auto', tabs: standard(), active: 1 });
+    await Crew.evaluate();
+    expect(Crew.proposalForTopic('tp1')).toBeNull();
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+  });
+
   test('with its tickets done, it can go without a pull request of its own', async () => {
     overviews.s2 = session();
     setup({ tabs: standard() });

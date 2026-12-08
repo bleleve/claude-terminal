@@ -4908,6 +4908,7 @@
       "gate": "Te espera: esto toca {gate}",
       "cap": "Te espera: {agent} ya respondió solo {count} veces en esta hora",
       "unread": "Te espera: hay un resultado sin leer",
+      "noTicket": "Espera tu confirmación: sin ticket, nada indica que no venga otra pull request",
       "active": "Te espera: es la pestaña en pantalla",
       "pilot": "Cerrar una piloto siempre se confirma"
     },

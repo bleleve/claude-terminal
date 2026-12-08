@@ -119,7 +119,9 @@ A session of a topic that rests is finished when its work is over:
   ticket stays open: a ticket can wait on purpose (checks due on a date, a
   rollout to watch), and that work needs the session and its context;
 - **without a ticket, its pull requests decide**: all done, one merged at
-  least.
+  least. A session may open several pull requests, the next one after the
+  last merged, so without a ticket the crew only ever proposes it, in AUTO
+  too: nothing says no other one is coming.
 
 The crew never changes a ticket's state: the tracker, its integrations or the
 user do. A ticket's state is read at most every five minutes. Then:

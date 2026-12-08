@@ -4908,6 +4908,7 @@
       "gate": "Espera por você: isto envolve {gate}",
       "cap": "Espera por você: {agent} já respondeu sozinho {count} vezes nesta hora",
       "unread": "Espera por você: há um resultado ainda não lido",
+      "noTicket": "Aguarda você: sem ticket, nada garante que outra pull request não virá",
       "active": "Espera por você: é a aba na tela",
       "pilot": "Fechar uma piloto sempre se confirma"
     },

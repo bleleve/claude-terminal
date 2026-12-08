@@ -4908,6 +4908,7 @@
       "gate": "Waits for you: this touches {gate}",
       "cap": "Waits for you: {agent} already answered {count} times alone this hour",
       "unread": "Waits for you: a result is still unread",
+      "noTicket": "Waits for you: without a ticket, nothing says no other pull request is coming",
       "active": "Waits for you: it is the tab on screen",
       "pilot": "Closing a pilot is always yours to confirm"
     },

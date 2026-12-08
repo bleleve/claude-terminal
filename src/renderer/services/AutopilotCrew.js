@@ -17,7 +17,9 @@
  *   - a session of a topic that rests is finished when its work is over
  *     (finishedBy): its linked tickets all done or canceled in the tracker,
  *     with none of its pull requests still open; or, for a session with no
- *     ticket, its pull requests all done, one merged at least. A merged pull
+ *     ticket, its pull requests all done, one merged at least. A session may
+ *     open several pull requests, the next one after the last merged, so for
+ *     a session without a ticket that is only ever proposed, in AUTO too. A merged pull
  *     request is not enough while a ticket stays open: a ticket can wait on
  *     purpose (checks due on a date, a rollout to watch), and that work needs
  *     the session. The crew never moves a ticket itself. A finished session's
@@ -537,9 +539,13 @@ async function evaluate(now = Date.now()) {
 
     // The sessions whose work is over and that rest: never the pilot.
     const finished = [];
+    let untracked = 0;
     for (const [id, td] of tabs) {
       if (td === pilot?.[1] || isBusy(td)) continue;
-      if (await finishedBy(td, overviewOf, now)) finished.push([id, td]);
+      const done = await finishedBy(td, overviewOf, now);
+      if (!done) continue;
+      finished.push([id, td]);
+      if (done.why === 'prs') untracked++;
     }
     if (finished.length) {
       const key = `finished:${topic.id}:${hash(finished.map(([id, td]) => `${sessionKeyOf(id, td)}=${urlsOf(prsOf(td, overviewOf)).join(',')}`).sort().join('|'))}`;
@@ -553,7 +559,10 @@ async function evaluate(now = Date.now()) {
         });
         if (agent.mode === 'auto') {
           const unread = finished.filter(([, td]) => td.unseenResultAt).length;
-          const held = unread ? { reason: 'unread', count: unread }
+          // Without a ticket, merged pull requests are all that says the work
+          // is over, and a session may open another one: only proposed.
+          const held = untracked ? { reason: 'noTicket', count: untracked }
+            : unread ? { reason: 'unread', count: unread }
             : finished.some(([id]) => String(id) === String(activeId)) ? { reason: 'active' }
               : A.handledSince(store.log, agent.id, now - HOUR_MS) >= A.AUTO_CAP_PER_HOUR ? { reason: 'cap', cap: A.AUTO_CAP_PER_HOUR }
                 : null;
