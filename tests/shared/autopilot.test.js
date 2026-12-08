@@ -25,7 +25,7 @@ describe('agents and packs', () => {
   test('a fresh store holds every template in the default pack, off, on shift', () => {
     const store = A.emptyStore();
     expect(store.onShift).toBe(true);
-    expect(store.defaults.agents.map((a) => [a.id, a.enabled])).toEqual([['navigator', false]]);
+    expect(store.defaults.agents.map((a) => [a.id, a.enabled])).toEqual([['navigator', false], ['ground-crew', false]]);
   });
 
   test('a stored file is cleaned, and a template it does not know yet joins the default pack', () => {
@@ -36,7 +36,7 @@ describe('agents and packs', () => {
       stats: { 'p1:mine': { proposed: 3, streak: -2, extra: 1 } },
     });
     expect(store.onShift).toBe(false);
-    expect(store.defaults.agents.map((a) => a.id)).toEqual(['mine', 'navigator']);
+    expect(store.defaults.agents.map((a) => a.id)).toEqual(['mine', 'navigator', 'ground-crew']);
     expect(store.projects.p1).toEqual({ overrides: { mine: { enabled: false } }, agents: [] });
     expect(store.stats['p1:mine']).toEqual({ proposed: 3, acceptedUnchanged: 0, changed: 0, rejected: 0, streak: 0 });
   });
@@ -45,8 +45,8 @@ describe('agents and packs', () => {
     const store = A.emptyStore();
     store.defaults.agents[0].enabled = true;
     store.projects.p1 = { overrides: { 'navigator': { enabled: false } }, agents: [A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: 'x', kinds: ['plan'], enabled: true })] };
-    expect(A.packFor(store, 'p1').map((a) => [a.id, a.enabled, a.scope])).toEqual([['navigator', false, 'default'], ['c1', true, 'project']]);
-    expect(A.packFor(store, 'p2').map((a) => [a.id, a.enabled])).toEqual([['navigator', true]]);
+    expect(A.packFor(store, 'p1').map((a) => [a.id, a.enabled, a.scope])).toEqual([['navigator', false, 'default'], ['ground-crew', false, 'default'], ['c1', true, 'project']]);
+    expect(A.packFor(store, 'p2').map((a) => [a.id, a.enabled])).toEqual([['navigator', true], ['ground-crew', false]]);
   });
 
   test('the agent for a prompt: on shift, enabled, taking that kind', () => {
@@ -200,5 +200,32 @@ describe('what keeps AUTO from answering alone', () => {
     const agent = A.normalizeAgent({ id: 'navigator', template: 'navigator' });
     const prompt = A.buildPrompt({ agent, kind: 'plan', input: { plan: 'x' }, history: [], lessons: A.lessonsFor(store, 'p1', 'navigator') });
     expect(prompt).toContain('Rules the developer gave you after earlier proposals. Follow them:\n- Everywhere\n- Here');
+  });
+});
+
+describe('the crew', () => {
+  test('the Ground crew is a rule on landed topics; nobody else takes those', () => {
+    const crew = A.normalizeAgent({ id: 'ground-crew', template: 'ground-crew', kinds: ['question'] });
+    expect(crew.kinds).toEqual(['landed']); // a template's kinds are the template's
+    expect(A.isRule(crew)).toBe(true);
+    expect(A.isRule(A.normalizeAgent({ id: 'navigator', template: 'navigator' }))).toBe(false);
+    // The user's own agent runs on a model: prompts only.
+    expect(A.normalizeAgent({ id: 'c', name: 'Mine', instructions: 'x', kinds: ['landed', 'plan'] }).kinds).toEqual(['plan']);
+    expect(A.normalizeAgent({ id: 'c', name: 'Mine', instructions: 'x', kinds: ['landed'] })).toBeNull();
+    const store = A.emptyStore();
+    store.defaults.agents.forEach((a) => { a.enabled = true; });
+    expect(A.agentFor(store, 'p1', 'landed').id).toBe('ground-crew');
+    expect(A.agentFor(store, 'p1', 'plan').id).toBe('navigator');
+  });
+
+  test('settled states are remembered a month, and survive a read', () => {
+    const store = A.emptyStore();
+    const now = Date.now();
+    A.markSeen(store, 'landed:old', now - 31 * 24 * 60 * 60 * 1000);
+    A.markSeen(store, 'landed:tp1:abc', now);
+    A.markSeen(store, 'landed:tp2:def', now);
+    expect(Object.keys(store.seen)).toEqual(['landed:tp1:abc', 'landed:tp2:def']);
+    expect(A.normalizeStore({ seen: { ...store.seen, bad: 'x' } }).seen).toEqual(store.seen);
+    expect(A.emptyStore().seen).toEqual({});
   });
 });

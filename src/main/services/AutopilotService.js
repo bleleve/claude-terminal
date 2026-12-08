@@ -19,8 +19,16 @@
  * waits like an ASK one and says why. Every answer given alone is logged,
  * which is both "answered alone today" and what the cap counts.
  *
+ * The crew (the Ground crew, later the Mechanic) does not wait on a prompt:
+ * it watches topics and pull requests, which only the renderer knows, and
+ * acts there (services/AutopilotCrew.js). What it proposed, how the user
+ * took it and what it did alone come back here through crewRecord and
+ * crewHandled, so its accuracy, its trust ladder, its hourly cap and the
+ * day's log are the same as the Navigator's; and each state it settled is
+ * remembered (`seen`), so it is never proposed again.
+ *
  * ~/.claude-terminal/autopilot.json is the only copy of the packs, their
- * stats, the rules they learnt and that log. Absent is a fresh start; present
+ * stats, the rules they learnt, that log and the states settled. Absent is a fresh start; present
  * and unreadable latches saving off for the session, so an empty store never
  * overwrites the user's.
  */
@@ -285,6 +293,37 @@ class AutopilotService {
     const target = this._agentTarget(projectId, agentId);
     if (!target) return { success: false, error: 'No such agent' };
     target.write({ mode });
+    this._changed();
+    return { success: true };
+  }
+
+  // ── The crew (renderer side) ───────────────────────────────────────────────
+
+  _crewAgent(projectId, agentId) {
+    const agent = projectId && A.agentIn(this.store, projectId, agentId);
+    return agent && agent.kinds.some((k) => A.CREW_KINDS.includes(k)) ? agent : null;
+  }
+
+  /**
+   * A crew proposal made, or how the user took it ('unchanged' on Confirm,
+   * 'rejected' on Dismiss). An answer settles the state: `key` is not
+   * proposed again.
+   */
+  crewRecord({ projectId, agentId, outcome, key = null }) {
+    if (!['proposed', 'unchanged', 'changed', 'rejected'].includes(outcome)) return { success: false, error: 'Unknown outcome' };
+    if (!this._crewAgent(projectId, agentId)) return { success: false, error: 'No crew agent here' };
+    A.recordStat(this.store.stats, A.statsKey(projectId, agentId), outcome);
+    if (outcome !== 'proposed' && key) A.markSeen(this.store, key);
+    this._changed();
+    return { success: true };
+  }
+
+  /** Something the crew did alone, in AUTO: the day's log and the hourly cap count it. */
+  crewHandled({ projectId, agentId, kind, proposal = null, key = null }) {
+    const agent = this._crewAgent(projectId, agentId);
+    if (!agent || !A.CREW_KINDS.includes(kind)) return { success: false, error: 'No crew agent here' };
+    A.logHandled(this.store, { projectId, agentId, template: agent.template, agentName: agent.name || null, kind, proposal });
+    if (key) A.markSeen(this.store, key);
     this._changed();
     return { success: true };
   }

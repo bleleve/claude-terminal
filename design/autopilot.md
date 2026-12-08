@@ -94,11 +94,44 @@ Taken from the same autopilot, and kept whatever the agent:
 |---|---|
 | A | The pack (default and per project, templates and custom agents, switches, End shift), the companions, and the **Navigator in ASK** on a session's **questions** and **plans** |
 | B | AUTO with the gates and the hourly cap, the trust ladder, lessons learned, "answered alone today" |
-| C | The Mechanic and the Ground crew |
+| C | The Ground crew (this stage), then the Mechanic |
 
 Agents act on **chat sessions** only. A Claude CLI in a terminal tab can only
 be answered by typing into it, and a misread prompt there is a wrong
 keystroke; its blockages stay on the board for the user.
+
+## The crew
+
+The Navigator waits on a prompt, which main holds. The crew watches topics
+and pull requests instead, and those live in the renderer: the topics on the
+tabs, the pull requests in the board's cache. So the crew runs there
+(`services/AutopilotCrew.js`), and reports to main what it proposed, how the
+user took it and what it did alone (`crew-record`, `crew-handled`): its
+stats, trust ladder, log, cap and settled states are kept with the
+Navigator's.
+
+**The Ground crew** lands a topic when every pull request its sessions
+opened is merged and none of its sessions works or waits:
+
+1. its linked tickets move to the first Done state their tracker offers (one
+   already done or canceled is left alone);
+2. the topic closes, which closes its sessions;
+3. the worktrees whose branch was merged are removed, never forced. One with
+   changes, commits not pushed, or a tab outside the topic in it is kept,
+   and the result names it.
+
+In ASK it is a proposal on the topic's card on the board, where the plain
+Close used to be; in AUTO it lands the topic itself within the hourly cap,
+but not over a result the user has not read: closing the session would take
+it out of sight, so it proposes instead and says why it waits.
+Each landing is keyed by the topic and the pull requests merged, and once
+done or turned down it is not proposed again; a topic that lands again with
+another pull request is a new state. A rule of the app's, not a model: it has
+no instructions and nothing to be taught.
+
+Pull requests are read the board's way, one shared cache, only for the
+sessions of a topic whose project has a crew agent on, at most once a minute
+each, whatever screen is open.
 
 ## How it runs
 
@@ -141,7 +174,8 @@ ChatService._handlePermission ──▶ AutopilotService (main)
 `~/.claude-terminal/autopilot.json`, the only copy of what it holds: an
 unreadable file latches saving off for the session. `lessons` is keyed like
 `stats`, with `*` for every project; `log` keeps a week of answers given
-alone, which is what the strip's day and the hourly cap count.
+alone, which is what the strip's day and the hourly cap count; `seen` keeps
+for a month the states the crew settled.
 
 ```json
 {
@@ -156,7 +190,8 @@ alone, which is what the strip's day and the hourly cap count.
   },
   "stats": { "<projectId>:<agentId>": { "proposed": 0, "acceptedUnchanged": 0, "changed": 0, "rejected": 0, "streak": 0 } },
   "lessons": { "<projectId>:<agentId>": [{ "id": "l-…", "text": "Never approve a plan that skips the tests", "at": 0 }], "*:<agentId>": [] },
-  "log": [{ "at": 0, "projectId": "…", "agentId": "navigator", "kind": "question", "proposal": { "decision": "answer", "answers": { "Which runner?": "Jest" } } }]
+  "log": [{ "at": 0, "projectId": "…", "agentId": "navigator", "kind": "question", "proposal": { "decision": "answer", "answers": { "Which runner?": "Jest" } } }],
+  "seen": { "landed:<topicId>:<hash of the merged pull requests>": 0 }
 }
 ```
 

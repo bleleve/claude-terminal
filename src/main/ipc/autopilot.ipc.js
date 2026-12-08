@@ -5,7 +5,8 @@
  * Every handler answers; none throws into the renderer. From here a proposal
  * is only applied by `autopilot:confirm`, on the user's click; an agent in
  * AUTO applies its own in AutopilotService, and `autopilot:set-mode` is the
- * only way into AUTO.
+ * only way into AUTO. The crew acts in the renderer and only reports here
+ * (`crew-record`, `crew-handled`).
  */
 
 'use strict';
@@ -33,6 +34,8 @@ function registerAutopilotHandlers() {
   ipcMain.handle('autopilot:decline-auto', guard((args) => autopilot.declineAuto(args)));
   ipcMain.handle('autopilot:add-lesson', guard((args) => autopilot.addLesson(args)));
   ipcMain.handle('autopilot:remove-lesson', guard((args) => autopilot.removeLesson(args)));
+  ipcMain.handle('autopilot:crew-record', guard((args) => autopilot.crewRecord(args)));
+  ipcMain.handle('autopilot:crew-handled', guard((args) => autopilot.crewHandled(args)));
   ipcMain.handle('autopilot:confirm', guard(({ requestId }) => autopilot.confirm(requestId)));
   ipcMain.handle('autopilot:dismiss', guard(({ requestId }) => autopilot.dismiss(requestId)));
 }

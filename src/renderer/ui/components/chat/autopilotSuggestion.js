@@ -18,6 +18,7 @@ const { t } = require('../../../i18n');
 const { escapeHtml } = require('../../../utils');
 const { autopilotState, proposalFor, handledFor } = require('../../../state/autopilot.state');
 const { companionSvg } = require('../companion');
+const A = require('../../../../shared/autopilot');
 
 /** The name an agent goes by: its own for a custom one, its template's otherwise. */
 function agentLabel(p) {
@@ -32,13 +33,37 @@ function proposalSummary(p) {
   if (!prop) return '';
   if (prop.decision === 'answer') return Object.values(prop.answers || {}).join(' · ');
   if (prop.decision === 'approve') return t('autopilot.proposal.approve');
+  if (prop.decision === 'land') return t('autopilot.proposal.land', { topic: prop.topic || '' });
   return t('autopilot.proposal.revise', { feedback: prop.feedback || '' });
+}
+
+/**
+ * What a proposal will do beyond its one line: for the Ground crew's landing,
+ * the tickets it moves and what it closes, removes and keeps. Drawn as a
+ * quiet list under the line, across the whole card, so the board's narrow
+ * column does not squeeze it beside the companion.
+ */
+function proposalSteps(p) {
+  const prop = p?.proposal;
+  if (prop?.decision !== 'land') return [];
+  const steps = [];
+  if (prop.tickets?.length) steps.push(t('autopilot.land.tickets', { keys: prop.tickets.join(', ') }));
+  if (prop.sessions) steps.push(t('autopilot.land.sessions', { count: prop.sessions }));
+  if (prop.worktrees) steps.push(t('autopilot.land.worktrees', { count: prop.worktrees }));
+  if (prop.kept) steps.push(t('autopilot.land.kept', { count: prop.kept }));
+  return steps;
+}
+
+/** The same steps on one line, for the day's list. */
+function proposalDetail(p) {
+  return proposalSteps(p).join(' · ');
 }
 
 /** Why a proposal of an agent in AUTO waits for the user, or ''. */
 function heldText(p) {
   if (p?.held?.reason === 'gate') return t('autopilot.held.gate', { gate: t(`autopilot.gate.${p.held.gate}`) });
   if (p?.held?.reason === 'cap') return t('autopilot.held.cap', { agent: agentLabel(p), count: p.held.cap });
+  if (p?.held?.reason === 'unread') return t('autopilot.held.unread');
   return '';
 }
 
@@ -68,9 +93,11 @@ function suggestionHtml(p) {
   }
   if (p.status !== 'ready') return '';
   const held = heldText(p);
+  const steps = proposalSteps(p);
   return `<div class="autopilot-suggestion" data-status="ready"${held ? ' data-held="true"' : ''} title="${escapeHtml(p.proposal?.reason || '')}">
     ${face}
     <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}</span>
+    ${steps.length ? `<ul class="autopilot-steps">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
     <span class="autopilot-actions">
       <button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}">${escapeHtml(t('autopilot.proposal.confirm'))}</button>
       <button type="button" class="autopilot-btn autopilot-dismiss" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(t('autopilot.proposal.dismissTitle'))}">${escapeHtml(t('autopilot.proposal.dismiss'))}</button>
@@ -86,11 +113,18 @@ function handleSuggestionClick(e) {
   const api = window.electron_api?.autopilot;
   const requestId = btn.dataset.requestId;
   btn.disabled = true;
+  const p = proposalFor(requestId);
+  // The crew acts in the renderer (services/AutopilotCrew.js), the rest in main.
+  if (p && A.CREW_KINDS.includes(p.kind)) {
+    const crew = require('../../../services/AutopilotCrew');
+    if (btn.classList.contains('autopilot-confirm')) crew.confirm(requestId);
+    else crew.dismiss(requestId);
+    return true;
+  }
   if (btn.classList.contains('autopilot-confirm')) {
     api?.confirm(requestId);
     return true;
   }
-  const p = proposalFor(requestId);
   api?.dismiss(requestId);
   // The moment it got it wrong is the moment to say what it should do.
   if (p?.projectId && p.agentId) {
@@ -147,4 +181,4 @@ function attachSuggestion(cardEl, requestId) {
   return dispose;
 }
 
-module.exports = { agentLabel, proposalSummary, heldText, handledHtml, suggestionHtml, handleSuggestionClick, attachSuggestion };
+module.exports = { agentLabel, proposalSummary, proposalSteps, proposalDetail, heldText, handledHtml, suggestionHtml, handleSuggestionClick, attachSuggestion };

@@ -4693,6 +4693,18 @@
     "stats": "Pris tel quel : {right} sur {proposed}",
     "statsNone": "Aucune proposition pour l’instant",
     "aloneToday": "Répondu seul aujourd’hui : {count}",
+    "land": {
+      "tickets": "{keys} → Done",
+      "sessions": "Sessions à fermer : {count}",
+      "worktrees": "Worktrees à retirer : {count}",
+      "kept": "Gardés (modifiés ou utilisés) : {count}",
+      "landed": "{agent} a fait atterrir {topic}",
+      "closed": "Sessions fermées : {count}",
+      "removed": "Worktrees retirés : {count}",
+      "moved": "{keys} passés en Done",
+      "keptDirs": "Gardés : {dirs}",
+      "ticketErrors": "Impossible de déplacer {keys}"
+    },
     "autoInOne": "AUTO sur {project}",
     "autoInMany": "AUTO sur {count} projets",
     "modeTitle": {
@@ -4707,7 +4719,8 @@
     },
     "held": {
       "gate": "T’attend : ça touche {gate}",
-      "cap": "T’attend : {agent} a déjà répondu seul {count} fois cette heure-ci"
+      "cap": "T’attend : {agent} a déjà répondu seul {count} fois cette heure-ci",
+      "unread": "T’attend : un résultat n’est pas encore lu"
     },
     "gate": {
       "security": "la sécurité",
@@ -4750,12 +4763,17 @@
     },
     "kind": {
       "question": "Questions",
-      "plan": "Plans"
+      "plan": "Plans",
+      "landed": "Topics mergés"
     },
     "template": {
       "navigator": {
         "name": "Navigateur",
         "description": "Tient le cap que tu as fixé : répond aux questions et aux plans d’une session comme tu le ferais, pour que tu confirmes."
+      },
+      "ground-crew": {
+        "name": "Équipe au sol",
+        "description": "Dégage la piste après l’atterrissage : quand toutes les PR d’un topic sont mergées, le ferme, retire ses worktrees mergés et passe ses tickets en Done."
       }
     },
     "proposal": {
@@ -4767,7 +4785,8 @@
       "dismiss": "Écarter",
       "dismissTitle": "Pas ce que je répondrais : la demande reste à moi",
       "approve": "Valider le plan",
-      "revise": "Revoir le plan : {feedback}"
+      "revise": "Revoir le plan : {feedback}",
+      "land": "Faire atterrir {topic}"
     }
   },
   "automation": {

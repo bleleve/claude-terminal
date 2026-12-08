@@ -4693,6 +4693,18 @@
     "stats": "Aceptadas tal cual: {right} de {proposed}",
     "statsNone": "Sin propuestas todavía",
     "aloneToday": "Respondidas solo hoy: {count}",
+    "land": {
+      "tickets": "{keys} → Done",
+      "sessions": "Sesiones a cerrar: {count}",
+      "worktrees": "Worktrees a quitar: {count}",
+      "kept": "Conservados (con cambios o en uso): {count}",
+      "landed": "{agent} aterrizó {topic}",
+      "closed": "Sesiones cerradas: {count}",
+      "removed": "Worktrees quitados: {count}",
+      "moved": "{keys} pasados a Done",
+      "keptDirs": "Conservados: {dirs}",
+      "ticketErrors": "No se pudo mover {keys}"
+    },
     "autoInOne": "AUTO en {project}",
     "autoInMany": "AUTO en {count} proyectos",
     "modeTitle": {
@@ -4707,7 +4719,8 @@
     },
     "held": {
       "gate": "Te espera: esto toca {gate}",
-      "cap": "Te espera: {agent} ya respondió solo {count} veces en esta hora"
+      "cap": "Te espera: {agent} ya respondió solo {count} veces en esta hora",
+      "unread": "Te espera: hay un resultado sin leer"
     },
     "gate": {
       "security": "la seguridad",
@@ -4750,12 +4763,17 @@
     },
     "kind": {
       "question": "Preguntas",
-      "plan": "Planes"
+      "plan": "Planes",
+      "landed": "Temas fusionados"
     },
     "template": {
       "navigator": {
         "name": "Navegante",
         "description": "Mantiene el rumbo que fijaste: responde a las preguntas y planes de una sesión como lo harías tú, para que confirmes."
+      },
+      "ground-crew": {
+        "name": "Personal de tierra",
+        "description": "Despeja la pista tras el aterrizaje: cuando todas las PR de un tema están fusionadas, lo cierra, quita sus worktrees fusionados y pasa sus tickets a Done."
       }
     },
     "proposal": {
@@ -4767,7 +4785,8 @@
       "dismiss": "Descartar",
       "dismissTitle": "No es lo que yo respondería: la solicitud sigue siendo mía",
       "approve": "Aprobar el plan",
-      "revise": "Revisar el plan: {feedback}"
+      "revise": "Revisar el plan: {feedback}",
+      "land": "Aterrizar {topic}"
     }
   },
   "automation": {

@@ -519,6 +519,8 @@ const { loadSessionData, clearProjectSessions, saveTerminalSessions } = require(
   require('./src/renderer/services/dashboard/waitLog').start();
   // The Autopilot's packs and proposals, mirrored from main.
   require('./src/renderer/state/autopilot.state').initAutopilot();
+  // The crew watches topics and pull requests from boot, whatever the screen.
+  require('./src/renderer/services/AutopilotCrew').start();
 
   // Restore terminal sessions from previous run
   try {

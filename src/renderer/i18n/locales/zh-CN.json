@@ -4693,6 +4693,18 @@
     "stats": "原样采纳：{right}/{proposed}",
     "statsNone": "暂无建议",
     "aloneToday": "今日自行回答：{count}",
+    "land": {
+      "tickets": "{keys} → Done",
+      "sessions": "待关闭会话：{count}",
+      "worktrees": "待移除工作树：{count}",
+      "kept": "保留（有改动或在用）：{count}",
+      "landed": "{agent} 已让 {topic} 落地",
+      "closed": "已关闭会话：{count}",
+      "removed": "已移除工作树：{count}",
+      "moved": "{keys} 已移至 Done",
+      "keptDirs": "已保留：{dirs}",
+      "ticketErrors": "无法移动 {keys}"
+    },
     "autoInOne": "在 {project} 上为 AUTO",
     "autoInMany": "在 {count} 个项目上为 AUTO",
     "modeTitle": {
@@ -4707,7 +4719,8 @@
     },
     "held": {
       "gate": "等你处理：这涉及{gate}",
-      "cap": "等你处理：{agent} 本小时已自行回答 {count} 次"
+      "cap": "等你处理：{agent} 本小时已自行回答 {count} 次",
+      "unread": "等你处理：还有未读的结果"
     },
     "gate": {
       "security": "安全",
@@ -4750,12 +4763,17 @@
     },
     "kind": {
       "question": "问题",
-      "plan": "计划"
+      "plan": "计划",
+      "landed": "已合并的主题"
     },
     "template": {
       "navigator": {
         "name": "领航员",
         "description": "按你定下的航向：像你一样回答会话中的问题和计划，供你确认。"
+      },
+      "ground-crew": {
+        "name": "地勤",
+        "description": "落地后清理跑道：主题的拉取请求全部合并后，关闭该主题，移除已合并的工作树，并将其工单移至 Done。"
       }
     },
     "proposal": {
@@ -4767,7 +4785,8 @@
       "dismiss": "忽略",
       "dismissTitle": "这不是我会给的答案：请求仍由我处理",
       "approve": "批准计划",
-      "revise": "修改计划：{feedback}"
+      "revise": "修改计划：{feedback}",
+      "land": "让 {topic} 落地"
     }
   },
   "automation": {

@@ -4693,6 +4693,18 @@
     "stats": "Taken as proposed: {right} of {proposed}",
     "statsNone": "No proposal yet",
     "aloneToday": "Answered alone today: {count}",
+    "land": {
+      "tickets": "{keys} → Done",
+      "sessions": "Sessions to close: {count}",
+      "worktrees": "Worktrees to remove: {count}",
+      "kept": "Kept (changes or in use): {count}",
+      "landed": "{agent} landed {topic}",
+      "closed": "Sessions closed: {count}",
+      "removed": "Worktrees removed: {count}",
+      "moved": "{keys} moved to Done",
+      "keptDirs": "Kept: {dirs}",
+      "ticketErrors": "Could not move {keys}"
+    },
     "autoInOne": "AUTO on {project}",
     "autoInMany": "AUTO on {count} projects",
     "modeTitle": {
@@ -4707,7 +4719,8 @@
     },
     "held": {
       "gate": "Waits for you: this touches {gate}",
-      "cap": "Waits for you: {agent} already answered {count} times alone this hour"
+      "cap": "Waits for you: {agent} already answered {count} times alone this hour",
+      "unread": "Waits for you: a result is still unread"
     },
     "gate": {
       "security": "security",
@@ -4750,12 +4763,17 @@
     },
     "kind": {
       "question": "Questions",
-      "plan": "Plans"
+      "plan": "Plans",
+      "landed": "Merged topics"
     },
     "template": {
       "navigator": {
         "name": "Navigator",
         "description": "Charts the course you set: answers a session’s questions and plans the way you would, for you to confirm."
+      },
+      "ground-crew": {
+        "name": "Ground crew",
+        "description": "Clears the runway after landing: once a topic’s pull requests are all merged, closes it, removes its merged worktrees and moves its tickets to Done."
       }
     },
     "proposal": {
@@ -4767,7 +4785,8 @@
       "dismiss": "Dismiss",
       "dismissTitle": "Not what I would answer: the prompt stays mine",
       "approve": "Approve the plan",
-      "revise": "Revise the plan: {feedback}"
+      "revise": "Revise the plan: {feedback}",
+      "land": "Land {topic}"
     }
   },
   "automation": {

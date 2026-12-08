@@ -4693,6 +4693,18 @@
     "stats": "Diterima apa adanya: {right} dari {proposed}",
     "statsNone": "Belum ada usulan",
     "aloneToday": "Dijawab sendiri hari ini: {count}",
+    "land": {
+      "tickets": "{keys} → Done",
+      "sessions": "Sesi yang ditutup: {count}",
+      "worktrees": "Worktree yang dihapus: {count}",
+      "kept": "Dipertahankan (berubah atau dipakai): {count}",
+      "landed": "{agent} mendaratkan {topic}",
+      "closed": "Sesi ditutup: {count}",
+      "removed": "Worktree dihapus: {count}",
+      "moved": "{keys} dipindahkan ke Done",
+      "keptDirs": "Dipertahankan: {dirs}",
+      "ticketErrors": "Tidak dapat memindahkan {keys}"
+    },
     "autoInOne": "AUTO di {project}",
     "autoInMany": "AUTO di {count} proyek",
     "modeTitle": {
@@ -4707,7 +4719,8 @@
     },
     "held": {
       "gate": "Menunggumu: ini menyangkut {gate}",
-      "cap": "Menunggumu: {agent} sudah menjawab sendiri {count} kali dalam jam ini"
+      "cap": "Menunggumu: {agent} sudah menjawab sendiri {count} kali dalam jam ini",
+      "unread": "Menunggumu: ada hasil yang belum dibaca"
     },
     "gate": {
       "security": "keamanan",
@@ -4750,12 +4763,17 @@
     },
     "kind": {
       "question": "Pertanyaan",
-      "plan": "Rencana"
+      "plan": "Rencana",
+      "landed": "Topik yang di-merge"
     },
     "template": {
       "navigator": {
         "name": "Navigator",
         "description": "Menjaga arah yang kamu tetapkan: menjawab pertanyaan dan rencana sesi seperti yang akan kamu lakukan, untuk kamu konfirmasi."
+      },
+      "ground-crew": {
+        "name": "Kru darat",
+        "description": "Membersihkan landasan setelah mendarat: setelah semua PR sebuah topik di-merge, menutupnya, menghapus worktree yang sudah di-merge, dan memindahkan tiketnya ke Done."
       }
     },
     "proposal": {
@@ -4767,7 +4785,8 @@
       "dismiss": "Abaikan",
       "dismissTitle": "Bukan jawabanku: permintaan tetap milikku",
       "approve": "Setujui rencana",
-      "revise": "Revisi rencana: {feedback}"
+      "revise": "Revisi rencana: {feedback}",
+      "land": "Daratkan {topic}"
     }
   },
   "automation": {
