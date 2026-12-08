@@ -19,6 +19,9 @@ const { terminalsState, getTerminal } = require('../../src/renderer/state/termin
 const projects = require('../../src/renderer/state/projects.state');
 
 const project = { id: 'p1', name: 'acme', path: '/code/acme' };
+// Where a worktree lands beside the project, joined as the app joins it: with
+// backslashes on Windows, where a project path is a Windows one.
+const beside = (name) => require('path').join('/code', name);
 const issue = (over = {}) => ({ key: 'ENG-12', ref: 'linear:ENG-12', title: 'Fix the éxport: CSV!', url: 'https://linear.app/x/ENG-12', state: { name: 'Todo', category: 'todo' }, ...over });
 let api;
 let nextId;
@@ -53,7 +56,7 @@ describe('a ticket\'s branch and worktree', () => {
   });
 
   test('beside the project, as the "New worktree" modal puts it', () => {
-    expect(TicketSessions.worktreePathFor(project, 'ada/eng-12')).toBe('/code/acme-ada-eng-12');
+    expect(TicketSessions.worktreePathFor(project, 'ada/eng-12')).toBe(beside('acme-ada-eng-12'));
   });
 
   test('a worktree already on the branch is reused; an existing branch is checked out, never recreated', async () => {
@@ -63,10 +66,10 @@ describe('a ticket\'s branch and worktree', () => {
 
     api.git.branches.mockResolvedValueOnce({ local: ['main', 'eng-12-x'], remote: [] });
     await TicketSessions.ensureWorktree(project, 'eng-12-x');
-    expect(api.git.worktreeCreate).toHaveBeenLastCalledWith({ projectPath: '/code/acme', worktreePath: '/code/acme-eng-12-x', branch: 'eng-12-x' });
+    expect(api.git.worktreeCreate).toHaveBeenLastCalledWith({ projectPath: '/code/acme', worktreePath: beside('acme-eng-12-x'), branch: 'eng-12-x' });
 
     await TicketSessions.ensureWorktree(project, 'eng-13-y');
-    expect(api.git.worktreeCreate).toHaveBeenLastCalledWith({ projectPath: '/code/acme', worktreePath: '/code/acme-eng-13-y', newBranch: 'eng-13-y' });
+    expect(api.git.worktreeCreate).toHaveBeenLastCalledWith({ projectPath: '/code/acme', worktreePath: beside('acme-eng-13-y'), newBranch: 'eng-13-y' });
 
     api.git.worktreeCreate.mockResolvedValueOnce({ success: false, error: 'fatal: not a git repository' });
     await expect(TicketSessions.ensureWorktree(project, 'eng-14')).rejects.toThrow('fatal: not a git repository');
@@ -77,14 +80,14 @@ describe('launching a ticket\'s session', () => {
   test('in its worktree, in the topic, the ticket linked, its brief sent, in the background', async () => {
     const topic = { id: 'tp1', name: 'Checkout', color: 'blue' };
     const res = await TicketSessions.launch({ project, topic, connectionId: 'c1', ref: 'linear:ENG-12' });
-    expect(res).toEqual({ id: 100, dir: '/code/acme-eng-12-fix-the-export-csv', branch: 'eng-12-fix-the-export-csv' });
+    expect(res).toEqual({ id: 100, dir: beside('acme-eng-12-fix-the-export-csv'), branch: 'eng-12-fix-the-export-csv' });
     const [proj, opts] = TM.createTerminal.mock.calls[0];
     expect(proj).toBe(project);
-    expect(opts).toMatchObject({ mode: 'chat', cwd: '/code/acme-eng-12-fix-the-export-csv', name: 'ENG-12 Fix the éxport: CSV!', nameCustom: true, topic, background: true,
+    expect(opts).toMatchObject({ mode: 'chat', cwd: beside('acme-eng-12-fix-the-export-csv'), name: 'ENG-12 Fix the éxport: CSV!', nameCustom: true, topic, background: true,
       initialTickets: [{ ref: 'linear:ENG-12', connectionId: 'c1', title: 'Fix the éxport: CSV!' }] });
     expect(opts.draftPrompt).toBeUndefined();
     expect(opts.initialPrompt).toContain('This session works on ticket ENG-12 alone, one of the sessions of the topic "Checkout".');
-    expect(opts.initialPrompt).toContain('`/code/acme-eng-12-fix-the-export-csv`, on the branch `eng-12-fix-the-export-csv`');
+    expect(opts.initialPrompt).toContain(`\`${beside('acme-eng-12-fix-the-export-csv')}\`, on the branch \`eng-12-fix-the-export-csv\``);
     expect(opts.initialPrompt).toContain('open a pull request');
     expect(opts.initialPrompt).toContain('ENG-12: Fix the éxport: CSV!');
     // What the topic's crew and the pilot read to know who works on what.
