@@ -13,6 +13,7 @@ const AccountManager = require('./AccountManager');
 const UsageService = require('./UsageService');
 const chromeBridgeService = require('./ChromeBridgeService');
 const remoteControlService = require('./RemoteControlService');
+const { createPilotGuard } = require('./PilotGuard');
 const { getSdkCliPath, getSdkCliVersion } = require('../utils/sdkCli');
 const { isCliFailureText } = require('../../shared/cli-failure-text');
 const { isApiErrorMessage } = require('../../shared/api-error');
@@ -378,6 +379,13 @@ class ChatService {
     this.pendingElicitations = new Map();
     /** @type {Map<string, { abortController: AbortController, type: string }>} */
     this.backgroundGenerations = new Map();
+    /** Questions to the renderer about a tab's topic, keyed by request id (see _askChild). */
+    this._childQueries = new Map();
+    // One pull request per ticket session, the rest reported to its pilot.
+    this._pilotGuard = createPilotGuard({
+      askChild: (tabId) => this._askChild(tabId),
+      emit: (data) => this._send('chat-pilot-report', data),
+    });
     /** @type {BrowserWindow|null} */
     this.mainWindow = null;
 
@@ -713,7 +721,7 @@ class ChatService {
    * @param {string[]} [params.disallowedTools] - Tools to withhold from the session.
    * @returns {Promise<string>} Session ID
    */
-  async startSession({ cwd, projectId = null, accountId = null, prompt, permissionMode = 'default', resumeSessionId = null, sessionId = null, images = [], documents = [], mentions = [], model = null, enable1MContext = false, forkSession = false, resumeSessionAt = null, resumeDropsTurn = null, effort = null, outputFormat = null, skills = null, systemPrompt = null, settingSources = null, maxTurns = null, cloud = false, cloudProjectName = null, userMessageUuid = null, persistSession = true, allowedTools = null, disallowedTools = null, remote = null, autoCompactWindow = null, hibernated = false }) {
+  async startSession({ cwd, projectId = null, accountId = null, prompt, permissionMode = 'default', resumeSessionId = null, sessionId = null, images = [], documents = [], mentions = [], model = null, enable1MContext = false, forkSession = false, resumeSessionAt = null, resumeDropsTurn = null, effort = null, outputFormat = null, skills = null, systemPrompt = null, settingSources = null, maxTurns = null, cloud = false, cloudProjectName = null, userMessageUuid = null, persistSession = true, allowedTools = null, disallowedTools = null, remote = null, autoCompactWindow = null, hibernated = false, tabId = null }) {
     if (!sessionId) sessionId = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     // Cloud session: delegate to cloud server instead of local SDK
@@ -727,7 +735,7 @@ class ChatService {
     const abortController = new AbortController();
     // A plain resume keeps the CLI's id; until `init` confirms it, this is the only record of it.
     // accountId: what an Autopilot agent answering for this session spends (AutopilotService).
-    const session = { abortController, cwd, projectId, accountId: accountId || null, resumedCliSessionId: (resumeSessionId && !forkSession) ? resumeSessionId : null };
+    const session = { abortController, cwd, projectId, accountId: accountId || null, resumedCliSessionId: (resumeSessionId && !forkSession) ? resumeSessionId : null, tabId: typeof tabId === 'string' && tabId ? tabId : null };
     this.sessions.set(sessionId, session);
     this._send('chat-initializing', { sessionId });
 
@@ -810,6 +818,10 @@ class ChatService {
           abortController.signal.throwIfAborted();
           return this._handlePermission(sessionId, toolName, input, opts);
         },
+        // Hooks rather than canUseTool: a tool the user allowed, or any tool
+        // under bypassPermissions, never reaches canUseTool. Only a tab's own
+        // session has them, since only a tab can be a ticket session.
+        ...(session.tabId ? { hooks: this._pilotGuard.hooksFor(() => ({ tabId: session.tabId, cwd: session.cwd || cwd })) } : {}),
         // MCP elicitation: a server requests structured input (form) or browser auth (url).
         // Forwarded to the renderer, which renders a form from the JSON schema.
         onElicitation: async (request, opts) => {
@@ -1260,6 +1272,37 @@ class ChatService {
    * @returns {boolean} false when nothing was pending under that id — it timed
    *   out, was aborted, or another surface already answered it.
    */
+  /**
+   * Ask the renderer whether a tab is a ticket session with a pilot, and
+   * whose. Answered by `resolveChildQuery`; a renderer that does not answer
+   * in time is a "no", so a hook never holds a session up.
+   * @returns {Promise<{ ticket: string, pilot: string }|null>}
+   */
+  _askChild(tabId, { timeoutMs = 3000 } = {}) {
+    if (!this.mainWindow || this.mainWindow.isDestroyed?.()) return Promise.resolve(null);
+    const requestId = `child-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this._childQueries.delete(requestId);
+        resolve(null);
+      }, timeoutMs);
+      this._childQueries.set(requestId, (child) => {
+        clearTimeout(timer);
+        this._childQueries.delete(requestId);
+        resolve(child && typeof child === 'object' && child.ticket ? { ticket: String(child.ticket), pilot: String(child.pilot || '') } : null);
+      });
+      this._send('chat-pilot-child-query', { requestId, tabId });
+    });
+  }
+
+  /** The renderer's answer to `_askChild`. */
+  resolveChildQuery(requestId, child) {
+    const done = this._childQueries.get(requestId);
+    if (!done) return false;
+    done(child);
+    return true;
+  }
+
   resolvePermission(requestId, result) {
     const pending = this.pendingPermissions.get(requestId);
     if (!pending) return false;
