@@ -1,20 +1,26 @@
 /**
- * What a topic's ticket sessions send up to its pilot.
+ * What a topic's sessions send up to its pilot.
  *
- * A ticket session (TicketSessions.js) opens one pull request, for its
- * ticket. Work it comes across outside that ticket, a bug or a follow-up, it
- * reports with the `pilot_report` tool instead of doing it; a second pull
- * request it tries to open is refused and reported the same way. Both are
- * held in main (main/services/PilotGuard.js), which asks here whether a tab
- * is such a session, since only the renderer knows the topics, and hands the
- * report over.
+ * Any session of a topic that has a pilot can report to it with the
+ * `pilot_report` tool, whether the pilot started it from a ticket or it was
+ * relaunched, opened by hand, or moved into the topic later. Main holds the
+ * call (main/services/PilotGuard.js) and asks here whether the tab is such a
+ * member, since only the renderer knows the topics.
  *
- * A report lands on the pilot's tab (`termData.pilotReports`, saved with the
- * tab) and is drawn there as a card (ui/components/chat/pilotReports.js).
- * Nothing goes further without the user: from the card, the report becomes a
- * ticket in the session's tracker and a session of its own in the topic, or
- * a message to the pilot, or is dismissed. A report whose pilot left meanwhile
- * stays on the session that made it, where the user still meets it.
+ * Two kinds of report:
+ *
+ *   - **done**: the session's work landed (its pull request merged, deployed).
+ *     It goes straight to the pilot as a message, so the pilot takes the
+ *     topic's next step without waiting on the user: that is the handoff.
+ *   - **found work** (a bug, a follow-up outside the session's ticket) and a
+ *     **refused second pull request** (a ticket session opens one, for its
+ *     ticket): they land on the pilot's tab as a card
+ *     (`termData.pilotReports`, ui/components/chat/pilotReports.js), and
+ *     nothing goes further without the user: a ticket and a session of its
+ *     own, a message to the pilot, or dismissed.
+ *
+ * A report whose pilot left meanwhile stays on the session that made it, as a
+ * card, where the user still meets it.
  */
 
 'use strict';
@@ -29,24 +35,26 @@ const MAX_REPORTS = 20;
 const keyOf = (ref) => String(ref || '').slice(String(ref || '').indexOf(':') + 1);
 
 /**
- * Whether a tab is a ticket session of a topic with a pilot, and which pilot.
- * @returns {{ pilotId: any, pilotTd: Object, ticket: string }|null}
+ * Whether a tab is a session of a topic with a pilot (the pilot aside), and
+ * which pilot. `ticketSession` when the pilot started it from a ticket: only
+ * those are held to one pull request.
+ * @returns {{ pilotId: any, pilotTd: Object, ticket: string, ticketSession: boolean }|null}
  */
 function childOf(id) {
   const { getTerminal } = terminals();
   const td = getTerminal(id);
-  if (!td?.ticketRef || !td.topic?.id || td.topicRole === 'pilot') return null;
+  if (!td?.topic?.id || td.topicRole === 'pilot') return null;
   const pilotId = TM().pilotOf(td.topic.id);
   if (pilotId == null || String(pilotId) === String(id)) return null;
   const pilotTd = getTerminal(pilotId);
-  return pilotTd ? { pilotId, pilotTd, ticket: keyOf(td.ticketRef) } : null;
+  return pilotTd ? { pilotId, pilotTd, ticket: keyOf(td.ticketRef), ticketSession: !!td.ticketRef } : null;
 }
 
-/** main's question, for the tab its stable id names: `{ ticket, pilot }` or null. */
+/** main's question, for the tab its stable id names: `{ ticket, pilot, ticketSession }` or null. */
 function answerFor(tabId) {
   const found = terminals().getTerminalByTabId(tabId);
   const child = found ? childOf(found.id) : null;
-  return child ? { ticket: child.ticket, pilot: child.pilotTd.name || '' } : null;
+  return child ? { ticket: child.ticket, pilot: child.pilotTd.name || '', ticketSession: child.ticketSession } : null;
 }
 
 function save() {
@@ -68,7 +76,7 @@ function deliver({ tabId, report } = {}) {
   const entry = {
     id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     at: Date.now(),
-    kind: report.kind === 'pr' ? 'pr' : 'report',
+    kind: report.kind === 'pr' ? 'pr' : report.kind === 'done' ? 'done' : 'report',
     title: String(report.title || '').slice(0, 200),
     details: String(report.details || '').slice(0, 4000),
     head: String(report.head || '').slice(0, 200),
@@ -81,6 +89,23 @@ function deliver({ tabId, report } = {}) {
       projectId: from.parentProjectId || from.project?.id || null,
     },
   };
+  // The handoff: a session whose work landed tells its pilot, which carries
+  // on with the topic at once (queued behind its turn if it is working).
+  if (entry.kind === 'done' && child && target?.tabId) {
+    const res = TM().sendToTab(target.tabId, messageFor(entry), { background: true });
+    if (res?.ok) {
+      try {
+        require('../ui/components/Toast').showToast({
+          type: 'info',
+          title: t('pilotReports.toastDone', { session: entry.from.ticket || entry.from.name, pilot: target.name || '' }),
+          message: entry.title || entry.details.split('\n')[0].slice(0, 120),
+          action: t('pilotReports.show'),
+          onAction: () => show(targetId),
+        });
+      } catch (e) { /* the pilot has the message all the same */ }
+      return { targetId, entry, sent: true };
+    }
+  }
   updateTerminal(targetId, { pilotReports: [...(target?.pilotReports || []), entry].slice(-MAX_REPORTS) });
   save();
   try {
@@ -128,9 +153,18 @@ function messageFor(entry) {
   const who = entry.from.ticket && entry.from.name && !entry.from.name.startsWith(entry.from.ticket)
     ? `"${entry.from.name}" (${entry.from.ticket})`
     : `"${entry.from.name || entry.from.ticket}"`;
+  if (entry.kind === 'done') {
+    const lines = [`The session ${who} of this topic reports that its work landed. Its report, as it wrote it:`];
+    if (entry.title) lines.push('', `**${entry.title}**`);
+    if (entry.details) lines.push('', entry.details);
+    // Sent without the user: the pilot carries on with the plan it holds, and
+    // what is the user's call stays the user's.
+    lines.push('', 'Take it from here: check it against the topic\'s plan and start what comes next. If the next step needs the user\'s decision, ask them rather than guess.');
+    return lines.join('\n');
+  }
   const lines = [entry.kind === 'pr'
     ? `The ticket session ${who} tried to open a second pull request, which a ticket session may not do. It was refused and sent here.`
-    : `The ticket session ${who} found work outside its ticket and reported it here instead of doing it.`];
+    : `The session ${who} found work outside its own and reported it here instead of doing it.`];
   if (entry.title) lines.push('', `**${entry.title}**`);
   if (entry.details) lines.push('', entry.details);
   if (entry.head) lines.push('', `Its changes may already be on the branch \`${entry.head}\`.`);

@@ -96,3 +96,12 @@ test('a renderer that does not answer, or no window: the tab is not a child', as
   service.mainWindow = null;
   expect(await service._askChild('t-12')).toBeNull();
 });
+
+test('a member of the topic the pilot did not start from a ticket is answered too, as no ticket session', async () => {
+  const { service, sent } = load();
+  const pending = service._askChild('t-relaunched');
+  await new Promise((r) => setImmediate(r));
+  const q = sent.find((e) => e.channel === 'chat-pilot-child-query');
+  service.resolveChildQuery(q.data.requestId, { ticket: '', pilot: 'Checkout plan', ticketSession: false });
+  expect(await pending).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
+});

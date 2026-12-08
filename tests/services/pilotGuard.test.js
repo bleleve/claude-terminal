@@ -10,7 +10,7 @@
 const { createPilotGuard, prAttempt, prUrlsIn, MATCHER } = require('../../src/main/services/PilotGuard');
 const pilotTool = require('../../resources/mcp-servers/tools/pilot');
 
-const CHILD = { ticket: 'ENG-12', pilot: 'Checkout plan' };
+const CHILD = { ticket: 'ENG-12', pilot: 'Checkout plan', ticketSession: true };
 const PR1 = 'https://github.com/acme/web/pull/41';
 
 function setup({ child = CHILD, transcript = [], tabId = 't-12' } = {}) {
@@ -110,6 +110,25 @@ describe('pilot_report', () => {
     const reply = await pilotTool.handle('pilot_report', res.hookSpecificOutput.updatedInput);
     expect(reply.isError).toBeUndefined();
     expect(reply.content[0].text).toContain('Sent to the pilot session "Checkout plan"');
+  });
+
+  test('with done: the handoff, sent as such, and the tool says the pilot takes it from here', async () => {
+    const { pre, emitted } = setup();
+    const res = await pre('mcp__claude-terminal__pilot_report', { title: 'B45 deployed', details: 'PR #41 merged, apply run green', done: true });
+    expect(emitted).toEqual([{ tabId: 't-12', report: { kind: 'done', title: 'B45 deployed', details: 'PR #41 merged, apply run green' } }]);
+    const reply = await pilotTool.handle('pilot_report', res.hookSpecificOutput.updatedInput);
+    expect(reply.content[0].text).toContain('takes the next step from here');
+    expect(pilotTool.tools[0].inputSchema.properties.done.type).toBe('boolean');
+  });
+
+  test('from a session of the topic that the pilot did not start: delivered, and free to open its pull requests', async () => {
+    const member = { ticket: '', pilot: 'Checkout plan', ticketSession: false };
+    const { pre, emitted } = setup({ child: member, transcript: [PR1] });
+    const res = await pre('mcp__claude-terminal__pilot_report', { title: 'B45 deployed', details: 'merged', done: true });
+    expect(res.hookSpecificOutput.updatedInput.delivered).toBe(true);
+    expect(emitted).toHaveLength(1);
+    // One pull request is a ticket session's rule only.
+    expect(await pre('Bash', bash('gh pr create --title "Second" --body x'))).toEqual({});
   });
 
   test('from any other session: nothing is sent, and the tool says so', async () => {

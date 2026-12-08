@@ -1289,7 +1289,9 @@ class ChatService {
       this._childQueries.set(requestId, (child) => {
         clearTimeout(timer);
         this._childQueries.delete(requestId);
-        resolve(child && typeof child === 'object' && child.ticket ? { ticket: String(child.ticket), pilot: String(child.pilot || '') } : null);
+        resolve(child && typeof child === 'object'
+          ? { ticket: String(child.ticket || ''), pilot: String(child.pilot || ''), ticketSession: child.ticketSession === true }
+          : null);
       });
       this._send('chat-pilot-child-query', { requestId, tabId });
     });

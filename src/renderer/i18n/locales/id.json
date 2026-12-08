@@ -5552,9 +5552,11 @@
   "pilotReports": {
     "toast": "{session} mengirim sesuatu ke pilot",
     "toastPr": "{session} mencoba pull request kedua: dikirim ke pilot",
+    "toastDone": "{session} sudah mendarat: {pilot} mengambil langkah berikutnya",
     "show": "Lihat",
     "head": "Dari {session}, di luar tiketnya. Apa yang dilakukan pilot dengan ini?",
     "headPr": "{session} mencoba pull request kedua, ditolak. Apa yang dilakukan pilot dengan ini?",
+    "headDone": "{session} melaporkan pekerjaannya sudah mendarat. Apa yang harus dilakukan pilot selanjutnya?",
     "branch": "Perubahannya mungkin ada di {branch}",
     "openSession": "Tiket dan sesi baru",
     "sendToPilot": "Tanya Claude di sini",

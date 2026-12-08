@@ -151,16 +151,18 @@ function createPilotGuard({ askChild, emit, prsOf = transcriptPrs, log = (...a) 
 
         if (isReportTool(toolName)) {
           const child = await askChild(ctx.tabId);
-          // Not a child: the tool itself says there is no pilot to report to.
+          // In no topic with a pilot: the tool itself says there is no pilot to report to.
           if (!child) return {};
-          emit({ tabId: ctx.tabId, report: { kind: 'report', title: clip(String(toolInput.title || ''), 200), details: clip(String(toolInput.details || '')) } });
+          const done = toolInput.done === true;
+          emit({ tabId: ctx.tabId, report: { kind: done ? 'done' : 'report', title: clip(String(toolInput.title || ''), 200), details: clip(String(toolInput.details || '')) } });
           return allow({ ...toolInput, delivered: true, pilot: child.pilot || '' });
         }
 
         const attempt = prAttempt(toolName, toolInput);
         if (!attempt) return {};
         const child = await askChild(ctx.tabId);
-        if (!child) return {};
+        // One pull request is the rule of a ticket session only.
+        if (!child?.ticketSession) return {};
         const fromTranscript = await prsOf(ctx.cwd, input?.session_id).catch(() => []);
         const known = [...new Set([...(fromTranscript || []), ...opened])];
         if (!known.length) return {};
