@@ -3230,6 +3230,7 @@
     "topicRemove": "Keluarkan dari topik “{name}”",
     "topicGroupTooltip": "{name}: klik untuk melipat atau membuka, klik kanan untuk opsi lain",
     "topicGroupNewSession": "Sesi baru di topik",
+    "topicGroupColor": "Warna",
     "topicGroupRename": "Ganti nama topik…",
     "topicGroupUngroup": "Pisahkan grup",
     "topicGroupClose": "Tutup topik",

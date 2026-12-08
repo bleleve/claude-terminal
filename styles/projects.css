@@ -2493,6 +2493,38 @@ body.compact-projects .project-item:not(.active):hover {
   line-height: 1.4;
 }
 
+/* A row of colours to pick from (the tab group menu's) */
+.context-menu-swatches {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px 4px;
+}
+
+.context-menu-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--topic-color);
+  background-clip: content-box;
+  cursor: pointer;
+}
+
+.context-menu-swatch:hover {
+  border-color: var(--border-color);
+}
+
+.context-menu-swatch.selected {
+  border-color: var(--topic-color);
+  padding: 2px;
+}
+
+.context-menu-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* Separator */
 .context-menu-separator,
 .context-menu-divider {

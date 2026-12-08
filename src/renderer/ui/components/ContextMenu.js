@@ -25,6 +25,14 @@ class ContextMenu extends BaseComponent {
       if (item.separator) {
         return '<div class="context-menu-separator"></div>';
       }
+      // A row of colours to pick from (a topic's, in the tab group menu):
+      // `{ swatches: [{ id, color, title, selected }], label, onPick(id) }`.
+      // `color` is a topic palette key, drawn through [data-topic-color].
+      if (item.swatches) {
+        return `<div class="context-menu-swatches" role="group"${item.label ? ` aria-label="${escapeHtml(item.label)}"` : ''}>${item.swatches.map(s => `
+          <button type="button" class="context-menu-swatch${s.selected ? ' selected' : ''}" data-index="${index}" data-swatch="${escapeHtml(s.id)}" data-topic-color="${escapeHtml(s.color || s.id)}" title="${escapeHtml(s.title || s.id)}" aria-label="${escapeHtml(s.title || s.id)}" aria-pressed="${s.selected ? 'true' : 'false'}"></button>`).join('')}
+        </div>`;
+      }
 
       const disabled = item.disabled ? 'disabled' : '';
       const danger = item.danger ? 'danger' : '';
@@ -60,6 +68,14 @@ class ContextMenu extends BaseComponent {
 
     menu.style.left = `${x}px`;
     menu.style.top = `${y}px`;
+
+    menu.querySelectorAll('.context-menu-swatch').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        items[parseInt(btn.dataset.index)]?.onPick?.(btn.dataset.swatch, target);
+        this.hideContextMenu();
+      };
+    });
 
     menu.querySelectorAll('.context-menu-item:not([disabled])').forEach(btn => {
       btn.onclick = (e) => {

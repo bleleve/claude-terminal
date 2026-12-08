@@ -265,7 +265,32 @@ function getBuiltinCommands() {
       icon: ICON.terminal,
       action: () => document.querySelector('.new-terminal-btn, [data-action="new-terminal"]')?.click(),
     },
+    ...topicCommands(),
   ];
+}
+
+/**
+ * The active tab's topic actions, as its menu offers them: a new topic from
+ * it, into another open topic, out of its own. The tab's name is the hint.
+ * None when the active tab cannot hold a topic (a project console).
+ */
+function topicCommands() {
+  try {
+    const TerminalManager = require('../ui/components/TerminalManager');
+    const { getActiveTerminal, getTerminal } = require('../state/terminals.state');
+    const { topicMenuItems } = require('../ui/components/terminal/topics');
+    const id = getActiveTerminal();
+    const td = id != null ? getTerminal(id) : null;
+    if (!td) return [];
+    return topicMenuItems(td, TerminalManager.listTopics(), {
+      t,
+      onMove: (topic) => TerminalManager.setTabTopic(id, topic),
+      onNew: () => TerminalManager.newTopicFromTab(id),
+      onRemove: () => TerminalManager.setTabTopic(id, null),
+    }).map((item, i) => ({ id: `cmd-topic-${i}`, label: item.label, hint: td.name || '', icon: item.icon, action: item.onClick }));
+  } catch (e) {
+    return [];
+  }
 }
 
 // ── Fuzzy matching ────────────────────────────────────────────────────────
@@ -801,6 +826,7 @@ function isQuickPickerOpen() {
 }
 
 module.exports = {
+  getBuiltinCommands,
   openQuickPicker,
   closeQuickPicker,
   isQuickPickerOpen,
