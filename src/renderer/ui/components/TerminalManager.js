@@ -1968,8 +1968,10 @@ class TerminalManager extends BaseComponent {
   /**
    * Close every tab of a topic, which ends the topic. No confirmation here:
    * confirmCloseTopic() asks once for the whole topic.
+   * @param {{ closedBy?: string }} [opts] - what closed it, kept in each tab's
+   *   trace (see closeTerminal).
    */
-  closeTopic(topicId) {
+  closeTopic(topicId, { closedBy = 'unknown' } = {}) {
     const topic = this.listTopics().find(tp => tp.id === topicId);
     if (!topic) return 0;
     // A topic can span projects. Closed one by one in the foreground, the last
@@ -1978,8 +1980,8 @@ class TerminalManager extends BaseComponent {
     // topic, last and normally, so its neighbour takes over as usual.
     const activeId = getActiveTerminal();
     const isActive = (tabId) => String(tabId) === String(activeId);
-    for (const tabId of topic.tabIds) if (!isActive(tabId)) this.closeTerminal(tabId, { background: true });
-    if (topic.tabIds.some(isActive)) this.closeTerminal(activeId);
+    for (const tabId of topic.tabIds) if (!isActive(tabId)) this.closeTerminal(tabId, { background: true, closedBy });
+    if (topic.tabIds.some(isActive)) this.closeTerminal(activeId, { closedBy });
     return topic.tabIds.length;
   }
 
@@ -1994,7 +1996,7 @@ class TerminalManager extends BaseComponent {
     const message = t('topics.closeMessage', { name: topic.name, count: topic.tabIds.length }) +
       (working ? ` ${t('topics.closeWorking', { count: working })}` : '');
     const confirmed = await showConfirm({ title: t('topics.closeTitle'), message, confirmLabel: t('topics.closeConfirm'), danger: true });
-    return confirmed ? this.closeTopic(topicId) : 0;
+    return confirmed ? this.closeTopic(topicId, { closedBy: 'user' }) : 0;
   }
 
   /**
@@ -5909,7 +5911,7 @@ module.exports = {
   setTopicPilot: (id, opts) => _getInstance().setTopicPilot(id, opts),
   pilotOf: (topicId) => _getInstance().pilotOf(topicId),
   newTopicFromTab: (id) => _getInstance()._newTopicFromTab(id),
-  closeTopic: (topicId) => _getInstance().closeTopic(topicId),
+  closeTopic: (topicId, opts) => _getInstance().closeTopic(topicId, opts),
   confirmCloseTopic: (topicId) => _getInstance().confirmCloseTopic(topicId),
   promptRenameTopic: (topicId) => _getInstance().promptRenameTopic(topicId),
   ungroupTopic: (topicId) => _getInstance().ungroupTopic(topicId),

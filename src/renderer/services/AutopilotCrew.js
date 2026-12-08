@@ -238,7 +238,7 @@ async function land(plan, { settleMs = closeSettleMs } = {}) {
     const id = [...terminals.keys()].find((k) => String(k) === String(s.tabId));
     if (id === undefined) continue;
     try {
-      TM.closeTerminal(id, { background: true });
+      TM.closeTerminal(id, { background: true, closedBy: 'ground-crew' });
       out.closed++;
     } catch (e) {
       console.error('[AutopilotCrew] closing a session failed:', e.message);

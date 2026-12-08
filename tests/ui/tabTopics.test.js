@@ -463,7 +463,10 @@ describe('TerminalManager tab topics', () => {
       expect(state.getTerminal('t1')).toBeDefined();
 
       confirmAnswers.push(true);
+      const close = jest.spyOn(manager, 'closeTerminal');
       expect(await manager.confirmCloseTopic('a')).toBe(2);
+      // The user's own gesture, so each tab's trace says so (tab_status, tab_wait).
+      expect(close.mock.calls.map(([, opts]) => opts.closedBy)).toEqual(['user', 'user']);
       expect(state.getTerminal('t1')).toBeUndefined();
       expect(state.getTerminal('t3')).toBeUndefined();
       expect(state.getTerminal('t2')).toBeDefined();
@@ -479,7 +482,7 @@ describe('TerminalManager tab topics', () => {
       const close = jest.spyOn(manager, 'closeTerminal');
       manager.closeTopic('a');
       // In the background, a topic's tab in another project cannot pull the view there.
-      expect(close.mock.calls).toEqual([['t1', { background: true }], ['t3', { background: true }], ['t2']]);
+      expect(close.mock.calls).toEqual([['t1', { background: true, closedBy: 'unknown' }], ['t3', { background: true, closedBy: 'unknown' }], ['t2', { closedBy: 'unknown' }]]);
     });
 
     test('ungrouping ends the topic and keeps every session open', () => {

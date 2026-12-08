@@ -117,6 +117,9 @@ const CLOSED_BY_PHRASES = {
   'quick-action-rerun': 'closed to run its quick action again in a new tab',
   'project-closed': 'closed with its project, which the user closed',
   'project-removed': 'closed because its project was removed',
+  // This build only: the Autopilot's Ground crew closes a session once its
+  // pull requests are done (src/renderer/services/AutopilotCrew.js).
+  'ground-crew': 'closed by the Ground crew (Autopilot), its pull requests done',
   unknown: 'closed (reason not recorded)',
 };
 
