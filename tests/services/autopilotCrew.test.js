@@ -99,6 +99,12 @@ describe('finished sessions', () => {
     await Crew.evaluate();
     expect(Crew.proposalForTopic('tp1')).toBeNull();
 
+    // Its turn is over but a background task still runs for it (a wait, a
+    // watcher): it wakes when that ends, so it is at work too.
+    setup({ tabs: [tab(1, { topicRole: 'pilot' }), tab(2, { backgroundTasks: 1 })] });
+    await Crew.evaluate();
+    expect(Crew.proposalForTopic('tp1')).toBeNull();
+
     overviews.s2 = session([ws('/code/acme-eng-12', 41, { pr: pr(41, 'closed') })]);
     setup({ tabs: [tab(1, { topicRole: 'pilot' }), tab(2)] });
     await Crew.evaluate();

@@ -22,7 +22,7 @@ npm run build:win        # Windows NSIS installer
 npm run build:mac        # macOS DMG
 npm run build:linux      # Linux AppImage
 npm run publish          # Build and publish Windows installer to update server
-npm test                 # Run Jest tests (jsdom, 388 test files)
+npm test                 # Run Jest tests (jsdom, 389 test files)
 npm run test:watch       # Jest in watch mode
 npm run check:docs       # Fail if CLAUDE.md or the README translations have drifted
 npm run lint             # ESLint over main, renderer, shared, MCP servers and scripts
@@ -87,7 +87,7 @@ Electron Main Process (Node.js)
 ├── src/main/preload.js              # IPC bridge (window.electron_api)
 ├── src/main/preload-quickpicker.js  # Preload for Quick Picker window
 ├── src/main/ipc/                    # 41 IPC files, 414 handlers total
-├── src/main/services/               # 50 services
+├── src/main/services/               # 51 services
 ├── src/main/windows/                # 5 window managers
 ├── src/main/utils/                  # 36 utilities
 ├── src/main/issue-trackers/         # Ticket provider adapters (*.tracker.js) + contract
@@ -108,14 +108,14 @@ Electron Renderer Process (Browser)
 ├── src/renderer/workflow-fields/    # 14 custom UI fields for workflow nodes
 ├── src/renderer/workflow-triggers/  # 12 trigger types (definition + configurator)
 ├── src/renderer/viewers/            # PDF viewer + 3D (three.js) viewer
-├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (5230 keys each)
+├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (5242 keys each)
 └── src/renderer/utils/              # DOM, color, format, paths, icons, syntax highlighting, editor launch, projectFs (local/remote fs facade), nestedRepos (sub-folder repositories of a folder project and the one picked), focusGuard (keeps the user's focus and caret across a tab update an agent made)
 
 Project Types (Plugin System)
 └── src/project-types/               # general, api, fivem, minecraft, python, webapp, discord
 
 Shared code
-└── src/shared/                      # 29 modules shared between main, renderer and the MCP server
+└── src/shared/                      # 30 modules shared between main, renderer and the MCP server
 
 Styles
 └── styles/                          # 38 modular CSS files (~66,900 lines total)
@@ -124,7 +124,7 @@ MCP Servers (shipped with the app)
 └── resources/mcp-servers/
     ├── claude-terminal-mcp.js       # Unified MCP server
     ├── database-mcp-server.js       # Specialized DB server
-    └── tools/                       # 25 tool modules (auto-registered) + 4 shared helpers
+    └── tools/                       # 26 tool modules (auto-registered) + 4 shared helpers
 
 Remote UI (PWA for mobile)
 └── remote-ui/                       # Web interface bundled as extraResources
@@ -202,6 +202,7 @@ Remote UI (PWA for mobile)
 | `SessionGitService.js` | Everything the chat's **Git tab** shows, read-only. `summary(cwd)`: branch, upstream and drift, uncommitted counts, the branch's own commits against its base, and its pull request with checks and reviews. The base comes from the remote the branch *tracks* first (a branch pushed to a fork is measured against the fork's main; against origin/main it would list every fork-only commit), and the PR is looked up on that repository under the fork's owner, then on origin. A branch not published yet tracks nothing, so every remote's main and the local main compete and the closest base wins (fewest commits on top of it); a 403 from an organization's SAML SSO (its `X-GitHub-SSO` page) or a repository GitHub hides is said as such, not read as "no pull request". `overview({ projectPath, sessionId })`: the worktrees one session worked in, from `SessionActivityService`, each with its summary, plus the pull requests it opened that no worktree carries. Only git calls that fail as control flow, so a tab polled every 30 s never fills the error log. A running GitHub Actions check carries the step its job is on (one `actions/jobs/:id` read each, four per read across all its pull requests, since a matrix can run dozens) and a failed one its job id, which the tab's Fix it uses to put the job's log in the session's composer |
 | `SessionActivityService.js` | Where one Claude session actually worked, read back from its transcript for the Git tab: every entry's `cwd`, the worktree `EnterWorktree` entered and the branch it reported, the files `Edit`/`Write` touched, and the pull request URL `gh pr create` printed on a line of its own. Only fields the transcript structures: a URL that merely appears in some output is not the session's. Read incrementally, one read of a session at a time (two at once advanced the shared offset twice), and found again when Claude Code moves the file with the session's cwd. The overview keeps the worktrees of the project's own repository, the project folder only if the session changed a file git tracks there (every session starts in it, and the notes it writes there are untracked), and a removed worktree by the branch it was on |
 | `PilotGuard.js` | One pull request per ticket session, and what falls outside it goes up to the topic's pilot. Two SDK hooks on every tab's chat session (`PreToolUse`, `PostToolUse`, matched on `Bash` and MCP tools), because a tool the user allowed, or any tool under `bypassPermissions`, never reaches `canUseTool`. A call to the MCP `pilot_report` tool is handed to the renderer and let through marked delivered; opening a pull request (`gh pr create`, `glab mr create`, `hub pull-request`, an MCP `create_pull_request` / `create_merge_request`) when the session already has one, read from its transcript (`SessionActivityService`) and from what this process saw it open, is refused with a reason the model can act on and reported the same way. Whether a tab is a ticket session with a pilot is asked of the renderer when a hook needs it (`chat-pilot-child-query`), not fixed at start, since a topic can get its pilot later; no answer in 3 s is a no. A failure in a hook lets the call through |
+| `UserWaitGuard.js` | A tab's chat session waits on the user through a tool, never in prose, because a turn ending on a question or on instructions leaves the tab looking at rest and the board and the Autopilot blind to it. Three parts, on tab sessions only: a system-prompt paragraph (questions and decisions through `AskUserQuestion`, what only the user can do through `request_user_action`); a `PreToolUse` hook that sends every `request_user_action` call to the permission prompt (`permissionDecision: 'ask'` reaches `canUseTool` even under `bypassPermissions`) marked `shown`, where `ChatService` treats it like `AskUserQuestion`: never auto-approved, never timed out; and a `Stop` hook that sends a turn whose last two paragraphs ask something or hand a step to the user (`waitsOnUser`: a `?` outside code and URLs, or an English/French hand-off phrase) back once to ask it with the right tool. The model has the last word: the second stop of a turn (`stop_hook_active`) always ends it |
 | `SessionBriefService.js` | The chat's session brief: what a conversation is for, where it stands, what was decided, what to know before carrying on. Written by Haiku (`ChatService.runHaikuPrompt`) from the transcript, and only when the user asks, since each one is a model call. The transcript is condensed first: prompts and replies kept, one line per tool call, tool output and thinking dropped, the user's `AskUserQuestion` answers and `ExitPlanMode` plans kept because they are decisions, and the middle elided past ~60k characters, never the ends. Cached per session in `session-briefs/` with a cursor into the transcript (last uuid + messages after it), so reopening costs nothing and says how many messages came since, and an update sends the previous brief plus those messages only. A cursor the transcript no longer contains, after a rewind, means a full read. `status()` runs at every turn end of the visible tab, so it never parses the whole transcript: nothing at all without a cached brief, and the last 400 messages with one (a cursor older than that is reported as "400+") |
 | `IssueTrackerService.js` | Ticket tracker connections. A connection is an adapter from `src/main/issue-trackers/` plus a personal API key; the key goes to the OS credential store (one keychain account per connection) and `issue-trackers.json` keeps the workspace and user, never the key. A key is checked with the provider (`whoAmI`) before anything is stored, reconnecting a workspace replaces its key rather than adding a twin, and an unreadable store is refused, not reset |
 | `IssueLinkService.js` | Which tickets belong to which Claude session, in `issue-links.json` keyed by session. A link is `linked`, `suggested` (automatic detection, waiting for the user's yes in the chat) or `dismissed` (said no, or unlinked: detection never proposes it again for that session, only an explicit link brings it back). A chat tab has no CLI session id before its first message, so it starts under a provisional `tab:<id>` key that `rekey` moves to the real id; a fork `copy`s its parent's links. Every change is broadcast as `issue-links-changed` |
@@ -478,7 +479,7 @@ The dashboard has three sub-views, switched by `_dashViews` and rendered from `D
 ### Internationalization (`src/renderer/i18n/locales/`)
 
 - **Languages:** French (default), English (fallback), Spanish, Indonesian, Simplified Chinese, Brazilian Portuguese (`fr.json`, `en.json`, `es.json`, `id.json`, `zh-CN.json`, `pt-BR.json`)
-- **Keys:** 5230 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
+- **Keys:** 5242 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
 - **Loading:** only `en.json` is bundled eagerly, as the guaranteed-loaded fallback for `t()`; the others are fetched by `initI18n()`
 - **Detection:** auto-detect from `navigator.language`, `DEFAULT_LANGUAGE` is `fr`
 - **Usage:** `t('projects.openFolder')`, `t('key', { count: 5 })`, `data-i18n="..."` for static HTML
@@ -846,7 +847,7 @@ Worker); neither is bundled into the desktop app.
 ## Testing
 
 ```bash
-npm test                    # Run all 388 unit test files (jsdom environment)
+npm test                    # Run all 389 unit test files (jsdom environment)
 npm run test:watch          # Watch mode
 npm run check:docs          # Verify this file and the READMEs still match the tree
 npm run lint                # ESLint (see below)
@@ -855,7 +856,7 @@ npm run test:e2e            # Playwright smoke test against the real Electron ap
 
 ### Unit tests (Jest)
 
-- **Framework:** Jest with jsdom, 388 test files
+- **Framework:** Jest with jsdom, 389 test files
 - **Setup:** `tests/setup.js` mocks `window.electron_nodeModules`, `window.electron_api`, `requestAnimationFrame`
 - **Pattern:** `**/tests/**/*.test.js`
 - **Directories:**
@@ -1024,7 +1025,7 @@ module.exports = {
 
 **Env vars available in MCP tools:** `CT_DATA_DIR` (`~/.claude-terminal/`), `CT_PROJECT_PATH` (current project).
 
-**Available tool modules (25):**
+**Available tool modules (26):**
 
 Files prefixed with `_` are shared helpers, not tool modules — the loader ignores them because they export no `tools`/`handle`. `_workflowStore.js` owns the single definitions.json writer protocol (cross-process lock, atomic write, reload signal) used by both `workflow.js` and `automation.js`. `_installRequests.js` is the request/response with the app that `plugins.js` and `marketplace.js` install through (see `InstallRequestService`): on timeout it takes a request back that the app has not picked up, so a closed app never runs it at its next start.
 
@@ -1055,6 +1056,7 @@ Files prefixed with `_` are shared helpers, not tool modules — the loader igno
 | `vault.js` | `vault_search`, `vault_read`, `vault_backlinks` (while `mcpRead` is on), `vault_daily_append`, `vault_create_note` (only once the user turned `mcpWrite` on; off by default) — reads `vault.json` for the folder and goes through the same `src/shared/vault-store.js` as the app; writes only ever add |
 | `errorlog.js` | `errorlog_entries`, `errorlog_stats`, `errorlog_patterns`, `errorlog_export`, `errorlog_clear` |
 | `pilot.js` | `pilot_report`: a ticket session reports work outside its ticket to its topic's pilot. The server cannot tell which session called it; the calling session's own hook (`PilotGuard`) delivers the report and marks the call, and an unmarked call says nothing was sent |
+| `user-action.js` | `request_user_action`: a session waits for the user to do something only they can do (create an API key, run a command on their machine, sign in). The wait is the permission prompt, which `UserWaitGuard` forces and the chat draws as an action card: Done lets the call through with the user's note, "I can't" refuses it with their reason. A call not marked `shown` was seen by nobody (a terminal tab) and says so |
 
 ## Conventions
 
