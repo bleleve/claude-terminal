@@ -4724,7 +4724,17 @@
       "removed": "Worktree dihapus: {count}",
       "moved": "{keys} dipindahkan ke Done",
       "keptDirs": "Dipertahankan: {dirs}",
-      "ticketErrors": "Tidak dapat memindahkan {keys}"
+      "ticketErrors": "Tidak dapat memindahkan {keys}",
+      "sessionNames": "Sesi: {names}",
+      "cleanup": "Proses, stack Docker, dan branch yang sudah di-merge ikut dibersihkan",
+      "pilotWhyTickets": "Semua tiketnya selesai",
+      "pilotWhyPrs": "Pull request-nya sudah di-merge",
+      "finishedTitle": "{agent} menutup sesi {topic} yang sudah selesai",
+      "pilotTitle": "{agent} menutup pilot {topic}",
+      "processes": "Proses dihentikan: {count}",
+      "stacks": "Stack Docker dihentikan: {names}",
+      "branches": "Branch dihapus: {count}",
+      "branchesKept": "Branch dipertahankan (belum di-merge di sini): {names}"
     },
     "mechanic": {
       "conflicts": "Minta {session} menyelesaikan konflik dengan {base}",
@@ -4749,7 +4759,9 @@
     "held": {
       "gate": "Menunggumu: ini menyangkut {gate}",
       "cap": "Menunggumu: {agent} sudah menjawab sendiri {count} kali dalam jam ini",
-      "unread": "Menunggumu: ada hasil yang belum dibaca"
+      "unread": "Menunggumu: ada hasil yang belum dibaca",
+      "active": "Menunggumu: ini tab yang sedang tampil",
+      "pilot": "Menutup pilot selalu perlu konfirmasimu"
     },
     "gate": {
       "security": "keamanan",
@@ -4820,7 +4832,9 @@
       "dismissTitle": "Bukan jawabanku: permintaan tetap milikku",
       "approve": "Setujui rencana",
       "revise": "Revisi rencana: {feedback}",
-      "land": "Daratkan {topic}"
+      "land": "Daratkan {topic}",
+      "finish": "Tutup sesi {topic} yang sudah selesai",
+      "closePilot": "Tutup pilot {topic}"
     }
   },
   "automation": {

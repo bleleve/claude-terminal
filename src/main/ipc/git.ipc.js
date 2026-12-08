@@ -686,6 +686,22 @@ function registerGitHandlers() {
   });
 
   // Remove worktree
+  // What a worktree leaves running, stopped before it is removed (WorktreeCleanupService).
+  ipcMain.handle('git-worktree-stop-processes', async (event, { worktreePath }) => {
+    try {
+      return { success: true, ...(await require('../services/WorktreeCleanupService').stopProcesses(worktreePath)) };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+  ipcMain.handle('git-worktree-compose-down', async (event, { worktreePath }) => {
+    try {
+      return { success: true, ...(await require('../services/WorktreeCleanupService').composeDown(worktreePath)) };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+
   ipcMain.handle('git-worktree-remove', async (event, { projectPath, worktreePath, force, overrideLock }) => {
     try {
       // A locked worktree needs a second --force (`worktree remove -f -f`),

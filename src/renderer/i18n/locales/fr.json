@@ -4724,7 +4724,17 @@
       "removed": "Worktrees retirés : {count}",
       "moved": "{keys} passés en Done",
       "keptDirs": "Gardés : {dirs}",
-      "ticketErrors": "Impossible de déplacer {keys}"
+      "ticketErrors": "Impossible de déplacer {keys}",
+      "sessionNames": "Sessions : {names}",
+      "cleanup": "Leurs processus, stacks Docker et branches mergées partent aussi",
+      "pilotWhyTickets": "Ses tickets sont tous faits",
+      "pilotWhyPrs": "Ses pull requests sont mergées",
+      "finishedTitle": "{agent} a fermé les sessions terminées de {topic}",
+      "pilotTitle": "{agent} a fermé la pilote de {topic}",
+      "processes": "Processus arrêtés : {count}",
+      "stacks": "Stacks Docker arrêtées : {names}",
+      "branches": "Branches supprimées : {count}",
+      "branchesKept": "Branches gardées (pas mergées ici) : {names}"
     },
     "mechanic": {
       "conflicts": "Demander à {session} de résoudre les conflits avec {base}",
@@ -4749,7 +4759,9 @@
     "held": {
       "gate": "T’attend : ça touche {gate}",
       "cap": "T’attend : {agent} a déjà répondu seul {count} fois cette heure-ci",
-      "unread": "T’attend : un résultat n’est pas encore lu"
+      "unread": "T’attend : un résultat n’est pas encore lu",
+      "active": "T’attend : c’est l’onglet à l’écran",
+      "pilot": "Fermer une pilote se confirme toujours"
     },
     "gate": {
       "security": "la sécurité",
@@ -4820,7 +4832,9 @@
       "dismissTitle": "Pas ce que je répondrais : la demande reste à moi",
       "approve": "Valider le plan",
       "revise": "Revoir le plan : {feedback}",
-      "land": "Faire atterrir {topic}"
+      "land": "Faire atterrir {topic}",
+      "finish": "Fermer les sessions terminées de {topic}",
+      "closePilot": "Fermer la pilote de {topic}"
     }
   },
   "automation": {

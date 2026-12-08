@@ -22,7 +22,7 @@ npm run build:win        # Windows NSIS installer
 npm run build:mac        # macOS DMG
 npm run build:linux      # Linux AppImage
 npm run publish          # Build and publish Windows installer to update server
-npm test                 # Run Jest tests (jsdom, 342 test files)
+npm test                 # Run Jest tests (jsdom, 343 test files)
 npm run test:watch       # Jest in watch mode
 npm run check:docs       # Fail if CLAUDE.md or the README translations have drifted
 npm run lint             # ESLint over main, renderer, shared, MCP servers and scripts
@@ -86,8 +86,8 @@ Electron Main Process (Node.js)
 ├── main.js                          # Bootstrap, lifecycle, single-instance lock, global shortcuts
 ├── src/main/preload.js              # IPC bridge (window.electron_api)
 ├── src/main/preload-quickpicker.js  # Preload for Quick Picker window
-├── src/main/ipc/                    # 40 IPC files, 393 handlers total
-├── src/main/services/               # 46 services
+├── src/main/ipc/                    # 40 IPC files, 395 handlers total
+├── src/main/services/               # 47 services
 ├── src/main/windows/                # 5 window managers
 ├── src/main/utils/                  # 33 utilities
 ├── src/main/issue-trackers/         # Ticket provider adapters (*.tracker.js) + contract
@@ -106,7 +106,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/workflow-fields/    # 14 custom UI fields for workflow nodes
 ├── src/renderer/workflow-triggers/  # 12 trigger types (definition + configurator)
 ├── src/renderer/viewers/            # PDF viewer + 3D (three.js) viewer
-├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (4622 keys each)
+├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (4636 keys each)
 └── src/renderer/utils/              # DOM, color, format, paths, icons, syntax highlighting, editor launch, projectFs (local/remote fs facade), nestedRepos (sub-folder repositories of a folder project and the one picked), focusGuard (keeps the user's focus and caret across a tab update an agent made)
 
 Project Types (Plugin System)
@@ -135,7 +135,7 @@ Remote UI (PWA for mobile)
 | File | Handlers | Key Operations |
 |------|---------:|----------------|
 | `terminal.ipc.js` | 5 | Create PTY (node-pty), input, resize, kill, and respawn a remote (SSH) tab whose connection dropped. A remote project's PTY is resolved in main from its `ssh-remote://` path (`projectTarget` + `SshHostService.ptyLaunch`); closing a remote tab ends its tmux session |
-| `git.ipc.js` | 72 | Status, branches, pull/push/merge/rebase, clone, stash, cherry-pick, revert, tag, blame, worktree, AI commit message, PR description, inline diff. A `projectPath` that is an `ssh-remote://` URI is resolved through `projectTarget` before any handler runs and refused, in that handler's own result shape, when its profile is unknown or it lies outside every registered project; remote worktrees come back as URIs and are never granted; a remote clone runs on the host and never fetches the local GitHub token, the chat Git tab's session summary and per-session overview, and the repositories in the sub-folders of a project folder that is not one (`git-nested-repos`) |
+| `git.ipc.js` | 74 | Status, branches, pull/push/merge/rebase, clone, stash, cherry-pick, revert, tag, blame, worktree (and what one leaves running: its processes stopped, its Compose stacks taken down, `WorktreeCleanupService`), AI commit message, PR description, inline diff. A `projectPath` that is an `ssh-remote://` URI is resolved through `projectTarget` before any handler runs and refused, in that handler's own result shape, when its profile is unknown or it lies outside every registered project; remote worktrees come back as URIs and are never granted; a remote clone runs on the host and never fetches the local GitHub token, the chat Git tab's session summary and per-session overview, and the repositories in the sub-folders of a project folder that is not one (`git-nested-repos`) |
 | `chat.ipc.js` | 28 | Agent SDK streaming sessions, permissions, interrupt, model/effort/permission-mode switching, per-account model access, tab name generation, fork/rewind, skill/agent generation, session recap, MCP server reconnect |
 | `github.ipc.js` | 25 | OAuth Device Flow, workflow runs, PRs, issues, reviews, GitHub Enterprise, repo search |
 | `issue-trackers.ipc.js` | 19 | Ticket tracker providers and connections (connect with a personal API key, test, disconnect; keys go in, only masked forms come out), plus metadata, issue pages, issue detail, the writes (update state / assignee / priority, add a comment, create a ticket in a container), and the session ↔ ticket links (`issue-links:*`) |
@@ -176,7 +176,7 @@ Remote UI (PWA for mobile)
 | `cloud-shared.js` | - | Helpers shared by the three cloud IPC files |
 | `index.js` | - | Orchestrator - registers all handlers |
 
-**Total: 393 IPC handlers across 40 files.**
+**Total: 395 IPC handlers across 40 files.**
 
 ### Services (`src/main/services/`)
 
@@ -226,6 +226,7 @@ Remote UI (PWA for mobile)
 | `CostService.js` | Prices what Claude Code consumed on this machine at API list rates (`src/shared/model-pricing.js`), from the transcripts under `~/.claude/projects`. The transcripts do not record the account, so attribution is rebuilt, most specific first: the account a chat session started on (`ChatService` reports it at `init`), the project's binding, then whichever account held the machine-wide login at that moment, from a timeline `AccountManager.onLiveChange` feeds. That timeline only starts when this service first runs; older work goes to the account live at that point and is reported as `estimatedCost`. Claude Code writes one message several times while it streams, the early copies with a partial `output_tokens`, so every counter keeps its maximum rather than its first value. First scan reads in 4 MB chunks and yields between them; later ones read only the bytes appended since. `getQuotaEstimate` answers who is using a shared account: the weekly percentage counts every person on it and this machine sees only its own spend, but over any stretch the percentage rose by at least that spend divided by the price of 1%. Each pair of recorded readings (`cost/usage-samples.json`, one per `UsageService` fetch) therefore gives a floor on that price, widened by one point for whole-percent rounding; the best floor bounds this machine's share from above and everyone else's from below. It is exact over any stretch where only this machine worked, and is never a guess: with a single reading it says it cannot separate the shares yet. **Automations are priced separately.** A workflow Claude step runs in a throwaway session whose transcript `ChatService.runSinglePrompt` deletes as soon as the step ends, so the scan never holds it; `recordAutomationRun` reads that transcript (and its subagents') just before the deletion and appends one line to `cost/automation-runs.jsonl`, tagged with the workflow, the run and the account the step ran on. Only turns newer than the step count, because a step that resumes a conversation runs in a fork carrying copies of that conversation's turns. The file is append-only JSON Lines, so a torn last line loses that step and nothing else, and nothing ever rewrites it. `getAutomationReport` aggregates it per automation; those steps also feed `spendSeries`, since they are this machine's spend |
 | `ProjectTypeExtensionService.js` | Discovers third-party project types in `~/.claude-terminal/project-types/`. Reads and validates a declarative manifest and hands the renderer inert JSON — it never `require()`s what it finds, in either process. Off by default, per-extension opt-in on top, and it never rejects: a broken extension yields one entry in `problems[]` and nothing else. Design note: `design/project-type-extensions.md` |
 | `AutopilotService.js` | The Autopilot (`design/autopilot.md`, model in `src/shared/autopilot.js`): a pack of agents per project answering what that project's chat sessions are blocked on. It is `ChatService`'s permission observer (`setPermissionObserver`); for a question or a plan, the project's pack (the default pack plus the project's overrides and own agents) names the agent on shift, which runs once through `runSinglePrompt` with no tool that changes the project and the tail of the session's transcript, on the session's account. In ASK its proposal waits for the user on the board's card and in the session; Confirm applies it through `resolvePermission`, the path Control Tower takes. In AUTO the agent applies it itself through the same call, unless a gate (security, auth, secrets, migrations, billing, personal data, data repair: named by the agent or found in the words) or its hourly cap holds it, and then it waits like an ASK one and says why. However the user answers, the answer is compared with the proposal: that is the agent's accuracy, kept per project and agent; after 5 taken unchanged in a row the strip suggests AUTO, never sets it. The rules the user teaches an agent (per project or for every project) go into its prompt beside its instructions. `autopilot.json` holds the packs, the stats, the rules and the log of answers given alone, and latches saving off when unreadable. Chat sessions only: a CLI prompt could only be answered by keystrokes |
+| `WorktreeCleanupService.js` | What a ticket's worktree leaves running once its session is done, stopped before the worktree goes: processes whose working directory is in it (read with `lsof`, TERM then KILL, POSIX only) and Docker Compose projects started from it (by Compose's `working_dir` label; `down --rmi local --remove-orphans`, never `-v`). Refuses the root, the home folder or a parent of it, a remote path, and never touches this app's own process |
 | `FivemService.js` | Re-export (delegated to `src/project-types/fivem`) |
 | `SshHostService.js` | Remote SSH hosts (design: `design/remote-ssh.md`). Owns `remote-hosts.json` (atomic write, `.bak`, `REMOTE_HOSTS_UNREADABLE` on a parse failure, never synced, no free-form ssh option), a pool of up to three channel lanes per profile (a request with no idle lane waits at the host for the first lane that frees up or opens, never in a busy lane's queue; the keepalive pings any idle lane), `resolveAlias()` (`ssh -G` for an ssh_config alias, shown by the profile test), the handshake capabilities (login PATH, git, claude), and the connection state machine broadcast as `ssh-status-changed`. Backoff 1, 2, 4, 8, 16, then 30 s; never retries an auth or host key failure; reads wait for a reconnect within their own timeout, writes fail fast with `reason: 'disconnected'`. Nothing connects at startup |
 
@@ -366,7 +367,7 @@ Base class `State.js`: observable, `subscribe()`, batched notifications via `req
 | `IdleAnimationPauser.js` | Pauses every infinite CSS animation while the window is unfocused. A composited animation forces a compositor frame per vsync and the cost grows with document size - on a 68k-node transcript a single 13px spinner cost ~30% of a core. All perpetual animations here are "still working" indicators, so freezing them while the user is elsewhere changes nothing actionable |
 | `WorkflowSchemaCache.js` | Workflow schema cache |
 | `SessionRecapService.js` | Auto-generated session summaries |
-| `AutopilotCrew.js` | The Autopilot's crew (`design/autopilot.md`): the agents that watch topics and pull requests rather than a prompt, so they run where those live. The Mechanic sends a resting chat session the prompt its Git tab drafts for a pull request that needs it (conflicts, a red check, changes requested, a base to bring in), in the background, one at a time, once per state; a red check the base fails too is said and not sent, read from the base's checks rather than guessed. The Ground crew lands a topic whose pull requests are all merged and whose sessions rest: tickets moved to a Done state, the topic closed, its merged worktrees removed, never forced (one with changes, unpushed commits or a tab outside the topic in it is kept and named). ASK proposes it on the topic's card on the board; AUTO does it within the hourly cap. Reads pull requests through the board's cache (`MoveBoard.refreshOverviews`, `only` the sessions it watches), and reports to main (`crew-record`, `crew-handled`) so stats, trust ladder, the day's log, the cap and the states already settled are the Navigator's |
+| `AutopilotCrew.js` | The Autopilot's crew (`design/autopilot.md`): the agents that watch topics and pull requests rather than a prompt, so they run where those live. The Mechanic sends a resting chat session the prompt its Git tab drafts for a pull request that needs it (conflicts, a red check, changes requested, a base to bring in), in the background, one at a time, once per state; a red check the base fails too is said and not sent, read from the base's checks rather than guessed. The Ground crew closes a topic's finished sessions (their pull requests all done, one merged, at rest), never its pilot: their tickets moved to Done, their tabs closed, then each worktree cleaned (processes stopped, Compose stacks down, never volumes) and removed, never forced, its branch deleted with `git branch -d`. The pilot, once alone and its work done (tickets all done, or its own pull requests merged), is only ever proposed, in AUTO too. ASK proposes on the topic's card on the board, whatever its column; AUTO closes finished sessions within the hourly cap, not over a result unread nor the tab on screen. Reads pull requests through the board's cache (`MoveBoard.refreshOverviews`, `only` the sessions it watches), and reports to main (`crew-record`, `crew-handled`) so stats, trust ladder, the day's log, the cap and the states already settled are the Navigator's |
 | `TicketSessions.js` | A session per ticket: one chat session on one ticket, in its own git worktree (beside the project, on the tracker's branch name or `key-slug`, reused when it exists), inside a topic, with the ticket linked and its brief as first message. How a topic's **pilot** (the session that planned it, `termData.topicRole`, leading its group with a compass) hands the work out: from its Tickets tab, one ticket or all those without a session, sent at once; and from the Tickets screen, into the topic chosen there, brief left in the composer. A session in no topic becomes the pilot of a new one the first time it hands a ticket out. Each session records its `ticketRef`, saved with the tab |
 | `ProjectTypeExtensionLoader.js` | Renderer side of third-party project types. Returns before the IPC call when `projectTypeExtensionsEnabled` is false, so a machine that has never opted in never looks at the directory, and folds every load failure into one Toast rather than a stack of them. Written not to reject: it runs on the boot path |
 | `TerminalSessionService.js` | Session naming, pins, history |
@@ -458,7 +459,7 @@ The dashboard has three sub-views, switched by `_dashViews` and rendered from `D
 ### Internationalization (`src/renderer/i18n/locales/`)
 
 - **Languages:** French (default), English (fallback), Spanish, Indonesian, Simplified Chinese, Brazilian Portuguese (`fr.json`, `en.json`, `es.json`, `id.json`, `zh-CN.json`, `pt-BR.json`)
-- **Keys:** 4622 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
+- **Keys:** 4636 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
 - **Loading:** only `en.json` is bundled eagerly, as the guaranteed-loaded fallback for `t()`; the others are fetched by `initI18n()`
 - **Detection:** auto-detect from `navigator.language`, `DEFAULT_LANGUAGE` is `fr`
 - **Usage:** `t('projects.openFolder')`, `t('key', { count: 5 })`, `data-i18n="..."` for static HTML
@@ -799,7 +800,7 @@ Worker); neither is bundled into the desktop app.
 ## Testing
 
 ```bash
-npm test                    # Run all 342 unit test files (jsdom environment)
+npm test                    # Run all 343 unit test files (jsdom environment)
 npm run test:watch          # Watch mode
 npm run check:docs          # Verify this file and the READMEs still match the tree
 npm run lint                # ESLint (see below)
@@ -808,7 +809,7 @@ npm run test:e2e            # Playwright smoke test against the real Electron ap
 
 ### Unit tests (Jest)
 
-- **Framework:** Jest with jsdom, 342 test files
+- **Framework:** Jest with jsdom, 343 test files
 - **Setup:** `tests/setup.js` mocks `window.electron_nodeModules`, `window.electron_api`, `requestAnimationFrame`
 - **Pattern:** `**/tests/**/*.test.js`
 - **Directories:**
