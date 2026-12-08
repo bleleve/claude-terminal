@@ -96,11 +96,84 @@ function updateTerminal(id, updates) {
 }
 
 /**
+ * How long a closed tab is remembered. Without the trace, an agent that comes
+ * back to a tab the user or another agent closed only gets `Tab not found`,
+ * which it cannot tell apart from a wrong id. Ten minutes covers a wait in
+ * progress and the next few turns of the agent that asked, and keeps the list
+ * short.
+ */
+const CLOSED_TAB_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Recently closed tabs, by tabId: `{ tabId, closedAt, closedBy }`. `closedBy`
+ * is a short code for what closed the tab ('user', 'mcp', 'exit',
+ * 'project-removed'...). The MCP tabs tool turns it into a phrase
+ * (`CLOSED_BY_PHRASES` in resources/mcp-servers/tools/tabs.js) and shows a
+ * code it does not know as is, so a new one needs no change here.
+ * @type {Map<string, { tabId: string, closedAt: string, closedBy: string }>}
+ */
+const closedTabs = new Map();
+
+function pruneClosedTabs(now) {
+  for (const [tabId, trace] of closedTabs) {
+    if (now - Date.parse(trace.closedAt) >= CLOSED_TAB_TTL_MS) closedTabs.delete(tabId);
+  }
+}
+
+/**
+ * The trace of a closed tab, or null once it has expired or was never closed.
+ * @param {string} tabId
+ * @param {number} [now] Injectable clock, for tests.
+ * @returns {{ tabId: string, closedAt: string, closedBy: string }|null}
+ */
+function getClosedTab(tabId, now = Date.now()) {
+  pruneClosedTabs(now);
+  const trace = closedTabs.get(tabId);
+  return trace ? { ...trace } : null;
+}
+
+/**
+ * Every closed tab still remembered, oldest first. Written into tabs.json.
+ * @param {number} [now] Injectable clock, for tests.
+ * @returns {Array<{ tabId: string, closedAt: string, closedBy: string }>}
+ */
+function getClosedTabs(now = Date.now()) {
+  pruneClosedTabs(now);
+  return Array.from(closedTabs.values(), trace => ({ ...trace }));
+}
+
+/** Forget every closed tab. */
+function clearClosedTabs() {
+  closedTabs.clear();
+}
+
+/**
+ * Remember that a tab was closed, and why. A terminal without a tabId is not
+ * an MCP tab (file viewers, type consoles), so there is nothing to remember.
+ * @param {Object|undefined} td Terminal entry data.
+ * @param {string} [closedBy]
+ */
+function recordClosedTab(td, closedBy) {
+  if (!td || !td.tabId) return;
+  const now = Date.now();
+  pruneClosedTabs(now);
+  closedTabs.set(td.tabId, {
+    tabId: td.tabId,
+    closedAt: new Date(now).toISOString(),
+    closedBy: closedBy || 'unknown',
+  });
+}
+
+/**
  * Remove a terminal
  * @param {number} id
+ * @param {{ closedBy?: string }} [opts] - `closedBy`: what closed the tab, kept
+ *   in its trace. Left out, the close is recorded as 'unknown', never as the
+ *   user's: only the user's own gestures may say 'user'.
  */
-function removeTerminal(id) {
+function removeTerminal(id, { closedBy = 'unknown' } = {}) {
   const state = terminalsState.get();
+  recordClosedTab(state.terminals.get(id), closedBy);
   state.terminals.delete(id);
 
   let activeTerminal = state.activeTerminal;
@@ -293,19 +366,44 @@ function tabWaitMatches(td, targetStatuses, now = Date.now()) {
 }
 
 /**
+ * What a wait answers for a watched tab that is no longer there. A closed tab
+ * ends every wait, whatever `targetStatuses` says: it will never reach any of
+ * them, so waiting on would only turn a close into a timeout that reads as a
+ * slow tab. Who closed it and when come from the tab's trace, when there is one.
+ * @param {string} tabId
+ * @returns {{ ok: true, tabId: string, status: 'closed', timedOut: false, closedBy?: string, closedAt?: string }}
+ */
+function closedWaitResult(tabId) {
+  const trace = getClosedTab(tabId);
+  return {
+    ok: true,
+    tabId,
+    status: 'closed',
+    timedOut: false,
+    ...(trace ? { closedBy: trace.closedBy, closedAt: trace.closedAt } : {}),
+  };
+}
+
+/**
  * Block until a tab reaches one of `targetStatuses` (subscribe-based, no poll).
  *
  * A held-back `idle` schedules its own re-evaluation at the end of the grace
  * window, so a tab whose status never changes again still resolves promptly
  * instead of sitting until the caller's timeout.
  *
+ * A tab that disappears during the wait resolves it with status `closed`, and
+ * so does one already closed when the wait starts, as long as its trace is
+ * remembered. An id that is unknown and untraced is an error: a wrong id, or
+ * a tab closed too long ago to say anything about.
+ *
  * @param {string} tabId
  * @param {{ targetStatuses?: string[], timeoutMs?: number }} [opts]
- * @returns {Promise<{ ok: boolean, tabId: string, status?: string, timedOut?: boolean, error?: string }>}
+ * @returns {Promise<{ ok: boolean, tabId: string, status?: string, timedOut?: boolean, error?: string, closedBy?: string, closedAt?: string }>}
  */
 function waitForTabStatus(tabId, { targetStatuses = ['idle', 'awaiting_permission', 'error'], timeoutMs = 60000 } = {}) {
   return new Promise((resolve) => {
     if (!getTerminalByTabId(tabId)) {
+      if (getClosedTab(tabId)) return resolve(closedWaitResult(tabId));
       return resolve({ ok: false, error: `Tab not found: ${tabId}`, tabId });
     }
 
@@ -327,7 +425,7 @@ function waitForTabStatus(tabId, { targetStatuses = ['idle', 'awaiting_permissio
       if (done) return true;
       const current = getTerminalByTabId(tabId);
       if (!current) {
-        finish({ ok: false, error: `Tab closed while waiting: ${tabId}`, tabId });
+        finish(closedWaitResult(tabId));
         return true;
       }
       const m = tabWaitMatches(current.data, targetStatuses);
@@ -350,11 +448,14 @@ function waitForTabStatus(tabId, { targetStatuses = ['idle', 'awaiting_permissio
     unsubscribe = terminalsState.subscribe(() => { evaluate(); });
 
     timer = setTimeout(() => {
+      // State notifications are batched, so the tab may have closed or
+      // matched since the last one: look once more before calling it a timeout.
+      if (evaluate()) return;
       const current = getTerminalByTabId(tabId);
       finish({
         ok: true,
         tabId,
-        status: current ? deriveTabStatus(current.data) : 'done',
+        status: deriveTabStatus(current && current.data),
         timedOut: true,
       });
     }, Math.max(500, Math.min(Number(timeoutMs) || 60000, 10 * 60 * 1000)));
@@ -363,14 +464,27 @@ function waitForTabStatus(tabId, { targetStatuses = ['idle', 'awaiting_permissio
 
 /**
  * Block until ANY of `tabIds` reaches one of `targetStatuses`. First match wins.
+ *
+ * A watched tab that disappears during the wait is a match too, with status
+ * `closed`: skipping it used to leave a wait on tabs that were all closed
+ * sitting until its timeout, which read as slowness. A tab already closed when
+ * the wait starts counts the same way while its trace is remembered. An id
+ * that is unknown and untraced fails the call at once, as it does for
+ * `waitForTabStatus`: it is a wrong id or a tab closed long ago, and either way
+ * the caller is better told now than left waiting on the others.
+ *
  * @param {string[]} tabIds
  * @param {{ targetStatuses?: string[], timeoutMs?: number }} [opts]
- * @returns {Promise<{ ok: boolean, tabId: string|null, status: string|null, timedOut?: boolean, error?: string }>}
+ * @returns {Promise<{ ok: boolean, tabId: string|null, status: string|null, timedOut?: boolean, error?: string, closedBy?: string, closedAt?: string }>}
  */
 function waitForAnyTabStatus(tabIds, { targetStatuses = ['idle', 'awaiting_permission', 'error'], timeoutMs = 60000 } = {}) {
   const ids = Array.isArray(tabIds) ? tabIds.filter(Boolean) : [];
   return new Promise((resolve) => {
     if (!ids.length) return resolve({ ok: false, error: 'No tabIds provided' });
+    const unknown = ids.filter(tid => !getTerminalByTabId(tid) && !getClosedTab(tid));
+    if (unknown.length) {
+      return resolve({ ok: false, error: `Tab not found: ${unknown.join(', ')}`, tabId: unknown[0], status: null });
+    }
 
     let done = false;
     let timer = null;
@@ -391,7 +505,10 @@ function waitForAnyTabStatus(tabIds, { targetStatuses = ['idle', 'awaiting_permi
       let nextSettleAt = null;
       for (const tid of ids) {
         const f = getTerminalByTabId(tid);
-        if (!f) continue;
+        if (!f) {
+          finish(closedWaitResult(tid));
+          return true;
+        }
         const m = tabWaitMatches(f.data, targetStatuses);
         if (m.status !== 'idle') clearTabSend(f.data);
         if (m.matched) {
@@ -411,6 +528,7 @@ function waitForAnyTabStatus(tabIds, { targetStatuses = ['idle', 'awaiting_permi
     unsubscribe = terminalsState.subscribe(() => { evaluate(); });
 
     timer = setTimeout(() => {
+      if (evaluate()) return;
       finish({ ok: true, timedOut: true, status: null, tabId: null });
     }, Math.max(500, Math.min(Number(timeoutMs) || 60000, 10 * 60 * 1000)));
   });
@@ -484,13 +602,14 @@ function getTerminalsForProject(projectIndex) {
  * Kill all terminals for a project
  * @param {number} projectIndex
  * @param {Function} killCallback - Function to call for each terminal to kill
+ * @param {{ closedBy?: string }} [opts] - Why, for each tab's trace (see removeTerminal).
  */
-function killTerminalsForProject(projectIndex, killCallback) {
+function killTerminalsForProject(projectIndex, killCallback, { closedBy = 'unknown' } = {}) {
   const terminals = terminalsState.get().terminals;
   terminals.forEach((term, id) => {
     if (term.projectIndex === projectIndex) {
       if (killCallback) killCallback(id);
-      removeTerminal(id);
+      removeTerminal(id, { closedBy });
     }
   });
 }
@@ -498,11 +617,13 @@ function killTerminalsForProject(projectIndex, killCallback) {
 /**
  * Clear all terminals
  * @param {Function} killCallback - Function to call for each terminal to kill
+ * @param {{ closedBy?: string }} [opts] - Why, for each tab's trace (see removeTerminal).
  */
-function clearAllTerminals(killCallback) {
+function clearAllTerminals(killCallback, { closedBy = 'unknown' } = {}) {
   const terminals = terminalsState.get().terminals;
   terminals.forEach((term, id) => {
     if (killCallback) killCallback(id);
+    recordClosedTab(term, closedBy);
   });
   terminalsState.set({
     terminals: new Map(),
@@ -537,6 +658,10 @@ module.exports = {
   markTabSend,
   clearTabSend,
   tabWaitMatches,
+  CLOSED_TAB_TTL_MS,
+  getClosedTab,
+  getClosedTabs,
+  clearClosedTabs,
   waitForTabStatus,
   waitForAnyTabStatus,
   appendTerminalOutput,

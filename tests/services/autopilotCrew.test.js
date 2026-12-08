@@ -111,7 +111,8 @@ describe('finished sessions', () => {
     const { requestId } = Crew.proposalForTopic('tp1');
     expect(await Crew.confirm(requestId)).toBe(true);
     expect(calls).toEqual(['ticket ENG-12', 'close 2', 'processes /code/acme-eng-12', 'compose /code/acme-eng-12', 'remove /code/acme-eng-12', 'branch feat/41']);
-    expect(TerminalManager.closeTerminal).toHaveBeenCalledWith(2, { background: true });
+    // Said as the Ground crew's in the tab's trace, never as the user's.
+    expect(TerminalManager.closeTerminal).toHaveBeenCalledWith(2, { background: true, closedBy: 'ground-crew' });
     expect(api.git.worktreeRemove).toHaveBeenCalledWith({ projectPath: '/code/acme', worktreePath: '/code/acme-eng-12', force: false });
     expect(api.git.deleteBranch).toHaveBeenCalledWith({ projectPath: '/code/acme', branch: 'feat/41', force: false });
     expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith({ projectId: 'p1', agentId: 'ground-crew', outcome: 'unchanged', key: requestId });
