@@ -264,6 +264,8 @@ let _lastBadge = null;
 
 /** The count on the Dashboard tab and the dock: cards waiting on the user. */
 function updateBadges(cards = currentCards()) {
+  // The sidebar's companion says the same, and more than the count: before the early return.
+  require('./SidebarCompanion').update(cards);
   const count = moveCount(cards);
   if (count === _lastBadge) return count;
   _lastBadge = count;
@@ -309,6 +311,8 @@ function _reset() {
 module.exports = {
   mount,
   boardHtml,
+  reasonText,
+  reveal,
   refreshOverviews,
   overviewOf,
   updateBadges,

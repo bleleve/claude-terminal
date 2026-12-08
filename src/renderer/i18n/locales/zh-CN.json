@@ -4665,6 +4665,11 @@
     "rateLimitWarning": "GitHub API：{remaining} 剩余调用（在 {minutes}min 中重置）",
     "rateLimitExhausted": "已达到 GitHub API 速率限制。复位于 {time}。"
   },
+  "sidebarCompanion": {
+    "working": "工作中的代理：{count}",
+    "openBoard": "打开看板",
+    "openTop": "打开此标签页"
+  },
   "autopilot": {
     "title": "Autopilot",
     "agent": "代理",

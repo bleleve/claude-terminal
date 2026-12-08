@@ -4665,6 +4665,11 @@
     "rateLimitWarning": "GitHub API: tersisa {remaining} pemanggilan (diatur ulang dalam {minutes} menit)",
     "rateLimitExhausted": "Batas laju GitHub API tercapai. Diatur ulang pada {time}."
   },
+  "sidebarCompanion": {
+    "working": "Agen bekerja: {count}",
+    "openBoard": "Buka papan",
+    "openTop": "Buka tab ini"
+  },
   "autopilot": {
     "title": "Autopilot",
     "agent": "Agen",
