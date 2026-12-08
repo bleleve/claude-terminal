@@ -3,8 +3,9 @@
  * figure of the dashboard's week.
  *
  * A session waits when it is blocked on the user: a plan to approve, a
- * question, a permission, a CLI waiting for an answer (the reasons the
- * "your move" board calls blocking, services/dashboard/moves.js). A result
+ * question, something only the user can do, a permission, a CLI waiting
+ * for an answer (the reasons the "your move" board calls blocking,
+ * services/dashboard/moves.js). A result
  * nobody has read is not counted: nothing is stuck on it. Nor is an error:
  * that session stopped, it does not wait.
  *
@@ -25,7 +26,7 @@
 const { sessionMove } = require('./moves');
 const { weekStart, dayKey, DAY_MS } = require('./briefing');
 
-const BLOCKING = ['plan', 'question', 'permission', 'input'];
+const BLOCKING = ['plan', 'question', 'action', 'permission', 'input'];
 const SUSPEND_GAP_MS = 5 * 60 * 1000;
 const KEEP_DAYS = 120;
 
