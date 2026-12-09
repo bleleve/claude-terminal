@@ -4035,6 +4035,24 @@ if (btnNewTerminal && sessionAddMenu) {
   btnNewTerminal.onclick = (e) => {
     e.stopPropagation();
     if (sessionAddMenu.style.display !== 'none') { closeSessionAddMenu(); return; }
+    // With a topic open, a new session goes in it, or outside any topic.
+    const openTopic = TerminalManager.openTopicInfo();
+    const inTopic = sessionAddMenu.querySelector('[data-session-action="claude-topic"]');
+    if (inTopic) {
+      inTopic.hidden = !openTopic;
+      inTopic.dataset.topicId = openTopic?.id || '';
+      if (openTopic) inTopic.querySelector('.session-add-topic-label').textContent = t('terminals.newSessionInTopic', { name: openTopic.name });
+    }
+    const plainLabel = sessionAddMenu.querySelector('[data-session-action="claude"] span');
+    if (plainLabel) plainLabel.textContent = t(openTopic ? 'terminals.newSessionOutsideTopics' : 'terminals.newClaudeSession');
+    const termInTopic = sessionAddMenu.querySelector('[data-session-action="terminal-topic"]');
+    if (termInTopic) {
+      termInTopic.hidden = !openTopic;
+      termInTopic.dataset.topicId = openTopic?.id || '';
+      if (openTopic) termInTopic.querySelector('.session-add-topic-label').textContent = t('terminals.newTerminalInTopic', { name: openTopic.name });
+    }
+    const termLabel = sessionAddMenu.querySelector('[data-session-action="terminal"] span');
+    if (termLabel) termLabel.textContent = t(openTopic ? 'terminals.newTerminalOutsideTopics' : 'projects.basicTerminal');
     const rect = btnNewTerminal.getBoundingClientRect();
     sessionAddMenu.style.display = 'block';
     sessionAddMenu.style.top = `${rect.bottom + 4}px`;
@@ -4049,7 +4067,14 @@ if (btnNewTerminal && sessionAddMenu) {
     const project = getCurrentProjectFromBar();
     if (!project) return;
     switch (item.dataset.sessionAction) {
+      case 'claude-topic': if (!TerminalManager.newSessionInTopic(item.dataset.topicId)) createTerminalForProject(project); break;
       case 'claude': createTerminalForProject(project); break;
+      case 'terminal-topic': {
+        const topic = TerminalManager.listTopics().find(tp => tp.id === item.dataset.topicId);
+        const { tabIds: _tabIds, ...stored } = topic || {};
+        TerminalManager.createTerminal(project, { runClaude: false, ...(topic ? { topic: stored } : {}) });
+        break;
+      }
       case 'terminal': createBasicTerminalForProject(project); break;
       case 'search': showSessionsModal(project); break;
     }

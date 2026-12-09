@@ -60,6 +60,10 @@ const projectFs = require('../../utils/projectFs');
 const { showContextMenu } = require('./ContextMenu');
 const { showConfirm, showPrompt } = require('./Modal');
 const tabTopics = require('./terminal/topics');
+/** The group of the sessions outside any topic, on the topics bar. */
+const NO_TOPIC = '__no-topic__';
+/** How many conversations keep the topic they were in (session-topics.json). */
+const SESSION_TOPICS_MAX = 1000;
 const { topicActivity } = require('../../services/dashboard/moves');
 const ContextPromptService = require('../../services/ContextPromptService');
 const { registerOsc52Handler } = require('./terminal/osc52');
@@ -226,7 +230,7 @@ class TerminalManager extends BaseComponent {
     // A group's chip says what its sessions are doing, folded or not: a
     // session starting, finishing or asking changes it (State notifies once
     // per frame).
-    terminalsState.subscribe(() => this._repaintTopicChips());
+    terminalsState.subscribe(() => { this._repaintTopicChips(); this._markUnseenResults(); });
     this._callbacks = {
       onNotification: null,
       onRenderProjects: null,
@@ -1469,7 +1473,6 @@ class TerminalManager extends BaseComponent {
 
   _startRenameTab(id) {
     const self = this;
-    // On the topic row, the copy is what the user sees: rename there.
     const tab = this._shownTabEl(id);
     const nameSpan = tab.querySelector('.tab-name');
     const termData = getTerminal(id);
@@ -1584,11 +1587,11 @@ class TerminalManager extends BaseComponent {
   // whole of creating it, and its last tab leaving or closing is the whole of
   // deleting it.
   //
-  // In the tab bar a topic is drawn the way Chrome draws a tab group: its tabs
-  // side by side, a label in its colour ahead of them and a line of that colour
-  // under them. The label is the one element in the bar that is not a tab, so
-  // everything here that walks the bar skips it, and it is redrawn from the
-  // tabs by _refreshTopicGroups() rather than kept up to date in place.
+  // Topics have a bar of their own above the sessions bar: a chip per topic
+  // and one for the sessions outside any, redrawn from the tabs by
+  // _refreshTopicGroups() rather than kept up to date in place. The sessions
+  // bar shows the open group. A conversation's topic outlives its tab
+  // (session-topics.json): resuming it puts it back in that topic.
 
   /**
    * Put a tab in a topic, or take it out with `null`. Refused for a tab that
@@ -1621,6 +1624,7 @@ class TerminalManager extends BaseComponent {
 
     // A role is in a topic: a tab that changes topic, or leaves it, drops it.
     updateTerminal(id, prev?.id === next?.id ? { topic: next } : { topic: next, topicRole: null });
+    if (!next && prev) this._rememberSessionTopic(getTerminal(id));
     this._refreshTopicGroups();
     const TerminalSessionService = require('../../services/TerminalSessionService');
     TerminalSessionService.saveTerminalSessions();
@@ -1628,25 +1632,26 @@ class TerminalManager extends BaseComponent {
   }
 
   /**
-   * Redraw the topic groups from the tabs.
+   * Redraw the topics bar from the tabs.
    *
-   * The bar holds one chip per topic and the sessions outside any topic; the
-   * sessions of the open topic, the one the active tab belongs to, are on a
-   * row of their own under the bar, the pilot pinned at its head
-   * (_renderTopicRow). A topic's tabs stay in the bar, hidden: every tab
-   * element lives in #terminals-tabs, and the code that orders, saves, filters
-   * and splits tabs reads them there.
+   * Topics sit on a bar of their own above the sessions bar (#topic-bar): one
+   * chip per topic, then a "No topic" chip for the sessions outside any. The
+   * sessions bar shows the open group only, the active tab's: a topic's
+   * sessions, its pilot first, or the sessions outside any topic; pinned tabs
+   * show whatever is open. With no topic at all the topics bar is not drawn
+   * and the sessions bar shows every session, as it did before topics.
    *
-   * First the topic's tabs are pulled together behind the first one (pinned
-   * tabs excepted, as in a browser), the pilot ahead of the others, then a
-   * chip is put ahead of each run of visible tabs. Cheap enough to run after
-   * anything that adds, removes, moves or hides a tab, or changes the active
-   * one's topic.
+   * Every tab element stays in #terminals-tabs, where the code that orders,
+   * saves, filters and splits tabs reads it: a tab of another group is only
+   * hidden (`out-of-group`). A topic's tabs are still pulled together behind
+   * the first one (pinned tabs excepted, as in a browser), the pilot ahead of
+   * the others, so the bar's order is the topics' order. Cheap enough to run
+   * after anything that adds, removes, moves or hides a tab, or changes the
+   * active one's group.
    */
   _refreshTopicGroups() {
     const bar = document.getElementById('terminals-tabs');
     if (!bar) return;
-    bar.querySelectorAll('.tab-group-label').forEach(el => el.remove());
     const topicOf = (tab) => {
       if (tab.classList.contains('pinned-tab')) return null;
       return tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic);
@@ -1662,68 +1667,177 @@ class TerminalManager extends BaseComponent {
       last.set(topic.id, tab);
     }
 
-    // The pilot leads its group: first on its row, before the sessions it hands tickets to.
+    // The pilot leads its group, before the sessions it hands tickets to.
     for (const topicId of last.keys()) {
       const tabs = Array.from(bar.querySelectorAll('.terminal-tab')).filter(tab => topicOf(tab)?.id === topicId);
       const pilot = tabs.find(tab => getTerminal(this._resolveTabId(tab.dataset.id))?.topicRole === 'pilot');
       if (pilot && tabs[0] !== pilot) bar.insertBefore(pilot, tabs[0]);
     }
 
-    // A tab hidden by the project filter does not get a chip of its own: the
-    // chips are what the user sees.
-    const visible = Array.from(bar.querySelectorAll('.terminal-tab')).filter(tab => tab.style.display !== 'none');
-    const openId = this._openTopicId();
-    const topicsById = new Map(this.listTopics().map(tp => [tp.id, tp]));
-    for (const tab of Array.from(bar.querySelectorAll('.terminal-tab'))) {
-      tab.classList.remove('in-topic', 'topic-last', 'topic-collapsed');
-      delete tab.dataset.topicColor;
-      this._markPilot(tab, !!topicOf(tab) && getTerminal(this._resolveTabId(tab.dataset.id))?.topicRole === 'pilot');
-    }
-    let runId = null;
-    for (const tab of visible) {
+    // The groups as the user sees them: a tab hidden by the project filter
+    // counts in none, a pinned tab in none either.
+    const tabs = Array.from(bar.querySelectorAll('.terminal-tab'));
+    const groups = new Map();
+    for (const tab of tabs) {
+      if (tab.style.display === 'none' || tab.classList.contains('pinned-tab')) continue;
       const topic = topicOf(tab);
-      if (!topic) { runId = null; continue; }
-      tab.classList.add('in-topic');
-      tab.dataset.topicColor = topic.color || '';
-      if (runId === topic.id) continue;
-      runId = topic.id;
-      const open = topic.id === openId;
-      const label = document.createElement('div');
-      label.className = `tab-group-label${open ? ' open' : ''}`;
-      label.dataset.topicId = topic.id;
-      label.dataset.topicColor = topic.color || '';
-      const chip = document.createElement('span');
-      chip.className = 'topic-chip';
-      const name = document.createElement('span');
-      name.className = 'topic-chip-name';
-      name.textContent = topic.name;
-      const count = document.createElement('span');
-      count.className = 'topic-chip-count';
-      // What its sessions are doing, inside the chip (_paintTopicChip).
-      const state = document.createElement('span');
-      state.className = 'topic-chip-state';
-      chip.append(name, count, state);
-      label.appendChild(chip);
-      this._paintTopicChip(label, topicsById.get(topic.id) || { ...topic, tabIds: [] });
-      label.setAttribute('role', 'button');
-      label.tabIndex = 0;
-      label.setAttribute('aria-expanded', String(open));
-      label.onclick = (e) => { e.stopPropagation(); this.openTopic(topic.id); };
-      label.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.openTopic(topic.id); }
-      };
-      label.oncontextmenu = (e) => this._showTopicGroupMenu(e, topic.id);
-      // The chip carries its whole group, as in Chrome (_moveGroup); a tab
-      // dropped on it joins the topic.
-      label.draggable = true;
-      label.ondragstart = (ev) => this._startGroupDrag(ev, topic.id, label);
-      label.ondragend = () => this._endGroupDrag();
-      label.ondragover = (ev) => { if (!this._tabDragOverChip(ev, label)) this._groupDragOver(ev, label); };
-      label.ondragleave = () => label.classList.remove('drag-over-left', 'drag-over-right', 'drop-into');
-      label.ondrop = (ev) => { if (!this._tabDropOnChip(ev, label)) this._groupDrop(ev, label); };
-      bar.insertBefore(label, tab);
+      const key = topic ? topic.id : NO_TOPIC;
+      if (!groups.has(key)) groups.set(key, { topic, tabIds: [] });
+      groups.get(key).tabIds.push(this._resolveTabId(tab.dataset.id));
     }
-    this._renderTopicRow(openId);
+    const hasTopics = [...groups.keys()].some(key => key !== NO_TOPIC);
+
+    // The open group is the active tab's. A pinned active tab, or one the
+    // filter hides, keeps the group that was open, else the first there is.
+    const activeEl = bar.querySelector(`.terminal-tab[data-id="${getActiveTerminal()}"]`);
+    let openKey = activeEl && activeEl.style.display !== 'none' && !activeEl.classList.contains('pinned-tab')
+      ? (topicOf(activeEl)?.id || NO_TOPIC)
+      : null;
+    if (openKey == null || !groups.has(openKey)) {
+      openKey = groups.has(this._openGroupKey) ? this._openGroupKey : (groups.keys().next().value ?? NO_TOPIC);
+    }
+    this._openGroupKey = openKey;
+
+    for (const tab of tabs) {
+      tab.classList.remove('in-topic', 'topic-last', 'topic-collapsed', 'out-of-group');
+      delete tab.dataset.topicColor;
+      const topic = topicOf(tab);
+      this._markPilot(tab, !!topic && getTerminal(this._resolveTabId(tab.dataset.id))?.topicRole === 'pilot');
+      if (topic) {
+        tab.classList.add('in-topic');
+        tab.dataset.topicColor = topic.color || '';
+      }
+      if (hasTopics && !tab.classList.contains('pinned-tab') && (topic?.id || NO_TOPIC) !== openKey) tab.classList.add('out-of-group');
+    }
+    this._renderTopicBar(hasTopics ? groups : null, openKey);
+  }
+
+  /**
+   * The topics bar: a chip per topic, then the sessions outside any. Hidden
+   * when there is no topic. The sessions bar below takes the open group's
+   * surface, which the open chip comes down to: a folder tab over its contents.
+   * @param {Map<string, { topic: Object|null, tabIds: Array }>|null} groups
+   * @param {string} openKey a topic id, or NO_TOPIC
+   */
+  _renderTopicBar(groups, openKey) {
+    const topicBar = document.getElementById('topic-bar');
+    const row = document.querySelector('.terminals-tabs-row');
+    if (!groups) {
+      if (topicBar) { topicBar.hidden = true; topicBar.replaceChildren(); }
+      document.body.classList.remove('has-topic-bar');
+      row?.classList.remove('topic-open', 'no-topic-open');
+      if (row) delete row.dataset.topicColor;
+      return;
+    }
+    if (topicBar) {
+      const topicsById = new Map(this.listTopics().map(tp => [tp.id, tp]));
+      const chips = [];
+      for (const [key, group] of groups) {
+        if (key === NO_TOPIC) continue;
+        chips.push(this._topicLabel(group.topic, key === openKey, topicsById.get(key) || { ...group.topic, tabIds: group.tabIds }));
+      }
+      if (groups.has(NO_TOPIC)) {
+        const sep = document.createElement('span');
+        sep.className = 'topic-bar-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        chips.push(sep, this._noTopicLabel(openKey === NO_TOPIC, groups.get(NO_TOPIC).tabIds));
+      }
+      topicBar.replaceChildren(...chips);
+      topicBar.hidden = false;
+    }
+    document.body.classList.add('has-topic-bar');
+    if (row) {
+      const open = openKey === NO_TOPIC ? null : groups.get(openKey)?.topic;
+      row.classList.toggle('topic-open', !!open);
+      row.classList.toggle('no-topic-open', !open);
+      if (open) row.dataset.topicColor = open.color || '';
+      else delete row.dataset.topicColor;
+    }
+    this._alignTopicBar();
+  }
+
+  /** A topic's chip on the topics bar, with what it does on click, menu and drag. */
+  _topicLabel(topic, open, paintTopic) {
+    const label = document.createElement('div');
+    label.className = `tab-group-label${open ? ' open' : ''}`;
+    label.dataset.topicId = topic.id;
+    label.dataset.topicColor = topic.color || '';
+    label.appendChild(this._chipEl(topic.name));
+    this._paintTopicChip(label, paintTopic);
+    label.setAttribute('role', 'tab');
+    label.setAttribute('aria-selected', String(open));
+    label.tabIndex = 0;
+    label.onclick = (e) => { e.stopPropagation(); this.openTopic(topic.id); };
+    label.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.openTopic(topic.id); }
+    };
+    label.oncontextmenu = (e) => this._showTopicGroupMenu(e, topic.id);
+    // The chip carries its whole group, as in Chrome (_moveGroup); a tab
+    // dropped on it joins the topic.
+    label.draggable = true;
+    label.ondragstart = (ev) => this._startGroupDrag(ev, topic.id, label);
+    label.ondragend = () => this._endGroupDrag();
+    label.ondragover = (ev) => { if (!this._tabDragOverChip(ev, label)) this._groupDragOver(ev, label); };
+    label.ondragleave = () => label.classList.remove('drag-over-left', 'drag-over-right', 'drop-into');
+    label.ondrop = (ev) => { if (!this._tabDropOnChip(ev, label)) this._groupDrop(ev, label); };
+    return label;
+  }
+
+  /** The chip of the sessions outside any topic: a tab dropped on it leaves its topic. */
+  _noTopicLabel(open, tabIds) {
+    const label = document.createElement('div');
+    label.className = `tab-group-label no-topic${open ? ' open' : ''}`;
+    label.dataset.group = 'none';
+    label.appendChild(this._chipEl(t('topics.noTopic')));
+    this._paintTopicChip(label, { id: NO_TOPIC, name: t('topics.noTopic'), tabIds });
+    label.setAttribute('role', 'tab');
+    label.setAttribute('aria-selected', String(open));
+    label.tabIndex = 0;
+    label.onclick = (e) => { e.stopPropagation(); this.openNoTopic(); };
+    label.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.openNoTopic(); }
+    };
+    label.ondragover = (ev) => { this._tabDragOverChip(ev, label); };
+    label.ondragleave = () => label.classList.remove('drop-into');
+    label.ondrop = (ev) => { this._tabDropOnChip(ev, label); };
+    return label;
+  }
+
+  /** A chip's inside: the name, the session count, then what the sessions are doing. */
+  _chipEl(name) {
+    const chip = document.createElement('span');
+    chip.className = 'topic-chip';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'topic-chip-name';
+    nameEl.textContent = name;
+    const count = document.createElement('span');
+    count.className = 'topic-chip-count';
+    // What its sessions are doing, inside the chip (_paintTopicChip).
+    const state = document.createElement('span');
+    state.className = 'topic-chip-state';
+    chip.append(nameEl, count, state);
+    return chip;
+  }
+
+  /**
+   * Start the topics bar's chips over the first session of the bar below,
+   * not over the + button ahead of it. Measured on the next frame, once the
+   * bars are laid out anyway, rather than forcing a layout mid-refresh.
+   */
+  _alignTopicBar() {
+    if (this._alignBarFrame) return;
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+    this._alignBarFrame = raf(() => {
+      this._alignBarFrame = null;
+      const topicBar = document.getElementById('topic-bar');
+      const bar = document.getElementById('terminals-tabs');
+      if (!topicBar || topicBar.hidden || !bar) return;
+      const start = bar.getBoundingClientRect().left + (parseFloat(getComputedStyle(bar).paddingLeft) || 0);
+      const indent = Math.round(start - topicBar.getBoundingClientRect().left);
+      if (indent > 0 && topicBar.style.getPropertyValue('--topic-bar-indent') !== `${indent}px`) {
+        topicBar.style.setProperty('--topic-bar-indent', `${indent}px`);
+      }
+    });
   }
 
   /** The open topic: the one the active tab belongs to, if any. */
@@ -1731,89 +1845,30 @@ class TerminalManager extends BaseComponent {
     return tabTopics.normalizeTopic(getTerminal(getActiveTerminal())?.topic)?.id || null;
   }
 
-  /**
-   * The open topic's sessions on the row under the bar, the pilot first and
-   * pinned to its left edge as the row scrolls. Each is a copy of its tab in
-   * the bar (which stays there, hidden): a click, a close, a right click or a
-   * double click on its name act on the real tab, and the copy is redrawn
-   * from it whenever it changes (status, name, attention), so it never says
-   * something the tab does not.
-   * @param {string|null} topicId
-   */
-  _renderTopicRow(topicId) {
-    const row = document.getElementById('topic-session-row');
-    if (!row) return;
-    this._rowObserver?.disconnect();
-    this._rowTopicId = topicId;
+  /** The topic the sessions bar shows, for the + menu: `{ id, name, color }` or null. */
+  openTopicInfo() {
+    if (!document.body.classList.contains('has-topic-bar') || !this._openGroupKey || this._openGroupKey === NO_TOPIC) return null;
+    const topic = this.listTopics().find(tp => tp.id === this._openGroupKey);
+    if (!topic) return null;
+    const { tabIds: _tabIds, ...stored } = topic;
+    return stored;
+  }
+
+  /** Open the sessions outside any topic, on the one last used among them. */
+  openNoTopic() {
     const bar = document.getElementById('terminals-tabs');
-    const tabs = topicId && bar
-      ? Array.from(bar.querySelectorAll('.terminal-tab')).filter(tab => tab.style.display !== 'none'
-        && !tab.classList.contains('pinned-tab')
-        && tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic)?.id === topicId)
-      : [];
-    if (!tabs.length) {
-      row.hidden = true;
-      row.replaceChildren();
-      delete row.dataset.topicColor;
-      document.body.classList.remove('has-topic-row');
-      return;
-    }
-    row.hidden = false;
-    document.body.classList.add('has-topic-row');
-    row.dataset.topicColor = tabs[0].dataset.topicColor || '';
-    row.replaceChildren(...tabs.map(tab => this._rowCopy(tab)));
-    if (typeof MutationObserver === 'undefined') return;
-    this._rowObserver = new MutationObserver((records) => {
-      const changed = new Set();
-      for (const rec of records) {
-        const node = rec.target.nodeType === 1 ? rec.target : rec.target.parentElement;
-        const tab = node?.closest?.('.terminal-tab[data-id]');
-        if (tab) changed.add(tab);
-      }
-      for (const tab of changed) {
-        const copy = Array.from(row.children).find(el => el.dataset.proxyId === tab.dataset.id);
-        // Not over a rename typed in the copy.
-        if (copy && !copy.querySelector('.tab-name-input')) copy.replaceWith(this._rowCopy(tab));
-      }
-    });
-    for (const tab of tabs) {
-      this._rowObserver.observe(tab, { attributes: true, attributeFilter: ['class', 'title'], childList: true, subtree: true, characterData: true });
-    }
-    row.querySelector('.terminal-tab.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    const loose = Array.from(bar?.querySelectorAll('.terminal-tab') || [])
+      .filter(tab => tab.style.display !== 'none' && !tab.classList.contains('pinned-tab') && !tab.classList.contains('in-topic'))
+      .map(tab => this._resolveTabId(tab.dataset.id));
+    if (!loose.length) return false;
+    const remembered = this._topicLastTab?.get(NO_TOPIC);
+    this.setActiveTerminal(loose.find(id => String(id) === String(remembered)) ?? loose[0]);
+    return true;
   }
 
-  /** A row copy of a tab in the bar, acting on it. */
-  _rowCopy(tab) {
-    const id = this._resolveTabId(tab.dataset.id);
-    const copy = tab.cloneNode(true);
-    // No data-id: every lookup of a tab by id finds the one in the bar.
-    copy.removeAttribute('data-id');
-    copy.removeAttribute('id');
-    copy.dataset.proxyId = tab.dataset.id;
-    copy.classList.remove('in-topic', 'topic-last', 'topic-collapsed', 'dragging', 'drag-over-left', 'drag-over-right');
-    copy.classList.add('topic-row-tab');
-    copy.style.display = '';
-    copy.draggable = false;
-    copy.onclick = (e) => {
-      if (e.target.closest('.tab-close')) {
-        e.stopPropagation();
-        tab.querySelector('.tab-close')?.click();
-        return;
-      }
-      if (e.target.closest('.tab-name-input') || e.target.closest('.tab-mode-toggle')) return;
-      this.setActiveTerminal(id);
-    };
-    copy.oncontextmenu = (e) => this._showTabContextMenu(e, id);
-    const name = copy.querySelector('.tab-name');
-    if (name) name.ondblclick = (e) => { e.stopPropagation(); this._startRenameTab(id); };
-    return copy;
-  }
-
-  /** The element a tab is seen as: its copy on the topic row, or itself in the bar. */
+  /** The element a tab is seen as: the tab itself, in the sessions bar. */
   _shownTabEl(id) {
-    const row = document.getElementById('topic-session-row');
-    const copy = row && !row.hidden ? Array.from(row.children).find(el => el.dataset.proxyId === String(id)) : null;
-    return copy || document.querySelector(`.terminal-tab[data-id="${id}"]`);
+    return document.querySelector(`#terminals-tabs .terminal-tab[data-id="${id}"]`) || document.querySelector(`.terminal-tab[data-id="${id}"]`);
   }
 
   /** A tab dragged over a chip: it will join that topic. */
@@ -1829,16 +1884,18 @@ class TerminalManager extends BaseComponent {
     if (!this._draggedTab || this._draggedGroup) return false;
     e.preventDefault();
     label.classList.remove('drop-into');
+    const id = this._resolveTabId(this._draggedTab.dataset.id);
+    if (label.dataset.group === 'none') { this.setTabTopic(id, null); return true; }
     const topic = this.listTopics().find(tp => tp.id === label.dataset.topicId);
-    if (topic) this.setTabTopic(this._resolveTabId(this._draggedTab.dataset.id), { id: topic.id, name: topic.name, color: topic.color });
+    if (topic) this.setTabTopic(id, { id: topic.id, name: topic.name, color: topic.color });
     return true;
   }
 
   /**
    * Write in a group's chip what its sessions are doing: how many there are,
-   * then a dot while one works, a dot for a result nobody has read, and a
-   * badge counting those waiting on the user, red when one failed (the
-   * dashboard badge's colours). The same reading as the board's
+   * then one mark for what matters most (the blinking mark of a tab waiting
+   * on the user, red when one failed; else a ring for a result nobody has
+   * read; else a dot while one works). The same reading as the board's
    * (dashboard/moves.js topicActivity). Only touches the label when that
    * changed, since it runs on every change to the tabs.
    * @param {HTMLElement} label a `.tab-group-label`
@@ -1846,18 +1903,23 @@ class TerminalManager extends BaseComponent {
    */
   _paintTopicChip(label, topic) {
     const a = topicActivity(terminalsState.get().terminals, topic.tabIds);
-    const sig = `${topic.name}|${a.sessions}|${a.waiting}|${a.error}|${a.working}|${a.unread}`;
+    const sig = `${topic.name}|${topic.tabIds.length}|${a.sessions}|${a.waiting}|${a.error}|${a.working}|${a.unread}`;
     if (label.dataset.activity === sig) return;
     label.dataset.activity = sig;
     const count = label.querySelector('.topic-chip-count');
-    if (count) count.textContent = String(a.sessions);
+    // Every tab of the group, plain terminals too: what the sessions bar shows.
+    const shown = topic.tabIds.length;
+    if (count) count.textContent = String(shown);
+    // One mark, the one that matters most: something waits on the user (the
+    // blinking mark of a tab waiting on a question, red when one failed),
+    // else a result nobody has read, else a session at work, else nothing.
+    // The tooltip keeps the count of each.
     const state = label.querySelector('.topic-chip-state');
     if (state) {
-      state.innerHTML = [
-        a.working ? '<span class="topic-state-working"></span>' : '',
-        a.unread ? '<span class="topic-state-unread"></span>' : '',
-        a.waiting ? `<span class="topic-state-waiting${a.error ? ' error' : ''}">${a.waiting}</span>` : '',
-      ].join('');
+      state.innerHTML = a.waiting ? `<span class="topic-state-waiting${a.error ? ' error' : ''}"></span>`
+        : a.unread ? '<span class="topic-state-unread"></span>'
+          : a.working ? '<span class="topic-state-working"></span>'
+            : '';
       state.hidden = !state.innerHTML;
     }
     const summary = [
@@ -1866,34 +1928,51 @@ class TerminalManager extends BaseComponent {
       a.working ? t('tabs.topicGroupWorking', { count: a.working }) : null,
       a.unread ? t('tabs.topicGroupUnread', { count: a.unread }) : null,
     ].filter(Boolean).join(' · ');
-    label.title = `${t('tabs.topicGroupTooltip', { name: topic.name })}\n${summary}`;
+    label.title = `${topic.id === NO_TOPIC ? t('topics.noTopicTooltip') : t('tabs.topicGroupTooltip', { name: topic.name })}\n${summary}`;
     label.setAttribute('aria-label', `${topic.name}, ${summary}`);
+  }
+
+  /**
+   * A session that finished while the user was elsewhere shows it on its own
+   * tab, the way its topic's chip does: its dot becomes a ring until the tab
+   * is seen (unseenResultAt). Only touches a tab whose mark changed.
+   */
+  _markUnseenResults() {
+    const { terminals } = terminalsState.get();
+    for (const tab of document.querySelectorAll('#terminals-tabs .terminal-tab')) {
+      const unseen = !!terminals.get(this._resolveTabId(tab.dataset.id))?.unseenResultAt;
+      if (tab.classList.contains('unseen-result') !== unseen) tab.classList.toggle('unseen-result', unseen);
+    }
   }
 
   /** Repaint every group label from the tabs, on any change to them. */
   _repaintTopicChips() {
-    const labels = document.querySelectorAll('#terminals-tabs .tab-group-label');
+    const labels = document.querySelectorAll('#topic-bar .tab-group-label');
     if (!labels.length) return;
     const topicsById = new Map(this.listTopics().map(tp => [tp.id, tp]));
     for (const label of labels) {
+      if (label.dataset.group === 'none') {
+        const loose = Array.from(document.querySelectorAll('#terminals-tabs .terminal-tab'))
+          .filter(tab => tab.style.display !== 'none' && !tab.classList.contains('pinned-tab') && !tab.classList.contains('in-topic'))
+          .map(tab => this._resolveTabId(tab.dataset.id));
+        this._paintTopicChip(label, { id: NO_TOPIC, name: t('topics.noTopic'), tabIds: loose });
+        continue;
+      }
       const topic = topicsById.get(label.dataset.topicId);
       if (topic) this._paintTopicChip(label, topic);
     }
   }
 
-  /** The wings before a pilot's name, with what it means on hover. */
+  /**
+   * Mark a tab as its topic's pilot: bold, set apart from the sessions it runs
+   * (terminal.css), and said to assistive tech. Drops the wings older builds
+   * put before its name.
+   */
   _markPilot(tab, on) {
-    const mark = tab.querySelector('.tab-pilot-mark');
+    tab.querySelector('.tab-pilot-mark')?.remove();
     tab.classList.toggle('topic-pilot', on);
-    if (!on) { mark?.remove(); return; }
-    if (mark) return;
-    const el = document.createElement('span');
-    el.className = 'tab-pilot-mark';
-    el.title = t('topics.pilot');
-    el.setAttribute('aria-label', t('topics.pilot'));
-    el.innerHTML = tabTopics.PILOT_ICON;
-    const name = tab.querySelector('.tab-name');
-    tab.insertBefore(el, name || tab.firstChild);
+    if (on) tab.setAttribute('aria-description', t('topics.pilot'));
+    else tab.removeAttribute('aria-description');
   }
 
   /**
@@ -1905,7 +1984,8 @@ class TerminalManager extends BaseComponent {
   setTopicPilot(id, { restore = false } = {}) {
     const td = getTerminal(id);
     const topic = tabTopics.normalizeTopic(td?.topic);
-    if (!topic) return false;
+    // A plain terminal runs nothing: only a Claude session pilots.
+    if (!topic || !tabTopics.isClaudeSession(td)) return false;
     for (const tabId of this.listTopics().find(tp => tp.id === topic.id)?.tabIds || []) {
       if (String(tabId) !== String(id) && getTerminal(tabId)?.topicRole === 'pilot') updateTerminal(tabId, { topicRole: null });
     }
@@ -1952,26 +2032,13 @@ class TerminalManager extends BaseComponent {
   }
 
   /**
-   * A tab was dropped somewhere in the bar: it joins the group it landed in, or
-   * leaves the one it was dragged out of (terminal/topics.js topicAfterDrop).
+   * A tab was dropped somewhere in the sessions bar. With the topics on a bar
+   * of their own, the sessions bar holds one group at a time, so a drop there
+   * only reorders it: a tab changes topic on a chip (_tabDropOnChip).
    */
   _applyDropToTopic(tabEl) {
-    const id = this._resolveTabId(tabEl?.dataset.id);
-    if (id == null) return;
-    const shown = (el) => el.classList.contains('terminal-tab') && el.style.display !== 'none' && !el.classList.contains('in-topic');
-    const neighbour = (step) => {
-      let el = tabEl[step];
-      while (el && !shown(el)) el = el[step];
-      return el;
-    };
-    const topicOf = (el) => (el && !el.classList.contains('pinned-tab')
-      ? tabTopics.normalizeTopic(getTerminal(this._resolveTabId(el.dataset.id))?.topic)
-      : null);
-    const own = topicOf(tabEl);
-    const size = own ? (this.listTopics().find(tp => tp.id === own.id)?.tabIds.length || 1) : 0;
-    const after = tabTopics.topicAfterDrop(own, topicOf(neighbour('previousElementSibling')), topicOf(neighbour('nextElementSibling')), size);
-    if (after?.id !== own?.id) this.setTabTopic(id, after);
-    else this._refreshTopicGroups();
+    if (this._resolveTabId(tabEl?.dataset.id) == null) return;
+    this._refreshTopicGroups();
   }
 
   // ── Dragging a whole group by its chip ──
@@ -1990,8 +2057,10 @@ class TerminalManager extends BaseComponent {
 
   _endGroupDrag() {
     const bar = document.getElementById('terminals-tabs');
-    bar?.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
-    bar?.querySelectorAll('.drag-over-left, .drag-over-right').forEach(el => el.classList.remove('drag-over-left', 'drag-over-right'));
+    for (const host of [bar, document.getElementById('topic-bar')]) {
+      host?.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+      host?.querySelectorAll('.drag-over-left, .drag-over-right').forEach(el => el.classList.remove('drag-over-left', 'drag-over-right'));
+    }
     this._draggedGroup = null;
   }
 
@@ -2011,6 +2080,8 @@ class TerminalManager extends BaseComponent {
    */
   _groupDropRef(el, before) {
     if (!this._draggedGroup || el.classList.contains('pinned-tab')) return undefined;
+    // The No topic chip is not a place for a topic.
+    if (el.classList.contains('tab-group-label') && el.dataset.group === 'none') return undefined;
     const topicId = el.classList.contains('tab-group-label')
       ? el.dataset.topicId
       : tabTopics.normalizeTopic(getTerminal(this._resolveTabId(el.dataset.id))?.topic)?.id || null;
@@ -2018,12 +2089,7 @@ class TerminalManager extends BaseComponent {
     if (!topicId) return before ? el : el.nextSibling;
     const tabs = this._groupTabEls(topicId);
     if (!tabs.length) return undefined;
-    if (before) {
-      const first = tabs[0];
-      const label = first.previousElementSibling?.classList.contains('tab-group-label') ? first.previousElementSibling : null;
-      return label || first;
-    }
-    return tabs[tabs.length - 1].nextSibling;
+    return before ? tabs[0] : tabs[tabs.length - 1].nextSibling;
   }
 
   _groupDragOver(e, el) {
@@ -2300,12 +2366,19 @@ class TerminalManager extends BaseComponent {
     e.stopPropagation();
 
     const tabsContainer = document.getElementById('terminals-tabs');
-    // Only act on tabs belonging to the same project as the target tab
+    // Only act on tabs belonging to the same project as the target tab and,
+    // with topics, to the group the sessions bar shows: its topic, or the
+    // sessions outside any. Pinned tabs show with every group.
     const termData = getTerminal(id);
     const thisProjectId = termData?.project?.id;
-    const allTabs = Array.from(tabsContainer.querySelectorAll('.terminal-tab'))
-      .filter(tab => getTerminal(tab.dataset.id)?.project?.id === thisProjectId);
     const thisTab = tabsContainer.querySelector(`.terminal-tab[data-id="${id}"]`);
+    const groupOf = (tab) => tab.classList.contains('pinned-tab') ? null
+      : (tabTopics.normalizeTopic(getTerminal(self._resolveTabId(tab.dataset.id))?.topic)?.id || NO_TOPIC);
+    const grouped = document.body.classList.contains('has-topic-bar');
+    const ownGroup = (thisTab && groupOf(thisTab)) || self._openGroupKey || NO_TOPIC;
+    const allTabs = Array.from(tabsContainer.querySelectorAll('.terminal-tab'))
+      .filter(tab => getTerminal(tab.dataset.id)?.project?.id === thisProjectId)
+      .filter(tab => !grouped || tab.classList.contains('pinned-tab') || groupOf(tab) === ownGroup);
     const thisIndex = allTabs.indexOf(thisTab);
     const tabsToLeft = thisIndex > 0 ? allTabs.slice(0, thisIndex) : [];
     const tabsToRight = allTabs.slice(thisIndex + 1);
@@ -2410,9 +2483,11 @@ class TerminalManager extends BaseComponent {
     document.querySelectorAll('.terminal-tab').forEach(t => t.classList.toggle('active', t.dataset.id == id));
     // Its topic's row comes up (Ctrl+Tab, a notification, Control Tower, a
     // chip), on this session next time the chip is clicked.
-    const reached = tabTopics.normalizeTopic(getTerminal(id)?.topic);
-    if (reached) (this._topicLastTab ||= new Map()).set(reached.id, id);
-    if ((reached?.id || null) !== (this._rowTopicId ?? null)) this._refreshTopicGroups();
+    const reachedEl = document.querySelector(`#terminals-tabs .terminal-tab[data-id="${id}"]`);
+    const pinned = !!reachedEl?.classList.contains('pinned-tab');
+    const reached = pinned ? null : tabTopics.normalizeTopic(getTerminal(id)?.topic);
+    if (!pinned) (this._topicLastTab ||= new Map()).set(reached?.id || NO_TOPIC, id);
+    if (!pinned && (reached?.id || NO_TOPIC) !== (this._openGroupKey || NO_TOPIC)) this._refreshTopicGroups();
     document.querySelectorAll('.terminal-wrapper').forEach(w => {
       const isActive = w.dataset.id == id;
       w.classList.toggle('active', isActive);
@@ -2567,6 +2642,8 @@ class TerminalManager extends BaseComponent {
    */
   closeTerminal(id, { background = false, closedBy = 'unknown' } = {}) {
     const termData = getTerminal(id);
+    // Its topic outlives the tab: resuming the conversation puts it back there.
+    this._rememberSessionTopic(termData);
     const wasActive = String(getActiveTerminal()) === String(id);
     const closedProjectIndex = termData?.projectIndex;
     const closedProjectPath = termData?.project?.path;
@@ -3798,6 +3875,77 @@ class TerminalManager extends BaseComponent {
   // and are read as non-custom, since the auto namer wrote the vast majority
   // of them. Only custom names survive auto renames.
 
+  // session-topics.json: the topic a conversation was in when its tab closed,
+  // by CLI session id, so "Resume a session" puts it back there. Written when
+  // a tab closes or leaves its topic; an entry goes when the session leaves
+  // its topic. Unreadable, it is never written over (CLAUDE.md, "A parse
+  // failure must abort"): resuming then simply opens outside any topic.
+
+  async _loadSessionTopics() {
+    if (this._topicsCache) return this._topicsCache;
+    if (this._topicsUnreadable) return null;
+    const file = this._path.join(window.electron_nodeModules.os.homedir(), '.claude-terminal', 'session-topics.json');
+    let raw;
+    try {
+      raw = await this._fsp.readFile(file, 'utf8');
+    } catch (e) {
+      if (e?.code !== 'ENOENT') { this._topicsUnreadable = true; return null; }
+      this._topicsCache = {};
+      return this._topicsCache;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
+      this._topicsCache = parsed;
+    } catch {
+      this._topicsUnreadable = true;
+      return null;
+    }
+    return this._topicsCache;
+  }
+
+  /** Note (or drop) the topic of a tab's conversation, as it stands now. */
+  async _rememberSessionTopic(termData) {
+    const sessionId = termData?.claudeSessionId;
+    if (!sessionId || termData.isBasic) return;
+    const topics = await this._loadSessionTopics();
+    if (!topics) return;
+    const topic = tabTopics.normalizeTopic(termData.topic);
+    if (topic) {
+      topics[sessionId] = { topic, role: termData.topicRole === 'pilot' ? 'pilot' : null, at: Date.now() };
+      // Bounded: the oldest go first.
+      const ids = Object.keys(topics);
+      if (ids.length > SESSION_TOPICS_MAX) {
+        ids.sort((a, b) => (topics[a]?.at || 0) - (topics[b]?.at || 0));
+        for (const old of ids.slice(0, ids.length - SESSION_TOPICS_MAX)) delete topics[old];
+      }
+    } else if (topics[sessionId]) {
+      delete topics[sessionId];
+    } else {
+      return;
+    }
+    const file = this._path.join(window.electron_nodeModules.os.homedir(), '.claude-terminal', 'session-topics.json');
+    try {
+      await require('../../utils/fs-async').atomicWrite(file, JSON.stringify(topics, null, 2), { backup: false });
+    } catch { /* the next close writes it again */ }
+  }
+
+  /**
+   * A resumed conversation goes back to its topic: the topic as it stands now
+   * if still open (renamed or recoloured since), else as it was, and its pilot
+   * again when the topic has none.
+   */
+  async _restoreSessionTopic(id, sessionId) {
+    const entry = (await this._loadSessionTopics())?.[sessionId];
+    const topic = tabTopics.normalizeTopic(entry?.topic);
+    if (!topic || !getTerminal(id) || getTerminal(id).topic) return false;
+    const live = this.listTopics().find(tp => tp.id === topic.id);
+    const { tabIds: _tabIds, ...current } = live || {};
+    if (!this.setTabTopic(id, live ? current : topic)) return false;
+    if (entry.role === 'pilot' && this.pilotOf(topic.id) == null) this.setTopicPilot(id);
+    return true;
+  }
+
   async _loadSessionNames() {
     if (this._namesCache) return this._namesCache;
     try {
@@ -4335,6 +4483,12 @@ class TerminalManager extends BaseComponent {
   // ── Resume session ──
 
   async resumeSession(project, sessionId, options = {}) {
+    const id = await this._resumeSessionTab(project, sessionId, options);
+    if (id != null) await this._restoreSessionTopic(id, sessionId);
+    return id;
+  }
+
+  async _resumeSessionTab(project, sessionId, options = {}) {
     const { skipPermissions = false, name: sessionName = null, nameCustom = false, cwd: overrideCwd = null } = options;
     // A worktree session keeps running where it ran; anything else is the project.
     const resumeCwd = overrideCwd && overrideCwd !== project.path ? overrideCwd : null;
@@ -6084,6 +6238,8 @@ module.exports = {
   revealTab: (id) => _getInstance().revealTab(id),
   markShownTabsSeen: () => _getInstance().markShownTabsSeen(),
   listTopics: () => _getInstance().listTopics(),
+  openTopicInfo: () => _getInstance().openTopicInfo(),
+  newSessionInTopic: (topicId) => _getInstance().newSessionInTopic(topicId),
   renameTopic: (topicId, name) => _getInstance().renameTopic(topicId, name),
   recolorTopic: (topicId, color) => _getInstance().recolorTopic(topicId, color),
   setTopicPilot: (id, opts) => _getInstance().setTopicPilot(id, opts),

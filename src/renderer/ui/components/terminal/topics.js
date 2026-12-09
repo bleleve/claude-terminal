@@ -77,15 +77,22 @@ function ticketTopic(connectionId, issue) {
 }
 
 /**
- * Whether a tab can be in a topic: a Claude session, chat or CLI. Type
- * consoles (FiveM, webapp…) and file viewers are not restored at startup, and
- * a plain shell is not a session, so either would be a member that silently
- * disappears.
+ * Whether a tab can be in a topic: a Claude session, chat or CLI, or a plain
+ * terminal (a dev server, a watcher the topic's work needs). Type consoles
+ * (FiveM, webapp…) and file viewers are not restored at startup, so either
+ * would be a member that silently disappears.
  */
 function canHoldTopic(termData) {
   if (!termData) return false;
-  if (termData.type && termData.type !== 'terminal') return false;
-  return !termData.isBasic;
+  return !termData.type || termData.type === 'terminal';
+}
+
+/**
+ * A Claude session, chat or CLI, as opposed to a plain shell: what the board,
+ * a chip's state and the Autopilot's crew read, and what can pilot a topic.
+ */
+function isClaudeSession(termData) {
+  return canHoldTopic(termData) && !termData.isBasic;
 }
 
 /**
@@ -202,7 +209,7 @@ function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot 
   items.push({ label: t('tabs.topicNew'), icon, onClick: onNew });
   if (current) {
     // The session that runs the topic: the one that cut it into tickets.
-    if (onPilot && termData.topicRole !== 'pilot') items.push({ label: t('tabs.topicMakePilot'), icon: PILOT_ICON, onClick: onPilot });
+    if (onPilot && isClaudeSession(termData) && termData.topicRole !== 'pilot') items.push({ label: t('tabs.topicMakePilot'), icon: PILOT_ICON, onClick: onPilot });
     items.push({ label: t('tabs.topicRemove', { name: current.name }), icon, onClick: onRemove });
   }
   return items;
@@ -225,6 +232,7 @@ module.exports = {
   newTopic,
   ticketTopic,
   canHoldTopic,
+  isClaudeSession,
   listTopics,
   topicAfterDrop,
   topicMenuItems,

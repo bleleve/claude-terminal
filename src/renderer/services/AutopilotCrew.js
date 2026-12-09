@@ -580,9 +580,11 @@ async function evaluate(now = Date.now()) {
   await evaluateMechanic(store, terminals, overviewOf, standing, now);
 
   const activeId = terminalsState().get().activeTerminal;
-  const { listTopics } = require('../ui/components/terminal/topics');
+  const { listTopics, isClaudeSession } = require('../ui/components/terminal/topics');
   for (const topic of listTopics(terminals)) {
-    const tabs = topic.tabIds.map((id) => [id, terminals.get(id)]).filter(([, td]) => td);
+    // A plain terminal in a topic is the topic's tool, not a session whose
+    // work ends: it neither waits to be closed nor keeps the pilot open.
+    const tabs = topic.tabIds.map((id) => [id, terminals.get(id)]).filter(([, td]) => td && isClaudeSession(td));
     if (!tabs.length) continue;
     const projectId = projectIdOf(tabs[0][1]);
     const agent = A.agentFor(store, projectId, 'landed');
