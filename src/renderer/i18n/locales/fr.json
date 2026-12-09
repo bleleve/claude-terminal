@@ -1184,6 +1184,7 @@
       "rateLimited": "Trop de requêtes vers {provider}. Nouvel essai dans un instant.",
       "network": "Impossible de joindre {provider}.",
       "notFound": "Introuvable dans {provider}.",
+      "noConnection": "{provider} n'est plus connecté. Reconnectez-le dans les réglages.",
       "provider": "{provider} a renvoyé une erreur : {message}",
       "openSettings": "Ouvrir les réglages",
       "updateFailed": "Impossible de modifier {key}"
@@ -2670,6 +2671,7 @@
       "empty": "Aucun ticket lié à cette session. Liez-en un, ou mentionnez-le avec @tickets dans un message.",
       "unlink": "Délier",
       "loadFailed": "Chargement impossible",
+      "notConnected": "Non connecté",
       "sourceManual": "lié à la main",
       "sourceMention": "mentionné dans un message",
       "sourceStart": "session démarrée depuis ce ticket",
@@ -2715,7 +2717,8 @@
       "openFailed": "Impossible d’ouvrir une session pour {keys}"
     },
     "tabTickets": "Tickets",
-    "mentionTickets": "Tickets"
+    "mentionTickets": "Tickets",
+    "mentionTicketsNoTracker": "Aucun outil de tickets n'est connecté. Connectez-en un dans Paramètres, Tickets."
   },
   "hooks": {
     "consent": {
@@ -5701,7 +5704,9 @@
     "toastDone": "{session} a atterri : {pilot} prend la suite",
     "show": "Voir",
     "head": "Remonté par {session}, hors de son ticket. Que fait la pilote ?",
+    "headNoTicket": "Remonté par {session}, hors de son propre travail. Que fait la pilote ?",
     "fromOutside": "hors de son ticket",
+    "fromOutsideWork": "hors de son propre travail",
     "fromPr": "a tenté une 2e pull request, refusée",
     "fromDone": "terminée",
     "more": "Voir plus",
@@ -5718,7 +5723,10 @@
     "opened": "{key} créé, sa session démarre",
     "failed": "Impossible : {error}",
     "gone": "Cette remontée n'existe plus",
-    "noTracker": "La session qui a remonté n'a pas de connexion à un outil de tickets",
+    "noTracker": "Aucun outil de tickets n'est connecté",
+    "severalTrackers": "Plusieurs outils de tickets sont connectés, et cette session n'a pas de ticket qui dise lequel",
+    "containerNeeded": "Choisissez où va le ticket depuis le bouton de la carte",
+    "pickContainer": "Nouveau ticket dans",
     "createFailed": "L'outil de tickets n'a pas créé le ticket",
     "step": {
       "ticket": "Création du ticket…",

@@ -1089,6 +1089,7 @@
       "rateLimited": "Requisições demais para o {provider}. Uma nova tentativa será feita em breve.",
       "network": "Não foi possível acessar o {provider}.",
       "notFound": "Não encontrado no {provider}.",
+      "noConnection": "{provider} não está mais conectado. Conecte de novo nas configurações.",
       "provider": "O {provider} retornou um erro: {message}",
       "openSettings": "Abrir as configurações",
       "updateFailed": "Não foi possível alterar {key}"
@@ -2670,6 +2671,7 @@
       "empty": "Nenhum ticket está vinculado a esta sessão. Vincule um, ou mencione-o com @tickets em uma mensagem.",
       "unlink": "Desvincular",
       "loadFailed": "Falha ao carregar",
+      "notConnected": "Não conectado",
       "sourceManual": "vinculado manualmente",
       "sourceMention": "mencionado em uma mensagem",
       "sourceStart": "sessão iniciada a partir deste ticket",
@@ -2715,7 +2717,8 @@
       "openFailed": "Não foi possível abrir uma sessão para {keys}"
     },
     "tabTickets": "Tickets",
-    "mentionTickets": "Tickets"
+    "mentionTickets": "Tickets",
+    "mentionTicketsNoTracker": "Nenhum gerenciador de tickets conectado. Conecte um em Configurações, Tickets."
   },
   "hooks": {
     "consent": {
@@ -5701,7 +5704,9 @@
     "toastDone": "{session} pousou: {pilot} assume o próximo passo",
     "show": "Ver",
     "head": "De {session}, fora do seu ticket. O que o piloto faz com isso?",
+    "headNoTicket": "De {session}, fora do seu próprio trabalho. O que o piloto faz com isso?",
     "fromOutside": "fora do seu ticket",
+    "fromOutsideWork": "fora do seu próprio trabalho",
     "fromPr": "tentou uma 2ª pull request, recusada",
     "fromDone": "concluída",
     "more": "Ver mais",
@@ -5718,7 +5723,10 @@
     "opened": "{key} criado, sua sessão está começando",
     "failed": "Não foi possível: {error}",
     "gone": "Este relato não existe mais",
-    "noTracker": "A sessão que relatou não tem conexão com um rastreador de tickets",
+    "noTracker": "Nenhum rastreador de tickets está conectado",
+    "severalTrackers": "Vários rastreadores de tickets estão conectados, e esta sessão não tem ticket que diga qual",
+    "containerNeeded": "Escolha para onde vai o ticket pelo botão do cartão",
+    "pickContainer": "Novo ticket em",
     "createFailed": "O rastreador não criou o ticket",
     "step": {
       "ticket": "Criando o ticket…",

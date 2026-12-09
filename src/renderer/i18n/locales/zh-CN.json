@@ -1089,6 +1089,7 @@
       "rateLimited": "对 {provider} 的请求过多，稍后将自动重试。",
       "network": "无法连接到 {provider}。",
       "notFound": "在 {provider} 中未找到。",
+      "noConnection": "{provider} 已不再连接，请在设置中重新连接。",
       "provider": "{provider} 返回错误：{message}",
       "openSettings": "打开设置",
       "updateFailed": "无法修改 {key}"
@@ -2670,6 +2671,7 @@
       "empty": "本次会话尚未关联工单。可以手动关联，或在消息中用 @tickets 提及。",
       "unlink": "取消关联",
       "loadFailed": "无法加载",
+      "notConnected": "未连接",
       "sourceManual": "手动关联",
       "sourceMention": "在消息中提及",
       "sourceStart": "从此工单开始的会话",
@@ -2715,7 +2717,8 @@
       "openFailed": "无法为 {keys} 打开会话"
     },
     "tabTickets": "工单",
-    "mentionTickets": "工单"
+    "mentionTickets": "工单",
+    "mentionTicketsNoTracker": "尚未连接工单追踪器。请在“设置”中的“工单”里连接。"
   },
   "hooks": {
     "consent": {
@@ -5701,7 +5704,9 @@
     "toastDone": "{session} 已落地：{pilot} 接手下一步",
     "show": "查看",
     "head": "来自 {session}，超出其工单范围。领航会话要怎么处理？",
+    "headNoTicket": "来自 {session}，超出其自身工作范围。领航会话要怎么处理？",
     "fromOutside": "超出其工单范围",
+    "fromOutsideWork": "超出其自身工作范围",
     "fromPr": "尝试了第二个拉取请求，已拒绝",
     "fromDone": "已完成",
     "more": "显示更多",
@@ -5718,7 +5723,10 @@
     "opened": "已创建 {key}，其会话正在启动",
     "failed": "无法完成：{error}",
     "gone": "此报告已不存在",
-    "noTracker": "报告的会话没有连接工单系统",
+    "noTracker": "未连接任何工单系统",
+    "severalTrackers": "已连接多个工单系统，而此会话没有工单可说明使用哪一个",
+    "containerNeeded": "请从卡片的按钮选择工单的去处",
+    "pickContainer": "新建工单于",
     "createFailed": "工单系统未创建该工单",
     "step": {
       "ticket": "正在创建工单…",

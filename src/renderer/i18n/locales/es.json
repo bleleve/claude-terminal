@@ -1086,6 +1086,7 @@
       "rateLimited": "Demasiadas solicitudes a {provider}. Se reintentará en breve.",
       "network": "No se pudo contactar con {provider}.",
       "notFound": "No encontrado en {provider}.",
+      "noConnection": "{provider} ya no está conectado. Vuelve a conectarlo en los ajustes.",
       "provider": "{provider} devolvió un error: {message}",
       "openSettings": "Abrir los ajustes",
       "updateFailed": "No se pudo modificar {key}"
@@ -2667,6 +2668,7 @@
       "empty": "Ningún ticket vinculado a esta sesión. Vincula uno o menciónalo con @tickets en un mensaje.",
       "unlink": "Desvincular",
       "loadFailed": "No se pudo cargar",
+      "notConnected": "No conectado",
       "sourceManual": "vinculado a mano",
       "sourceMention": "mencionado en un mensaje",
       "sourceStart": "sesión iniciada desde este ticket",
@@ -2712,7 +2714,8 @@
       "openFailed": "No se pudo abrir una sesión para {keys}"
     },
     "tabTickets": "Tickets",
-    "mentionTickets": "Tickets"
+    "mentionTickets": "Tickets",
+    "mentionTicketsNoTracker": "No hay ningún gestor de tickets conectado. Conecta uno en Ajustes, Tickets."
   },
   "hooks": {
     "consent": {
@@ -5701,7 +5704,9 @@
     "toastDone": "{session} aterrizó: {pilot} toma el siguiente paso",
     "show": "Ver",
     "head": "De {session}, fuera de su ticket. ¿Qué hace el piloto con esto?",
+    "headNoTicket": "De {session}, fuera de su propio trabajo. ¿Qué hace el piloto con esto?",
     "fromOutside": "fuera de su ticket",
+    "fromOutsideWork": "fuera de su propio trabajo",
     "fromPr": "intentó una 2.ª pull request, rechazada",
     "fromDone": "terminada",
     "more": "Ver más",
@@ -5718,7 +5723,10 @@
     "opened": "{key} creado, su sesión está arrancando",
     "failed": "No se pudo hacer: {error}",
     "gone": "Este informe ya no existe",
-    "noTracker": "La sesión que informó no tiene conexión con un gestor de tickets",
+    "noTracker": "No hay ningún gestor de tickets conectado",
+    "severalTrackers": "Hay varios gestores de tickets conectados, y esta sesión no tiene ticket que diga cuál",
+    "containerNeeded": "Elige dónde va el ticket desde el botón de la tarjeta",
+    "pickContainer": "Nuevo ticket en",
     "createFailed": "El gestor de tickets no creó el ticket",
     "step": {
       "ticket": "Creando el ticket…",

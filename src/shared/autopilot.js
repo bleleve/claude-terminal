@@ -453,7 +453,8 @@ function buildPrompt({ agent, kind, input, history, projectName = '', lessons = 
     const r = input?.report || {};
     const what = r.kind === 'pr' ? 'tried to open a second pull request, which a ticket session may not do, and was refused'
       : r.kind === 'done' ? 'says its work landed, but the handoff to this conversation could not be delivered'
-        : 'found work outside its own ticket and reported it instead of doing it';
+        : r.from?.ticket ? 'found work outside its own ticket and reported it instead of doing it'
+          : 'found work outside its own and reported it instead of doing it';
     parts.push(`This conversation is the pilot of a topic. Its session ${r.from?.name || r.from?.ticket || '(unnamed)'}${r.from?.ticket ? ` (${r.from.ticket})` : ''} ${what}. The report, as it wrote it:`);
     if (r.title) parts.push(`Title: ${String(r.title).slice(0, 200)}`);
     if (r.details) parts.push(String(r.details).slice(0, 4000));
@@ -530,7 +531,7 @@ function proposalOf(kind, input, raw, followRecommended) {
   const reason = str(raw.reason, 600);
   if (kind === REPORT_KIND) {
     if (!REPORT_DECISIONS.includes(raw.decision)) return null;
-    // A ticket needs the reporting session's tracker.
+    // A ticket needs a tracker the app can file it in, and a team it need not ask the user for.
     if (raw.decision === 'ticket' && !input?.canTicket) return null;
     return { decision: raw.decision, reason };
   }

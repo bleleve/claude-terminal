@@ -1089,6 +1089,7 @@
       "rateLimited": "Too many requests to {provider}. It will retry shortly.",
       "network": "Could not reach {provider}.",
       "notFound": "Not found in {provider}.",
+      "noConnection": "{provider} is no longer connected. Connect it again in the settings.",
       "provider": "{provider} returned an error: {message}",
       "openSettings": "Open the settings",
       "updateFailed": "Could not change {key}"
@@ -2670,6 +2671,7 @@
       "empty": "No ticket is linked to this session. Link one, or mention it with @tickets in a message.",
       "unlink": "Unlink",
       "loadFailed": "Could not load",
+      "notConnected": "Not connected",
       "sourceManual": "linked by hand",
       "sourceMention": "mentioned in a message",
       "sourceStart": "session started from this ticket",
@@ -2715,7 +2717,8 @@
       "openFailed": "Could not open a session for {keys}"
     },
     "tabTickets": "Tickets",
-    "mentionTickets": "Tickets"
+    "mentionTickets": "Tickets",
+    "mentionTicketsNoTracker": "No ticket tracker is connected. Connect one in Settings, Tickets."
   },
   "hooks": {
     "consent": {
@@ -5701,7 +5704,9 @@
     "toastDone": "{session} landed: {pilot} takes the next step",
     "show": "Show",
     "head": "From {session}, outside its ticket. What should the pilot do with it?",
+    "headNoTicket": "From {session}, outside its own work. What should the pilot do with it?",
     "fromOutside": "outside its ticket",
+    "fromOutsideWork": "outside its own work",
     "fromPr": "tried a second pull request, refused",
     "fromDone": "finished",
     "more": "Show more",
@@ -5718,7 +5723,10 @@
     "opened": "{key} created, its session is starting",
     "failed": "Could not do it: {error}",
     "gone": "This report is no longer there",
-    "noTracker": "The session that reported has no tracker connection",
+    "noTracker": "No ticket tracker is connected",
+    "severalTrackers": "Several ticket trackers are connected, and this session has no ticket to say which one",
+    "containerNeeded": "Choose where the ticket goes from the card's button",
+    "pickContainer": "New ticket in",
     "createFailed": "The tracker did not create the ticket",
     "step": {
       "ticket": "Creating the ticket…",

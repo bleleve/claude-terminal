@@ -1,9 +1,10 @@
 /**
- * The reports a pilot's ticket sessions sent up (services/PilotReports.js),
- * drawn above the pilot's composer until the user deals with each: a ticket
- * and a session of its own in the topic, a message to the pilot, or nothing.
- * A report handed to the pilot while it waits on the user stays here, held,
- * until that prompt is answered, and says so.
+ * The reports a pilot's sessions sent up (services/PilotReports.js), drawn
+ * above the pilot's composer until the user deals with each: a ticket and a
+ * session of its own in the topic (when the app has a tracker to file it
+ * in), a message to the pilot, or nothing. A report handed to the pilot
+ * while it waits on the user stays here, held, until that prompt is
+ * answered, and says so.
  *
  * Above the composer rather than in the transcript: a report is something
  * to act on, not part of the conversation, and the transcript's pruner
@@ -39,13 +40,15 @@ function createPilotReports({ hostEl, getTerminalId }) {
   // after the session's name. The full sentence stays as the line's tooltip.
   const KIND = {
     report: { icon: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>', from: 'pilotReports.fromOutside', head: 'pilotReports.head' },
+    // The same, from a session with no ticket: "outside its ticket" would name one it does not have.
+    reportNoTicket: { icon: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>', from: 'pilotReports.fromOutsideWork', head: 'pilotReports.headNoTicket' },
     pr: { icon: '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9"/>', from: 'pilotReports.fromPr', head: 'pilotReports.headPr' },
     done: { icon: '<path d="m5 12 5 5 9-10"/>', from: 'pilotReports.fromDone', head: 'pilotReports.headDone' },
   };
 
   function cardHtml(r) {
     const from = r.from?.ticket || r.from?.name || '';
-    const kind = KIND[r.kind] || KIND.report;
+    const kind = r.kind === 'pr' || r.kind === 'done' ? KIND[r.kind] : r.from?.ticket ? KIND.report : KIND.reportNoTicket;
     // A ticket and a session being made for it, from its button or the
     // Navigator's Confirm: the step it is at takes the Navigator's line, so
     // a Confirm cannot be clicked twice, and the run says what it waits on.
@@ -58,7 +61,10 @@ function createPilotReports({ hostEl, getTerminalId }) {
     // unless the Navigator proposes: then its Confirm is the one.
     const proposal = held ? null : proposalFor(`report:${r.id}`);
     const ready = proposal?.status === 'ready';
-    const primary = ready ? null : r.from?.connectionId ? 'session' : 'send';
+    // A ticket only when the app has a tracker to file it in: the button is
+    // never drawn where it could only fail.
+    const ticket = Reports.offersTicket(r);
+    const primary = ready ? null : ticket ? 'session' : 'send';
     const suggestion = step
       ? `<div class="pilot-report-progress" role="status"><span class="pilot-report-spinner" aria-hidden="true"></span>${escapeHtml(t(`pilotReports.step.${step}`))}</div>`
       : suggestionHtml(proposal);
@@ -77,7 +83,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
             ${held ? `<div class="pilot-report-held">${escapeHtml(t('pilotReports.held'))}</div>` : ''}
           </div>
           <div class="pilot-report-actions">
-            ${!held && r.from?.connectionId ? `<button type="button" class="pilot-report-btn${primary === 'session' ? ' primary' : ''}" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
+            ${!held && ticket ? `<button type="button" class="pilot-report-btn${primary === 'session' ? ' primary' : ''}" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
             ${held ? '' : `<button type="button" class="pilot-report-btn${primary === 'send' ? ' primary' : ''}" data-act="send"${disabled}>${escapeHtml(t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot'))}</button>`}
             <button type="button" class="pilot-report-btn" data-act="dismiss"${disabled}>${escapeHtml(t('pilotReports.dismiss'))}</button>
           </div>
@@ -106,6 +112,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
       // The Navigator's line on each card follows its proposal.
       list.map((r) => { const p = proposalFor(`report:${r.id}`); return p ? [p.status, p.proposal?.decision || null, p.held?.reason || null] : null; }),
       list.map((r) => Reports.stepOf(r.id)),
+      list.map((r) => Reports.offersTicket(r)),
     ]);
     if (key === lastKey) return;
     lastKey = key;
@@ -142,19 +149,45 @@ function createPilotReports({ hostEl, getTerminalId }) {
     }
     if (act === 'session') {
       try {
-        // The ticket goes in the reporting session's own ticket's team.
-        const res = await Reports.openSession(id, reportId);
-        if (res) toast({ type: 'success', message: t('pilotReports.opened', { key: res.issue?.key || '' }) });
+        // The ticket goes in the reporting session's own ticket's team, or
+        // the tracker's only one. With several and nothing to say which,
+        // the user picks: never the first of them by default.
+        const target = await Reports.targetFor(id, reportId);
+        if (target?.containers) {
+          pickContainer(btn, target.containers, (containerId) => openSession(id, reportId, containerId));
+          return;
+        }
+        await openSession(id, reportId, null);
       } catch (err) {
         toast({ type: 'error', message: t('pilotReports.failed', { error: err.message }) });
       }
     }
   }
 
+  async function openSession(id, reportId, containerId) {
+    const res = await Reports.openSession(id, reportId, { containerId });
+    if (res) toast({ type: 'success', message: t('pilotReports.opened', { key: res.issue?.key || '' }) });
+  }
+
+  function pickContainer(btn, containers, onPick) {
+    const rect = btn.getBoundingClientRect();
+    const run = (containerId) => onPick(containerId).catch((err) => {
+      toast({ type: 'error', message: t('pilotReports.failed', { error: err.message }) });
+    });
+    require('../ContextMenu').showContextMenu({
+      x: rect.left,
+      y: rect.bottom + 4,
+      items: [
+        { header: t('pilotReports.pickContainer') },
+        ...containers.map((c) => ({ label: c.name, onClick: () => run(c.id) })),
+      ],
+    });
+  }
+
   hostEl.addEventListener('click', onClick);
   const unsubscribe = terminalsState.subscribe(draw);
   const unsubscribeAutopilot = autopilotState.subscribe(draw);
-  const unsubscribeBusy = Reports.onBusyChange(draw);
+  const unsubscribeReports = Reports.onChange(draw);
   draw();
 
   return {
@@ -162,7 +195,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
       destroyed = true;
       unsubscribe();
       unsubscribeAutopilot();
-      unsubscribeBusy();
+      unsubscribeReports();
       hostEl.removeEventListener('click', onClick);
     },
   };

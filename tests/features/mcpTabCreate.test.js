@@ -193,7 +193,7 @@ describe('the first message to a tab just opened (tabs.js tab_send)', () => {
 describe('a session a pilot opens for a ticket has the ticket linked', () => {
   const issue = { ref: 'linear:ENG-312', key: 'ENG-312', title: 'Canary pin' };
   const trackers = (found = { 'conn-b': issue }) => ({
-    connections: jest.fn(async () => ({ ok: true, connections: [{ id: 'conn-a' }, { id: 'conn-b' }] })),
+    connections: jest.fn(async () => ({ ok: true, connections: [{ id: 'conn-a', available: true }, { id: 'conn-b', available: true }] })),
     getIssue: jest.fn(async (connectionId, key) => (found[connectionId] && found[connectionId].key === key ? { ok: true, issue: found[connectionId] } : { ok: false })),
   });
 
@@ -226,5 +226,41 @@ describe('a session a pilot opens for a ticket has the ticket linked', () => {
     await createTabForMcp({ projectId: 'p1', mode: 'chat', name: 'Release notes' }, { ...deps, issueTrackers });
     await createTabForMcp({ projectId: 'p1', mode: 'terminal', name: 'ENG-312 server' }, { ...deps, issueTrackers });
     expect(issueTrackers.getIssue).toHaveBeenCalledTimes(2); // only for ENG-999, in both trackers
+  });
+
+  test('no tracker connected: opened all the same, and the note says no tracker is connected rather than "not found"', async () => {
+    const { deps, TerminalManager } = fakeTerminals([pilot()]);
+    const issueTrackers = {
+      // One whose adapter this build lacks counts as none, as on every other surface.
+      connections: jest.fn(async () => ({ ok: true, connections: [{ id: 'conn-x', available: false }] })),
+      getIssue: jest.fn(async () => ({ ok: false, code: 'NOT_FOUND' })),
+    };
+    const res = await createTabForMcp({ projectId: 'p1', mode: 'chat', ticket: 'ENG-142', callerTabId: 'tab-pilot' }, { ...deps, issueTrackers, updateTerminal: jest.fn() });
+    expect(res.ok).toBe(true);
+    expect(res.ticket).toBeUndefined();
+    expect(res.ticketNote).toMatch(/No ticket tracker is connected/);
+    expect(res.ticketNote).toMatch(/ENG-142/);
+    expect(res.ticketNote).not.toMatch(/not found/);
+    expect(issueTrackers.getIssue).not.toHaveBeenCalled();
+    expect(TerminalManager.createTerminal.mock.calls[0][1].initialTickets).toBeUndefined();
+  });
+
+  test('the list of trackers unreadable: the note does not claim none is connected', async () => {
+    const { deps } = fakeTerminals([pilot()]);
+    const issueTrackers = { connections: jest.fn(async () => { throw new Error('EBUSY'); }), getIssue: jest.fn() };
+    const res = await createTabForMcp({ projectId: 'p1', mode: 'chat', ticket: 'ENG-142' }, { ...deps, issueTrackers });
+    expect(res.ticketNote).toMatch(/ENG-142 was not found/);
+  });
+
+  test('a plain terminal told to link a ticket says it did not; one only named like a ticket says nothing', async () => {
+    const { deps } = fakeTerminals([pilot()]);
+    const issueTrackers = trackers();
+    const res = await createTabForMcp({ projectId: 'p1', mode: 'terminal', ticket: 'eng-312' }, { ...deps, issueTrackers });
+    expect(res.ok).toBe(true);
+    expect(res.ticket).toBeUndefined();
+    expect(res.ticketNote).toMatch(/only linked to a Claude session \(mode "chat"\).*ENG-312/);
+    const named = await createTabForMcp({ projectId: 'p1', mode: 'terminal', name: 'ENG-312 server' }, { ...deps, issueTrackers });
+    expect(named.ticketNote).toBeUndefined();
+    expect(issueTrackers.getIssue).not.toHaveBeenCalled();
   });
 });

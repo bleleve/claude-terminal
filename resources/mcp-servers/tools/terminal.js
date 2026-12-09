@@ -113,7 +113,7 @@ const tools = [
         mode: { type: 'string', enum: ['terminal', 'chat'], description: 'Terminal mode (default: terminal)' },
         name: { type: 'string', description: 'Name of the new tab, kept as given (the first message does not rename it)' },
         prompt: { type: 'string', description: 'First message the new Claude session starts with' },
-        ticket: { type: 'string', description: 'Key of the ticket the new session works on (e.g. "ENG-312"). The app links it to the session, as its Tickets tab would: pass it whenever the session is for a ticket. Without it, a name starting with a ticket key links that one.' },
+        ticket: { type: 'string', description: 'Key of the ticket the new session works on (e.g. "ENG-312"). The app links it to the session, as its Tickets tab would: pass it whenever the session is for a ticket. Without it, a name starting with a ticket key links that one. Only a chat session (mode "chat") holds a ticket; when the key passed cannot be linked, the result\'s ticketNote says why (not found, no tracker connected in the app, or a plain terminal) and the tab is opened without it.' },
         topic: {
           type: 'string',
           description: 'Which topic the new tab joins: "inherit" (default) for the calling session\'s own, "none" for no topic, or a topic name to join the open topic of that name or start a new one',

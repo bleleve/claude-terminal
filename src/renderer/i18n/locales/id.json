@@ -1089,6 +1089,7 @@
       "rateLimited": "Terlalu banyak permintaan ke {provider}. Akan dicoba lagi sebentar lagi.",
       "network": "Tidak dapat menghubungi {provider}.",
       "notFound": "Tidak ditemukan di {provider}.",
+      "noConnection": "{provider} tidak lagi terhubung. Hubungkan kembali di pengaturan.",
       "provider": "{provider} mengembalikan galat: {message}",
       "openSettings": "Buka pengaturan",
       "updateFailed": "Tidak dapat mengubah {key}"
@@ -2670,6 +2671,7 @@
       "empty": "Belum ada tiket yang ditautkan ke sesi ini. Tautkan satu, atau sebut dengan @tickets dalam pesan.",
       "unlink": "Lepaskan",
       "loadFailed": "Gagal memuat",
+      "notConnected": "Tidak terhubung",
       "sourceManual": "ditautkan manual",
       "sourceMention": "disebut dalam pesan",
       "sourceStart": "sesi dimulai dari tiket ini",
@@ -2715,7 +2717,8 @@
       "openFailed": "Tidak dapat membuka sesi untuk {keys}"
     },
     "tabTickets": "Tiket",
-    "mentionTickets": "Tiket"
+    "mentionTickets": "Tiket",
+    "mentionTicketsNoTracker": "Belum ada pelacak tiket yang terhubung. Hubungkan di Pengaturan, Tiket."
   },
   "hooks": {
     "consent": {
@@ -5701,7 +5704,9 @@
     "toastDone": "{session} sudah mendarat: {pilot} mengambil langkah berikutnya",
     "show": "Lihat",
     "head": "Dari {session}, di luar tiketnya. Apa yang dilakukan pilot dengan ini?",
+    "headNoTicket": "Dari {session}, di luar pekerjaannya sendiri. Apa yang dilakukan pilot dengan ini?",
     "fromOutside": "di luar tiketnya",
+    "fromOutsideWork": "di luar pekerjaannya sendiri",
     "fromPr": "mencoba pull request kedua, ditolak",
     "fromDone": "selesai",
     "more": "Lihat lebih",
@@ -5718,7 +5723,10 @@
     "opened": "{key} dibuat, sesinya sedang dimulai",
     "failed": "Tidak bisa dilakukan: {error}",
     "gone": "Laporan ini sudah tidak ada",
-    "noTracker": "Sesi yang melapor tidak punya koneksi pelacak tiket",
+    "noTracker": "Tidak ada pelacak tiket yang terhubung",
+    "severalTrackers": "Beberapa pelacak tiket terhubung, dan sesi ini tidak punya tiket yang menunjukkan yang mana",
+    "containerNeeded": "Pilih tujuan tiket dari tombol di kartu",
+    "pickContainer": "Tiket baru di",
     "createFailed": "Pelacak tidak membuat tiketnya",
     "step": {
       "ticket": "Membuat tiket…",
