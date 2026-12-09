@@ -216,10 +216,7 @@ async function applyDecision({ tabId, reportId, decision, by = null, agent = nul
     if (decision === 'pilot') return sendToPilot(found.id, reportId);
     if (decision === 'ignore') return remove(found.id, reportId, 'ignore');
     if (decision === 'ticket') {
-      // The container picked on the card, else the tracker's first.
-      const picked = document.querySelector(`.pilot-report[data-id="${String(reportId).replace(/["\\]/g, '\\$&')}"] .pilot-report-container`)?.value;
-      const containerId = picked || (await containersFor(entry.from.connectionId))[0]?.id || null;
-      await openSession(found.id, reportId, { containerId });
+      await openSession(found.id, reportId);
       return true;
     }
   } catch (err) {
@@ -264,22 +261,31 @@ function sendToPilot(id, reportId) {
   return true;
 }
 
-/** Where a new ticket can go in the tracker of the session that reported. */
-async function containersFor(connectionId) {
-  if (!connectionId) return [];
-  const res = await api().issueTrackers.metadata(connectionId).catch(() => null);
-  return res?.ok && Array.isArray(res.metadata?.containers) ? res.metadata.containers : [];
+/**
+ * Where the new ticket goes: the container (a Linear team) of the ticket the
+ * reporting session works on. What it found is an offshoot of that ticket,
+ * so its team is the answer; the user is not asked, and the tracker's first
+ * team is never taken for it. Null when the session has no ticket or its
+ * ticket no container: the adapter then takes its only one, or refuses
+ * rather than guess between several.
+ */
+async function containerOf(entry) {
+  if (!entry.from.ticket) return null;
+  const res = await api().issueTrackers.getIssue(entry.from.connectionId, entry.from.ticket);
+  if (!res?.ok) throw new Error(t('ticketSessions.unreadable', { key: entry.from.ticket }));
+  return res.issue?.container?.id || null;
 }
 
 /**
- * A ticket for the report, in the reporting session's tracker, and a session
- * on it in the topic, sent its brief at once.
+ * A ticket for the report, in the reporting session's tracker and its
+ * ticket's team, and a session on it in the topic, sent its brief at once.
  */
-async function openSession(id, reportId, { containerId = null } = {}) {
+async function openSession(id, reportId) {
   const entry = find(id, reportId);
   const td = terminals().getTerminal(id);
   if (!entry || !td) throw new Error(t('pilotReports.gone'));
   if (!entry.from.connectionId) throw new Error(t('pilotReports.noTracker'));
+  const containerId = await containerOf(entry);
   const title = entry.title || entry.details.split('\n')[0].slice(0, 120) || `Follow-up of ${entry.from.ticket}`;
   const description = [
     entry.details,
@@ -321,4 +327,4 @@ function init() {
   api()?.autopilot?.onApplyReport?.((data) => { applyDecision(data); });
 }
 
-module.exports = { init, childOf, answerFor, deliver, show, reportsOf, remove, raise, applyDecision, messageFor, sendToPilot, containersFor, openSession, _reset: () => { _wired = false; } };
+module.exports = { init, childOf, answerFor, deliver, show, reportsOf, remove, raise, applyDecision, messageFor, sendToPilot, openSession, _reset: () => { _wired = false; } };

@@ -41,7 +41,10 @@ beforeEach(() => {
   api = {
     chat: { onPilotChildQuery: jest.fn(), onPilotReport: jest.fn(), answerPilotChild: jest.fn() },
     issueTrackers: {
+      // The workspace has several teams; ENG-12, the reporting session's
+      // ticket, is in Ops, which is not the first of them.
       metadata: jest.fn(async () => ({ ok: true, metadata: { containers: [{ id: 'team-eng', name: 'Engineering' }, { id: 'team-ops', name: 'Ops' }] } })),
+      getIssue: jest.fn(async (_c, key) => ({ ok: true, issue: { key, ref: `linear:${key}`, container: { id: 'team-ops', name: 'Ops' } } })),
       createIssue: jest.fn(async (_c, input) => ({ ok: true, issue: { key: 'ENG-20', ref: 'linear:ENG-20', title: input.title } })),
     },
   };
@@ -140,10 +143,13 @@ describe('a report', () => {
     expect(getTerminal(1).pilotReports).toEqual([]);
   });
 
-  test('a ticket in the reporting session\'s tracker, and a session on it in the topic', async () => {
+  test('a ticket in the reporting session\'s tracker and its ticket\'s team, and a session on it in the topic', async () => {
     const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
-    const res = await Reports.openSession(1, entry.id, { containerId: 'team-eng' });
-    expect(api.issueTrackers.createIssue).toHaveBeenCalledWith('c1', { title: REPORT.title, description: 'src/date.js:40\n\nFound by the session working on ENG-12.', containerId: 'team-eng' });
+    const res = await Reports.openSession(1, entry.id);
+    expect(api.issueTrackers.getIssue).toHaveBeenCalledWith('c1', 'ENG-12');
+    expect(api.issueTrackers.createIssue).toHaveBeenCalledWith('c1', { title: REPORT.title, description: 'src/date.js:40\n\nFound by the session working on ENG-12.', containerId: 'team-ops' });
+    // Nothing to choose from: the workspace's teams are never read.
+    expect(api.issueTrackers.metadata).not.toHaveBeenCalled();
     expect(TicketSessions.launch).toHaveBeenCalledWith({ project, topic, connectionId: 'c1', ref: 'linear:ENG-20', issue: expect.objectContaining({ key: 'ENG-20' }) });
     expect(res).toMatchObject({ issue: { key: 'ENG-20' }, id: 300 });
     expect(getTerminal(1).pilotReports).toEqual([]);
@@ -156,12 +162,20 @@ describe('a report', () => {
     expect(TicketSessions.launch).not.toHaveBeenCalled();
     expect(getTerminal(1).pilotReports).toHaveLength(1);
   });
+
+  test('when its ticket cannot be read, no ticket lands in a team picked by default', async () => {
+    api.issueTrackers.getIssue.mockResolvedValueOnce({ ok: false, error: 'Network error' });
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    await expect(Reports.openSession(1, entry.id)).rejects.toThrow('Ticket ENG-12 could not be read');
+    expect(api.issueTrackers.createIssue).not.toHaveBeenCalled();
+    expect(getTerminal(1).pilotReports).toHaveLength(1);
+  });
 });
 
 describe('the cards above the pilot\'s composer', () => {
   const flush = () => new Promise((r) => setTimeout(r, 0));
 
-  test('one per report, with a container to pick when the tracker has several; each button does its part', async () => {
+  test('one per report, with no team to pick; each button does its part', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const cards = createPilotReports({ hostEl: host, getTerminalId: () => 1 });
@@ -176,10 +190,9 @@ describe('the cards above the pilot\'s composer', () => {
     // Who sent it and how, in a few words; the full sentence on hover.
     expect(host.querySelector(`[data-id="${b.id}"] .pilot-report-head`).textContent).toContain('tried a second pull request, refused');
     expect(host.querySelector(`[data-id="${b.id}"] .pilot-report-head`).title).toMatch(/What should the pilot do with it/);
-    const select = host.querySelector(`[data-id="${a.id}"] .pilot-report-container`);
-    expect([...select.options].map((o) => o.value)).toEqual(['team-eng', 'team-ops']);
+    // The workspace has several teams, and the card still asks for none.
+    expect(host.querySelector('select')).toBeNull();
 
-    select.value = 'team-ops';
     host.querySelector(`[data-id="${a.id}"] [data-act="session"]`).click();
     await flush();
     await flush();
@@ -260,5 +273,13 @@ describe('the Navigator and the reports', () => {
     expect(api.autopilot.reportSettled).toHaveBeenLastCalledWith({ requestId: `report:${a.id}`, decision: 'pilot' });
     expect(await Reports.applyDecision({ tabId: pilotTab, reportId: b.id, decision: 'ignore' })).toBe(true);
     expect(Reports.reportsOf(1)).toEqual([]);
+  });
+
+  test('a ticket it decides on goes in the reporting session\'s ticket\'s team, not the tracker\'s first', async () => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    expect(await Reports.applyDecision({ tabId: getTerminal(1).tabId, reportId: entry.id, decision: 'ticket', by: 'auto' })).toBe(true);
+    expect(api.issueTrackers.createIssue.mock.calls[0][1].containerId).toBe('team-ops');
+    expect(api.autopilot.reportSettled).toHaveBeenLastCalledWith({ requestId: `report:${entry.id}`, decision: 'ticket' });
   });
 });
