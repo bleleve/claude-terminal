@@ -5718,7 +5718,12 @@
     "failed": "Could not do it: {error}",
     "gone": "This report is no longer there",
     "noTracker": "The session that reported has no tracker connection",
-    "createFailed": "The tracker did not create the ticket"
+    "createFailed": "The tracker did not create the ticket",
+    "step": {
+      "ticket": "Creating the ticket…",
+      "worktree": "Creating the worktree…",
+      "session": "Starting the session…"
+    }
   },
   "ambience": {
     "galleryTitle": "Ambience",

@@ -5718,7 +5718,12 @@
     "failed": "No se pudo hacer: {error}",
     "gone": "Este informe ya no existe",
     "noTracker": "La sesión que informó no tiene conexión con un gestor de tickets",
-    "createFailed": "El gestor de tickets no creó el ticket"
+    "createFailed": "El gestor de tickets no creó el ticket",
+    "step": {
+      "ticket": "Creando el ticket…",
+      "worktree": "Creando el worktree…",
+      "session": "Iniciando la sesión…"
+    }
   },
   "ambience": {
     "galleryTitle": "Ambiente",

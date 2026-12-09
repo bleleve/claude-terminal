@@ -7423,6 +7423,30 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   cursor: default;
 }
 
+/* A ticket and a session being made for the report: the step it is at, in
+   the Navigator's place and its box, so the card does not jump when one
+   takes over from the other. */
+.pilot-report-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px dashed rgba(var(--accent-rgb), 0.3);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+
+.pilot-report-spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid rgba(var(--accent-rgb), 0.25);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: chat-spin 0.7s linear infinite;
+}
+
 /* ── A conversation on hold until a date (chat/waitBanner.js) ─────────────── */
 
 .chat-wait-banner {

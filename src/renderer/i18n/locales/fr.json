@@ -5718,7 +5718,12 @@
     "failed": "Impossible : {error}",
     "gone": "Cette remontée n'existe plus",
     "noTracker": "La session qui a remonté n'a pas de connexion à un outil de tickets",
-    "createFailed": "L'outil de tickets n'a pas créé le ticket"
+    "createFailed": "L'outil de tickets n'a pas créé le ticket",
+    "step": {
+      "ticket": "Création du ticket…",
+      "worktree": "Création du worktree…",
+      "session": "Démarrage de la session…"
+    }
   },
   "ambience": {
     "galleryTitle": "Ambiance",
