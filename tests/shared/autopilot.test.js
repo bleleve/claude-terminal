@@ -96,11 +96,55 @@ describe('asking the agent', () => {
 });
 
 describe('what it answers', () => {
-  test('a question needs an answer to each of its questions', () => {
+  test('a question is answered in full, in part (the rest stays the user\'s), or not at all', () => {
     const full = { decision: 'answer', answers: [{ question: 'Which runner?', answer: 'Jest' }, { question: 'Coverage?', answer: 'Yes' }], reason: 'They said keep Jest' };
     expect(A.normalizeProposal('question', question, full)).toEqual({ decision: 'answer', answers: { 'Which runner?': 'Jest', 'Coverage?': 'Yes' }, reason: 'They said keep Jest' });
-    expect(A.normalizeProposal('question', question, { ...full, answers: full.answers.slice(0, 1) })).toBeNull();
+    expect(A.normalizeProposal('question', question, { ...full, answers: full.answers.slice(0, 1) }))
+      .toEqual({ decision: 'answer', answers: { 'Which runner?': 'Jest' }, reason: 'They said keep Jest', missing: ['Coverage?'] });
     expect(A.normalizeProposal('question', question, { decision: 'abstain', reason: 'no idea' })).toBeNull();
+    expect(A.normalizeProposal('question', question, null)).toBeNull();
+  });
+
+  describe('the session\'s recommendation', () => {
+    const rec = {
+      questions: [
+        { question: 'Squash before merging?', options: [{ label: 'Squash (Recommended)' }, { label: 'Keep the history' }] },
+        { question: 'Which browser do you use?', options: [{ label: 'Firefox' }, { label: 'Safari' }] },
+        { question: 'Which checks?', multiSelect: true, options: [{ label: 'Lint (Recommended)' }, { label: 'E2E' }, { label: 'Unit (recommended)' }] },
+      ],
+    };
+
+    test('is the option the session marked, its label whole; several for a multiple choice; none when unmarked', () => {
+      expect(A.recommendedAnswer(rec.questions[0])).toBe('Squash (Recommended)');
+      expect(A.recommendedAnswer(rec.questions[1])).toBe('');
+      expect(A.recommendedAnswer(rec.questions[2])).toBe('Lint (Recommended), Unit (recommended)');
+    });
+
+    test('with no rule, only the questions without one go to the model', () => {
+      expect(A.questionsToAsk(rec, true).map((q) => q.question)).toEqual(['Which browser do you use?']);
+      expect(A.questionsToAsk(rec, false)).toHaveLength(3);
+    });
+
+    test('fills what the model left out, and a model\'s answer wins over it', () => {
+      const raw = { decision: 'answer', answers: [{ question: 'Which checks?', answer: 'E2E' }], reason: 'They asked for E2E' };
+      expect(A.normalizeProposal('question', rec, raw, { followRecommended: true })).toEqual({
+        decision: 'answer',
+        answers: { 'Squash before merging?': 'Squash (Recommended)', 'Which checks?': 'E2E' },
+        reason: 'They asked for E2E',
+        missing: ['Which browser do you use?'],
+      });
+      // No model ran at all: the recommendations alone.
+      expect(A.normalizeProposal('question', { questions: [rec.questions[0]] }, null, { followRecommended: true }))
+        .toEqual({ decision: 'answer', answers: { 'Squash before merging?': 'Squash (Recommended)' }, reason: '' });
+      // Not followed (the agent has rules): the model decides alone.
+      expect(A.normalizeProposal('question', { questions: [rec.questions[0]] }, null)).toBeNull();
+    });
+
+    test('the prompt says how to read it, and that a question may be left to the user', () => {
+      const prompt = A.buildPrompt({ agent: A.normalizeAgent({ id: 'navigator', template: 'navigator' }), kind: 'question', input: rec, history: [] });
+      expect(prompt).toContain('"(Recommended)" is the session\'s recommendation');
+      expect(prompt).toContain('Leave out a question');
+    });
   });
 
   test('a plan is approved, or revised with what to change', () => {

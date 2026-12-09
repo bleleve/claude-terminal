@@ -114,20 +114,61 @@ function suggestionHtml(p) {
   }
   if (p.status === 'abstained' || p.status === 'failed') {
     const key = p.status === 'failed' ? 'autopilot.proposal.failed' : 'autopilot.proposal.abstained';
-    return `<div class="autopilot-suggestion" data-status="${p.status}"${p.error ? ` title="${escapeHtml(p.error)}"` : ''}>${face}<span class="autopilot-text">${escapeHtml(t(key, { agent: agentLabel(p) }))}</span></div>`;
+    // Why: the failure, or what the agent said when it abstained.
+    const why = p.error || p.reason || '';
+    return `<div class="autopilot-suggestion" data-status="${p.status}"${why ? ` title="${escapeHtml(why)}"` : ''}>${face}<span class="autopilot-text">${escapeHtml(t(key, { agent: agentLabel(p) }))}</span></div>`;
   }
   if (p.status !== 'ready') return '';
   const held = heldText(p);
   const steps = proposalSteps(p);
+  // Answered in part: the rest is the user's, so the answers go into the
+  // question card rather than to the session.
+  const missing = p.proposal?.missing?.length || 0;
+  const left = missing ? `<span class="autopilot-held">${escapeHtml(t('autopilot.proposal.leftToYou', { count: missing }))}</span>` : '';
+  const apply = missing
+    ? `<button type="button" class="autopilot-btn autopilot-confirm autopilot-prefill" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(t('autopilot.proposal.prefillTitle'))}">${escapeHtml(t('autopilot.proposal.prefill'))}</button>`
+    : `<button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}">${escapeHtml(t('autopilot.proposal.confirm'))}</button>`;
   return `<div class="autopilot-suggestion" data-status="ready"${held ? ' data-held="true"' : ''} title="${escapeHtml(p.proposal?.reason || '')}">
     ${face}
-    <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}</span>
+    <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${left}${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}</span>
     ${steps.length ? `<ul class="autopilot-steps">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
     <span class="autopilot-actions">
-      <button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}">${escapeHtml(t('autopilot.proposal.confirm'))}</button>
+      ${apply}
       <button type="button" class="autopilot-btn autopilot-dismiss" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(t('autopilot.proposal.dismissTitle'))}">${escapeHtml(t('autopilot.proposal.dismiss'))}</button>
     </span>
   </div>`;
+}
+
+/**
+ * Select a proposal's answers in the session's question card, the way the
+ * user would click them: an option whose label matches, else the free answer
+ * field. The user then walks the card and answers what is left; how their
+ * answer compares with the proposal still counts (AutopilotService.onResolved).
+ * @returns {boolean} whether the card was found
+ */
+function prefillQuestionCard(requestId, answers) {
+  const card = [...document.querySelectorAll('.chat-question-card:not(.resolved)')].find((c) => c.dataset.requestId === String(requestId));
+  if (!card || !answers) return false;
+  let questions;
+  try { questions = JSON.parse(card.dataset.questions || '[]'); } catch { return false; }
+  questions.forEach((q, i) => {
+    const answer = answers[q.question];
+    const group = card.querySelector(`.chat-question-group[data-step="${i}"]`);
+    if (!answer || !group) return;
+    const options = [...group.querySelectorAll('.chat-question-option')];
+    const wanted = q.multiSelect ? answer.split(', ') : [answer];
+    const hits = options.filter((o) => wanted.includes(o.dataset.label));
+    const custom = group.querySelector('.chat-question-custom-input');
+    if (hits.length === wanted.length) {
+      options.forEach((o) => o.classList.toggle('selected', hits.includes(o)));
+      if (custom) custom.value = '';
+    } else if (custom) {
+      options.forEach((o) => o.classList.remove('selected'));
+      custom.value = answer;
+    }
+  });
+  card.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  return true;
 }
 
 /** Confirm or Dismiss, from wherever the suggestion is drawn. Returns whether it handled the click. */
@@ -144,6 +185,11 @@ function handleSuggestionClick(e) {
     const crew = require('../../../services/AutopilotCrew');
     if (btn.classList.contains('autopilot-confirm')) crew.confirm(requestId);
     else crew.dismiss(requestId);
+    return true;
+  }
+  if (btn.classList.contains('autopilot-prefill')) {
+    prefillQuestionCard(requestId, p?.proposal?.answers);
+    btn.disabled = false;
     return true;
   }
   if (btn.classList.contains('autopilot-confirm')) {
@@ -213,4 +259,4 @@ function attachSuggestion(cardEl, requestId) {
   return dispose;
 }
 
-module.exports = { agentLabel, proposalSummary, proposalSteps, proposalDetail, heldText, handledHtml, suggestionHtml, handleSuggestionClick, attachSuggestion };
+module.exports = { agentLabel, proposalSummary, proposalSteps, proposalDetail, heldText, handledHtml, suggestionHtml, handleSuggestionClick, prefillQuestionCard, attachSuggestion };

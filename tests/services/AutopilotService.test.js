@@ -81,13 +81,13 @@ describe('proposing', () => {
     expect(service.store.stats['p1:navigator']).toBeUndefined();
   });
 
-  test('an agent that abstains says so, and proposes nothing', async () => {
+  test('an agent that abstains says so and why, and proposes nothing', async () => {
     service.destroy();
     service = makeService({ answer: { decision: 'abstain', reason: 'no idea' } });
     service.setAgentEnabled({ agentId: 'navigator', enabled: true });
     ask(service);
     await flush();
-    expect(service.state().proposals[0].status).toBe('abstained');
+    expect(service.state().proposals[0]).toMatchObject({ status: 'abstained', reason: 'no idea' });
   });
 
   test('off shift, or switched off for this project, no agent runs', async () => {
@@ -261,6 +261,66 @@ describe('confirm and the trust ladder', () => {
     expect(service.declineAuto({ projectId: 'p1', agentId: 'navigator' })).toEqual({ success: true });
     expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 5, streak: 0 });
     expect(service.declineAuto({ projectId: 'p9', agentId: 'navigator' }).success).toBe(false);
+  });
+});
+
+describe('the session\'s recommendation, and answers in part', () => {
+  const mixed = {
+    questions: [
+      { question: 'Squash before merging?', options: [{ label: 'Squash (Recommended)' }, { label: 'Keep the history' }] },
+      { question: 'Which runner?', options: [{ label: 'Jest' }, { label: 'Vitest' }] },
+    ],
+  };
+  const recommendedOnly = { questions: [mixed.questions[0]] };
+  const on = (s) => s.setAgentEnabled({ agentId: 'navigator', enabled: true });
+
+  test('every question recommended: the recommendation is the proposal, and no model runs', async () => {
+    on(service);
+    ask(service, 'r1', 'AskUserQuestion', recommendedOnly);
+    await flush();
+    expect(chat.runSinglePrompt).not.toHaveBeenCalled();
+    expect(service.state().proposals[0]).toMatchObject({ status: 'ready', proposal: { answers: { 'Squash before merging?': 'Squash (Recommended)' } } });
+    expect(service.confirm('r1')).toEqual({ success: true });
+  });
+
+  test('the model is asked only what the session did not recommend', async () => {
+    on(service);
+    ask(service, 'r1', 'AskUserQuestion', mixed);
+    await flush();
+    const { prompt } = chat.runSinglePrompt.mock.calls[0][0];
+    expect(prompt).toContain('Q: Which runner?');
+    expect(prompt).not.toContain('Squash before merging?');
+    expect(service.state().proposals[0].proposal.answers).toEqual({ 'Squash before merging?': 'Squash (Recommended)', 'Which runner?': 'Jest' });
+  });
+
+  test('with a rule, the model sees every question: a rule may go against a recommendation', async () => {
+    service.destroy();
+    service = makeService({ answer: { decision: 'answer', answers: [{ question: 'Squash before merging?', answer: 'Keep the history' }], reason: 'Their rule' } });
+    on(service);
+    service.addLesson({ projectId: 'p1', agentId: 'navigator', text: 'Never squash my commits' });
+    ask(service, 'r1', 'AskUserQuestion', recommendedOnly);
+    await flush();
+    expect(chat.runSinglePrompt.mock.calls[0][0].prompt).toContain('Squash before merging?');
+    expect(service.state().proposals[0].proposal.answers).toEqual({ 'Squash before merging?': 'Keep the history' });
+  });
+
+  test('answered in part: proposed, never confirmed whole nor applied alone', async () => {
+    service.destroy();
+    service = makeService({ answer: { decision: 'abstain', reason: 'Only they know which runner they use' } });
+    on(service);
+    service.setAgentMode({ agentId: 'navigator', mode: 'auto' });
+    ask(service, 'r1', 'AskUserQuestion', mixed);
+    await flush();
+    expect(chat.resolvePermission).not.toHaveBeenCalled();
+    expect(service.state().proposals[0]).toMatchObject({
+      status: 'ready',
+      held: { reason: 'partial' },
+      proposal: { answers: { 'Squash before merging?': 'Squash (Recommended)' }, missing: ['Which runner?'] },
+    });
+    expect(service.confirm('r1').success).toBe(false);
+    // The user completes the card: what the agent proposed still counts.
+    service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Squash before merging?': 'Squash (Recommended)', 'Which runner?': 'Vitest' } } }, 'answered');
+    expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 1 });
   });
 });
 
