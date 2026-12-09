@@ -5112,6 +5112,9 @@
       "confirm": "Confirmer",
       "dismiss": "Écarter",
       "dismissTitle": "Pas ce que je répondrais : la demande reste à moi",
+      "prefill": "Pré-remplir",
+      "prefillTitle": "Sélectionne ces réponses dans la question ; je réponds au reste",
+      "leftToYou": "Questions qui t’attendent : {count}",
       "approve": "Valider le plan",
       "report": {
         "ticket": "Nouveau ticket et session",

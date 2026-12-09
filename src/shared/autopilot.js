@@ -445,7 +445,10 @@ function buildPrompt({ agent, kind, input, history, projectName = '', lessons = 
       const options = (q.options || []).map((o) => `  - ${o.label}${o.description ? `: ${o.description}` : ''}`).join('\n');
       parts.push(`Q: ${q.question}${q.multiSelect ? ' (several may be chosen, separate them with ", ")' : ''}`, options);
     }
-    parts.push('', 'Return decision "answer" with one answer per question, using the option label exactly, or a short free answer when no option fits. Return "abstain" if the conversation does not tell you what the user would choose. Give the reason in one or two sentences.');
+    parts.push('', 'Return decision "answer" with an answer for each question you can answer, using the option label exactly, or a short free answer when no option fits.',
+      'Leave out a question the conversation does not tell you how the user would answer, such as what they did or saw: it stays theirs.',
+      'An option whose label ends with "(Recommended)" is the session\'s recommendation: take it unless the conversation or a rule above says otherwise.',
+      'Return "abstain" if you can answer none of them. Give the reason in one or two sentences.');
   } else if (kind === REPORT_KIND) {
     const r = input?.report || {};
     const what = r.kind === 'pr' ? 'tried to open a second pull request, which a ticket session may not do, and was refused'
@@ -473,29 +476,58 @@ function buildPrompt({ agent, kind, input, history, projectName = '', lessons = 
 }
 
 /**
- * The agent's answer, made safe: null when it abstains or answers out of
- * shape. A question needs an answer to each of its questions.
+ * The answer the session recommends to one of its questions, or '': the
+ * options whose label ends with "(Recommended)", which the session's model
+ * writes itself (AskUserQuestion asks it to). The label is kept whole, as the
+ * question card sends it.
  */
-function normalizeProposal(kind, input, raw) {
-  const proposal = proposalOf(kind, input, raw);
-  if (proposal && GATES.includes(raw.gate)) proposal.gate = raw.gate;
+const RECOMMENDED = /\(recommended\)\s*$/i;
+function recommendedAnswer(q) {
+  const labels = (q?.options || []).map((o) => (typeof o?.label === 'string' ? o.label.trim() : '')).filter((l) => RECOMMENDED.test(l));
+  if (!labels.length) return '';
+  return q.multiSelect ? labels.join(', ') : labels[0];
+}
+
+/**
+ * The questions the agent's model must answer. With no rule from the
+ * developer, the session's recommendation is followed as is, so only the
+ * questions without one go to the model; none left, and no model runs at all.
+ * A rule may go against a recommendation, so an agent with rules gets them all.
+ */
+function questionsToAsk(input, followRecommended) {
+  const questions = input?.questions || [];
+  return followRecommended ? questions.filter((q) => !recommendedAnswer(q)) : questions;
+}
+
+/**
+ * The agent's answer, made safe: null when it abstains or answers out of
+ * shape. A question may be answered in part: what the agent leaves out is
+ * listed in `missing` and stays the user's. With `followRecommended`, a
+ * question the agent did not answer takes the session's recommendation.
+ */
+function normalizeProposal(kind, input, raw, { followRecommended = false } = {}) {
+  const proposal = proposalOf(kind, input, raw, followRecommended);
+  if (proposal && GATES.includes(raw?.gate)) proposal.gate = raw.gate;
   return proposal;
 }
 
-function proposalOf(kind, input, raw) {
+function proposalOf(kind, input, raw, followRecommended) {
+  if (kind === 'question') {
+    // No model ran (every question had a recommendation): raw is null.
+    const given = raw?.decision === 'answer' && Array.isArray(raw.answers) ? raw.answers : [];
+    const answers = {};
+    const missing = [];
+    for (const q of input?.questions || []) {
+      const answer = str(given.find((a) => a && a.question === q.question)?.answer, 500)
+        || (followRecommended ? recommendedAnswer(q) : '');
+      if (answer) answers[q.question] = answer;
+      else missing.push(q.question);
+    }
+    if (!Object.keys(answers).length) return null;
+    return { decision: 'answer', answers, reason: str(raw?.reason, 600), ...(missing.length ? { missing } : {}) };
+  }
   if (!raw || typeof raw !== 'object') return null;
   const reason = str(raw.reason, 600);
-  if (kind === 'question') {
-    if (raw.decision !== 'answer' || !Array.isArray(raw.answers)) return null;
-    const answers = {};
-    for (const q of input?.questions || []) {
-      const hit = raw.answers.find((a) => a && a.question === q.question);
-      const answer = str(hit?.answer, 500);
-      if (!answer) return null;
-      answers[q.question] = answer;
-    }
-    return Object.keys(answers).length ? { decision: 'answer', answers, reason } : null;
-  }
   if (kind === REPORT_KIND) {
     if (!REPORT_DECISIONS.includes(raw.decision)) return null;
     // A ticket needs the reporting session's tracker.
@@ -629,6 +661,8 @@ module.exports = {
   EVERY_PROJECT,
   TEMPLATES,
   PROPOSAL_SCHEMA,
+  recommendedAnswer,
+  questionsToAsk,
   isRule,
   markSeen,
   journalAdd,

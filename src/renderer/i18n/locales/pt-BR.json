@@ -5112,6 +5112,9 @@
       "confirm": "Confirmar",
       "dismiss": "Descartar",
       "dismissTitle": "Não é o que eu responderia: a solicitação continua minha",
+      "prefill": "Preencher",
+      "prefillTitle": "Seleciona estas respostas na pergunta; eu respondo o resto",
+      "leftToYou": "Perguntas esperando por você: {count}",
       "approve": "Aprovar o plano",
       "report": {
         "ticket": "Novo ticket e sessão",

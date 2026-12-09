@@ -5112,6 +5112,9 @@
       "confirm": "确认",
       "dismiss": "忽略",
       "dismissTitle": "这不是我会给的答案：请求仍由我处理",
+      "prefill": "预填",
+      "prefillTitle": "在问题中选中这些答案，其余由我回答",
+      "leftToYou": "等你回答的问题：{count}",
       "approve": "批准计划",
       "report": {
         "ticket": "新建工单和会话",
