@@ -121,6 +121,20 @@ describe('a report', () => {
     expect(getTerminal(1).pilotReports.map(r => r.kind)).toEqual(['done']);
   });
 
+  test('done marks the session that made it, for the Ground crew; found work does not', () => {
+    Reports.deliver({ tabId: 't-12', report: REPORT });
+    expect(getTerminal(2).doneReportAt).toBeUndefined();
+    const { entry } = Reports.deliver({ tabId: 't-12', report: { kind: 'done', title: 'Landed', details: 'x' } });
+    expect(getTerminal(2).doneReportAt).toBe(entry.at);
+    expect(require('../../src/renderer/services/TerminalSessionService').saveTerminalSessions).toHaveBeenCalled();
+  });
+
+  test('done with no pilot to reach marks nothing: there is no topic to close it from', () => {
+    TM.pilotOf.mockReturnValue(null);
+    Reports.deliver({ tabId: 't-12', report: { kind: 'done', title: 'Landed', details: 'x' } });
+    expect(getTerminal(2).doneReportAt).toBeUndefined();
+  });
+
   test('whose pilot left meanwhile stays on the session that made it', () => {
     TM.pilotOf.mockReturnValue(null);
     expect(Reports.deliver({ tabId: 't-12', report: REPORT }).targetId).toBe(2);

@@ -61,6 +61,9 @@ function proposalSteps(p) {
   if (prop.why) steps.push(t(prop.why === 'prs' ? 'autopilot.land.pilotWhyPrs' : 'autopilot.land.pilotWhyTickets'));
   // A finished session is named: they are the tabs about to close.
   if (Array.isArray(prop.sessions) && prop.decision === 'finish') steps.push(t('autopilot.land.sessionNames', { names: prop.sessions.join(', ') }));
+  // Closed on its own report while its ticket stays open: the ticket the user
+  // is asked to leave as it is.
+  if (Array.isArray(prop.ticketsOpen) && prop.ticketsOpen.length) steps.push(t('autopilot.land.ticketsOpen', { tickets: prop.ticketsOpen.join(', ') }));
   if (typeof prop.sessions === 'number') steps.push(t('autopilot.land.sessions', { count: prop.sessions }));
   if (prop.worktrees) {
     steps.push(t('autopilot.land.worktrees', { count: prop.worktrees }));
@@ -83,6 +86,7 @@ function heldText(p) {
   if (p?.held?.reason === 'pilot') return t('autopilot.held.pilot');
   if (p?.held?.reason === 'unread') return t('autopilot.held.unread');
   if (p?.held?.reason === 'noTicket') return t('autopilot.held.noTicket');
+  if (p?.held?.reason === 'ticketOpen') return t('autopilot.held.ticketOpen');
   if (p?.held?.reason === 'ticket') return t('autopilot.held.ticket');
   return '';
 }
@@ -121,20 +125,25 @@ function suggestionHtml(p) {
   if (p.status !== 'ready') return '';
   const held = heldText(p);
   const steps = proposalSteps(p);
+  // A session that reported its work done over a ticket still open: the two
+  // ways to settle it, named, rather than a bare Confirm / Dismiss.
+  const open = Array.isArray(p.proposal?.ticketsOpen) ? p.proposal.ticketsOpen : [];
+  const confirmLabel = open.length ? t('autopilot.land.markDone', { keys: open.join(', ') }) : t('autopilot.proposal.confirm');
+  const dismissLabel = open.length ? t('autopilot.land.keepOpen') : t('autopilot.proposal.dismiss');
   // Answered in part: the rest is the user's, so the answers go into the
   // question card rather than to the session.
   const missing = p.proposal?.missing?.length || 0;
   const left = missing ? `<span class="autopilot-held">${escapeHtml(t('autopilot.proposal.leftToYou', { count: missing }))}</span>` : '';
   const apply = missing
     ? `<button type="button" class="autopilot-btn autopilot-confirm autopilot-prefill" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(t('autopilot.proposal.prefillTitle'))}">${escapeHtml(t('autopilot.proposal.prefill'))}</button>`
-    : `<button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}">${escapeHtml(t('autopilot.proposal.confirm'))}</button>`;
+    : `<button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}">${escapeHtml(confirmLabel)}</button>`;
   return `<div class="autopilot-suggestion" data-status="ready"${held ? ' data-held="true"' : ''} title="${escapeHtml(p.proposal?.reason || '')}">
     ${face}
     <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${left}${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}</span>
     ${steps.length ? `<ul class="autopilot-steps">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
     <span class="autopilot-actions">
       ${apply}
-      <button type="button" class="autopilot-btn autopilot-dismiss" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(t('autopilot.proposal.dismissTitle'))}">${escapeHtml(t('autopilot.proposal.dismiss'))}</button>
+      <button type="button" class="autopilot-btn autopilot-dismiss" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(open.length ? t('autopilot.land.keepOpenTitle') : t('autopilot.proposal.dismissTitle'))}">${escapeHtml(dismissLabel)}</button>
     </span>
   </div>`;
 }

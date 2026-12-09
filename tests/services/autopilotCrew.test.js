@@ -4,7 +4,8 @@
  * pull requests landed) is closed and its worktree cleaned (processes,
  * Compose stacks, the worktree, its merged branch); never the topic's pilot,
  * whose closing is only ever proposed once it is alone and its work is over.
- * A ticket is never moved. The tabs, the autopilot state and the move
+ * A ticket moves only on Confirm of a session that reported its work done
+ * over it. The tabs, the autopilot state and the move
  * board's model are real; the bridge, the board's pull request cache,
  * TerminalManager and the toast are faked.
  */
@@ -252,6 +253,93 @@ describe('finished sessions', () => {
     expect(calls.filter((c) => c.startsWith('close'))).toEqual(['close 2', 'close 3']);
   });
 
+  describe('on its own report of work done', () => {
+    const { heldText } = require('../../src/renderer/ui/components/chat/autopilotSuggestion');
+    const { updateTerminal } = require('../../src/renderer/state/terminals.state');
+    const reported = () => [tab(1, { topicRole: 'pilot', name: 'Checkout plan' }), tab(2, { name: 'ENG-12 Address form', doneReportAt: 1000 }), tab(3, { name: 'ENG-13 Coupon field' })];
+
+    test('its ticket still open: the user settles it, in AUTO too; Confirm moves the ticket to Done, then closes', async () => {
+      ticketStates['ENG-12'] = 'started';
+      setup({ mode: 'auto', tabs: reported(), active: 1 });
+      await Crew.evaluate();
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      expect(api.issueTrackers.updateIssue).not.toHaveBeenCalled();
+      const p = Crew.proposalForTopic('tp1');
+      expect(p.held).toEqual({ reason: 'ticketOpen', count: 1 });
+      expect(heldText(p)).toBe('Waits for you: the session reported its work done, but its ticket is still open');
+      expect(p.proposal).toEqual({ decision: 'finish', topic: 'Checkout redesign', topicId: 'tp1', sessions: ['ENG-12 Address form'], worktrees: 1, kept: 0, ticketsOpen: ['ENG-12'] });
+      await Crew.confirm(p.requestId);
+      expect(calls).toEqual(['ticket ENG-12', 'close 2', 'processes /code/acme-eng-12', 'compose /code/acme-eng-12', 'remove /code/acme-eng-12', 'branch feat/41']);
+      expect(api.issueTrackers.updateIssue).toHaveBeenCalledWith('c1', 'ENG-12', { stateId: 'st-done' });
+      expect(Toast.showToast.mock.calls[0][0].message).toContain('ENG-12 moved to Done');
+    });
+
+    test('the tracker refuses the move: the session stays open, its worktree too, and the result says so', async () => {
+      ticketStates['ENG-12'] = 'started';
+      api.issueTrackers.updateIssue.mockResolvedValue({ ok: false, error: 'Forbidden' });
+      setup({ tabs: reported() });
+      await Crew.evaluate();
+      await Crew.confirm(Crew.proposalForTopic('tp1').requestId);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      expect(api.git.worktreeRemove).not.toHaveBeenCalled();
+      const toast = Toast.showToast.mock.calls[0][0];
+      expect(toast.type).toBe('warning');
+      expect(toast.message).toContain('Could not move ENG-12 to Done: its session stays open');
+    });
+
+    test('Keep the session open: nothing moved, nothing closed', async () => {
+      ticketStates['ENG-12'] = 'started';
+      setup({ tabs: reported() });
+      await Crew.evaluate();
+      Crew.dismiss(Crew.proposalForTopic('tp1').requestId);
+      expect(api.issueTrackers.updateIssue).not.toHaveBeenCalled();
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    });
+
+    test('its ticket done as well: AUTO closes it alone, as before', async () => {
+      setup({ mode: 'auto', tabs: reported(), active: 1 });
+      await Crew.evaluate();
+      expect(calls).toContain('close 2');
+      expect(api.autopilot.crewHandled).toHaveBeenCalledWith(expect.objectContaining({ proposal: expect.not.objectContaining({ ticketsOpen: expect.anything() }) }));
+    });
+
+    test('without a ticket: its word that nothing else is coming, so AUTO closes it, even with no pull request of its own', async () => {
+      links.s2 = [];
+      overviews.s2 = session();
+      setup({ mode: 'auto', tabs: reported(), active: 1 });
+      await Crew.evaluate();
+      expect(calls).toContain('close 2');
+
+      // Without the report, nothing said its work was over.
+      Crew._reset();
+      calls.length = 0;
+      setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot' }), tab(2)], active: 1 });
+      await Crew.evaluate();
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+      expect(calls).toEqual([]);
+    });
+
+    test('a pull request still open keeps it, whatever it reported', async () => {
+      overviews.s2 = session([ws('/code/acme-eng-12', 41, { pr: pr(41, 'open') })]);
+      setup({ mode: 'auto', tabs: reported(), active: 1 });
+      await Crew.evaluate();
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    });
+
+    test('dismissed, it is not proposed again until the session reports done once more', async () => {
+      ticketStates['ENG-12'] = 'started';
+      setup({ tabs: reported() });
+      await Crew.evaluate();
+      Crew.dismiss(Crew.proposalForTopic('tp1').requestId);
+      await Crew.evaluate();
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+      updateTerminal(2, { doneReportAt: 2000 });
+      await Crew.evaluate();
+      expect(Crew.proposalForTopic('tp1').proposal.ticketsOpen).toEqual(['ENG-12']);
+    });
+  });
+
   test('Dismiss: nothing touched, the state settled', async () => {
     setup({ tabs: standard() });
     await Crew.evaluate();
@@ -326,6 +414,21 @@ describe('on the board', () => {
     expect([...box.querySelectorAll('.autopilot-steps li')].map((li) => li.textContent)).toEqual([
       'Sessions: ENG-12 Address form', 'Worktrees to remove: 1', 'Their processes, Docker stacks and merged branches go too',
     ]);
+  });
+
+  test('a session that reported done over an open ticket: the card names the ticket and both choices', async () => {
+    ticketStates['ENG-12'] = 'started';
+    setup({ tabs: [tab(1, { topicRole: 'pilot', name: 'Checkout plan' }), tab(2, { name: 'ENG-12 Address form', doneReportAt: 1000 }), tab(3, { status: 'working' })] });
+    await Crew.evaluate();
+    const cards = require('../../src/renderer/services/dashboard/moves').buildCards(terminalsState.get().terminals, Board.overviewOf);
+    document.body.innerHTML = RealBoard.boardHtml(cards);
+    const box = document.querySelector('.move-col[data-column="working"] .move-autopilot .autopilot-suggestion');
+    expect([...box.querySelectorAll('.autopilot-steps li')].map((li) => li.textContent)).toEqual([
+      'Sessions: ENG-12 Address form', 'Reported its work done, but ENG-12 is still open', 'Worktrees to remove: 1', 'Their processes, Docker stacks and merged branches go too',
+    ]);
+    // The two ways to settle it, named on the buttons.
+    expect(box.querySelector('.autopilot-confirm').textContent).toBe('Mark ENG-12 Done and close');
+    expect(box.querySelector('.autopilot-dismiss').textContent).toBe('Keep the session open');
   });
 
   test('a pass reads only the sessions it watches', async () => {
