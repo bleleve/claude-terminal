@@ -622,6 +622,8 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
   require('./src/renderer/services/AutopilotCrew').start();
   // A ticket session's reports to its pilot, and main's questions about who is whose.
   require('./src/renderer/services/PilotReports').init();
+  // Conversations on hold until a date: on their tabs, and back when it comes.
+  require('./src/renderer/services/SessionWaits').init({ notify: showNotification });
 
   // Restore terminal sessions from previous run
   try {
@@ -719,6 +721,9 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
     const { setSkipExplorerCapture: clearSkip } = require('./src/renderer/services/TerminalSessionService');
     clearSkip(false);
   } catch (e) { /* ignore */ }
+  // The restored tabs are there: a wait that came due while the app was
+  // closed can be brought back without opening its tab a second time.
+  require('./src/renderer/services/SessionWaits').ready();
 
   // Restored tabs with nothing active would leave the bar looking selected-less
   // and every project-scoped screen empty — fall back to the first tab.

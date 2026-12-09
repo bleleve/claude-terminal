@@ -38,6 +38,7 @@ const { createContextSuggestions } = require('./chat/contextSuggestions');
 const { createFollowupChips } = require('./chat/followupChips');
 const { createPilotReports } = require('./chat/pilotReports');
 const { createAutopilotSession } = require('./chat/autopilotSession');
+const { createWaitBanner } = require('./chat/waitBanner');
 const { createGitTab, ciStatusText } = require('./chat/gitTab');
 const { createElapsedTimer } = require('./chat/elapsedTimer');
 const { createLightbox } = require('./chat/lightbox');
@@ -423,6 +424,8 @@ class ChatView extends BaseComponent {
         <div class="chat-mention-dropdown" style="display:none"></div>
         <div class="chat-slash-dropdown" style="display:none"></div>
         <div class="chat-pilot-reports" hidden></div>
+        <!-- This conversation's dated wait (chat/waitBanner.js). -->
+        <div class="chat-wait-banner" hidden></div>
         <!-- The Autopilot crew's proposals about this session (chat/autopilotSession.js). -->
         <div class="chat-autopilot-dock" hidden></div>
         <div class="chat-followup-suggestions" style="display:none"></div>
@@ -1996,6 +1999,8 @@ class ChatView extends BaseComponent {
   const followupChips = createFollowupChips(api, followupSuggestionsEl, inputAdapter, project, () => projectMentions.mayRead(project));
   // On a topic's pilot: what its ticket sessions reported (services/PilotReports.js).
   const pilotReports = createPilotReports({ hostEl: chatView.querySelector('.chat-pilot-reports'), getTerminalId: () => terminalId });
+  // On hold until a date: until when, and Resume once it has come.
+  const waitBanner = createWaitBanner({ hostEl: chatView.querySelector('.chat-wait-banner'), getTerminalId: () => terminalId });
   // The Autopilot seen from here: who watches, what the crew proposes, what an agent did.
   const autopilotSession = createAutopilotSession({
     dockEl: chatView.querySelector('.chat-autopilot-dock'),
@@ -10072,6 +10077,7 @@ class ChatView extends BaseComponent {
       }
       idleHibernation?.destroy();
       pilotReports.destroy();
+      waitBanner.destroy();
       autopilotSession.destroy();
       if (sessionId) api.chat.close({ sessionId });
       remoteChat.destroy();

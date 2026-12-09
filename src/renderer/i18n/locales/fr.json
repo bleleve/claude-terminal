@@ -45,6 +45,40 @@
     "name": "Français",
     "code": "fr"
   },
+  "sessionWait": {
+    "until": "En attente jusqu’au {date}",
+    "due": "Date atteinte ({date})",
+    "untitled": "Une conversation",
+    "setBySession": "posée par la session",
+    "menuSet": "Mettre en attente jusqu’au…",
+    "menuEdit": "Modifier l’attente…",
+    "menuResume": "Reprendre maintenant",
+    "menuClear": "Lever l’attente",
+    "dialogTitle": "Mettre la conversation en attente",
+    "dialogEditTitle": "Modifier l’attente",
+    "dialogDate": "Jusqu’au",
+    "dialogReason": "Ce qu’elle attend",
+    "dialogReasonPlaceholder": "ex. la fenêtre de mesure se termine",
+    "dialogPrompt": "Message envoyé à la reprise",
+    "dialogPromptPlaceholder": "Vide : « La date est arrivée, reprends là où tu t’étais arrêté. »",
+    "dialogAuto": "Reprendre seule à cette date",
+    "dialogAutoHint": "Envoie le message d’elle-même. Sinon, une carte t’attend dans la conversation et sur le tableau de bord.",
+    "save": "Mettre en attente",
+    "error": {
+      "invalid": "Choisis une date et une heure.",
+      "past": "Cette date est déjà passée.",
+      "tooFar": "Choisis une date dans l’année qui vient.",
+      "generic": "L’attente n’a pas pu être enregistrée."
+    },
+    "autoToggle": "Reprendre seule",
+    "edit": "Modifier",
+    "clear": "Lever",
+    "resume": "Reprendre",
+    "notifDueTitle": "{name} : la date est arrivée",
+    "notifResumedTitle": "{name} a repris seule",
+    "notifNoProject": "Son projet n’est plus dans Claude Terminal : rouvre-la depuis la liste des sessions.",
+    "late": "arrivée pendant que l’app était fermée"
+  },
   "common": {
     "nothingMatches": "Aucun résultat",
     "close": "Fermer",
@@ -624,6 +658,7 @@
       "working": "Au travail : {count}",
       "sessions": "Sessions : {count}",
       "allMerged": "Tout est mergé",
+      "until": "Reprend le {date}",
       "col": {
         "you": "À toi",
         "working": "Agents au travail",
@@ -642,7 +677,9 @@
         "actionTitled": "À faire : {title}",
         "permission": "Permission : {tool}",
         "input": "Attend ta réponse",
-        "result": "Résultat à lire"
+        "result": "Résultat à lire",
+        "due": "Date atteinte",
+        "dueTitled": "Date atteinte : {title}"
       }
     },
     "nestedRepos": {

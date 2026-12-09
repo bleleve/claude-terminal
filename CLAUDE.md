@@ -22,7 +22,7 @@ npm run build:win        # Windows NSIS installer
 npm run build:mac        # macOS DMG
 npm run build:linux      # Linux AppImage
 npm run publish          # Build and publish Windows installer to update server
-npm test                 # Run Jest tests (jsdom, 396 test files)
+npm test                 # Run Jest tests (jsdom, 400 test files)
 npm run test:watch       # Jest in watch mode
 npm run check:docs       # Fail if CLAUDE.md or the README translations have drifted
 npm run lint             # ESLint over main, renderer, shared, MCP servers and scripts
@@ -86,8 +86,8 @@ Electron Main Process (Node.js)
 ├── main.js                          # Bootstrap, lifecycle, single-instance lock, global shortcuts
 ├── src/main/preload.js              # IPC bridge (window.electron_api)
 ├── src/main/preload-quickpicker.js  # Preload for Quick Picker window
-├── src/main/ipc/                    # 41 IPC files, 418 handlers total
-├── src/main/services/               # 51 services
+├── src/main/ipc/                    # 42 IPC files, 423 handlers total
+├── src/main/services/               # 53 services
 ├── src/main/windows/                # 5 window managers
 ├── src/main/utils/                  # 36 utilities
 ├── src/main/issue-trackers/         # Ticket provider adapters (*.tracker.js) + contract
@@ -98,7 +98,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/index.js            # Module loader & initialization
 ├── src/renderer/core/               # DI container, BaseService/Component/Panel, ApiProvider
 ├── src/renderer/state/              # 17 observable state modules
-├── src/renderer/services/           # 32 services + modular markdown renderer + mention sources
+├── src/renderer/services/           # 33 services + modular markdown renderer + mention sources
 ├── src/renderer/ui/companion/       # Claude companion desk pet: ClaudeCompanion (behaviour), sprite (pixel art, colours, accessories, props), sound (Web Audio), prompt (the first-launch question)
 ├── src/renderer/ambience/           # App themes: ThemeEngine, animated scenes (canvas), palette derivation, procedural ambient sound
 ├── src/renderer/ui/components/      # 38 UI components
@@ -108,14 +108,14 @@ Electron Renderer Process (Browser)
 ├── src/renderer/workflow-fields/    # 14 custom UI fields for workflow nodes
 ├── src/renderer/workflow-triggers/  # 12 trigger types (definition + configurator)
 ├── src/renderer/viewers/            # PDF viewer + 3D (three.js) viewer
-├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (5323 keys each)
+├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (5356 keys each)
 └── src/renderer/utils/              # DOM, color, format, paths, icons, syntax highlighting, editor launch, projectFs (local/remote fs facade), nestedRepos (sub-folder repositories of a folder project and the one picked), focusGuard (keeps the user's focus and caret across a tab update an agent made)
 
 Project Types (Plugin System)
 └── src/project-types/               # general, api, fivem, minecraft, python, webapp, discord
 
 Shared code
-└── src/shared/                      # 30 modules shared between main, renderer and the MCP server
+└── src/shared/                      # 31 modules shared between main, renderer and the MCP server
 
 Styles
 └── styles/                          # 38 modular CSS files (~66,900 lines total)
@@ -124,7 +124,7 @@ MCP Servers (shipped with the app)
 └── resources/mcp-servers/
     ├── claude-terminal-mcp.js       # Unified MCP server
     ├── database-mcp-server.js       # Specialized DB server
-    └── tools/                       # 26 tool modules (auto-registered) + 4 shared helpers
+    └── tools/                       # 27 tool modules (auto-registered) + 4 shared helpers
 
 Remote UI (PWA for mobile)
 └── remote-ui/                       # Web interface bundled as extraResources
@@ -175,11 +175,12 @@ Remote UI (PWA for mobile)
 | `autopilot.ipc.js` | 16 | The Autopilot's packs and proposals (`AutopilotService`): state, End/Start shift, switch an agent for the default pack or a project, ASK or AUTO, "Not now" on the AUTO suggestion, add or remove an agent (template or custom), add or remove a rule it learnt, confirm or dismiss a proposal, a topic's report raised to the Navigator and what became of it (`report-raised`, `report-settled`). From the renderer a proposal is only applied on `autopilot:confirm`, the user's click, and `autopilot:set-mode` is the only way into AUTO. The crew acts in the renderer and only reports here: `crew-record` (proposed, then taken or turned down) and `crew-handled` (done alone) |
 | `ssh.ipc.js` | 13 | SSH host profiles (list/save/delete/test, identity file picker), "Verify host" (OpenSSH's own host key prompt in a local PTY whose argv main builds from the stored profile), connect/disconnect/status, network-online retry, and the Open Remote Project browser: list directories, mkdir, `git init`. `ssh-clone` goes through `cancellableOperation.handle`, so it is not in the count. Every handler takes a profile id, never a host, user or port. `ssh-fs` is the remote file API (`createSshFs`): one handler with an allowlisted `op` (stat, readdir, readFile, writeFile, mkdir, rm, rename, copy, listFiles, grep, cacheMedia, privatePaths) whose paths are URIs authorised in main: inside a registered project after POSIX normalisation, writes canonicalised with `cd -P` and refused outside the canonical root, the remote blocklist on the normalised and canonical paths, the project's private memory on the host as the one grant outside a root. Media previews are downloaded to `remote-cache/<projectId>/media/`, size capped |
 | `vault.ipc.js` | 12 | The notes vault (Obsidian-compatible), see `VaultService`: status, Obsidian's known vaults, connect (a folder dialog shown by main, or a vault id from Obsidian's list, never a path from the renderer), disconnect, options, search, read, resolve a link, append to the daily note, create a note, open in Obsidian, reveal in the file manager |
+| `session-wait.ipc.js` | 5 | Conversations on hold until a date (`SessionWaitService`): list, set (from the tab's menu, always `setBy: 'user'`), update what a wait says or whether it resumes on its own, clear, and rekey a conversation resumed under a new CLI id. A session sets its own wait in main (`SessionWaitGuard`), never through here |
 | `fivem.ipc.js` | - | Delegated to `src/project-types/fivem/` |
 | `cloud-shared.js` | - | Helpers shared by the three cloud IPC files |
 | `index.js` | - | Orchestrator - registers all handlers |
 
-**Total: 418 IPC handlers across 41 files.**
+**Total: 423 IPC handlers across 42 files.**
 
 ### Services (`src/main/services/`)
 
@@ -203,6 +204,8 @@ Remote UI (PWA for mobile)
 | `SessionActivityService.js` | Where one Claude session actually worked, read back from its transcript for the Git tab: every entry's `cwd`, the worktree `EnterWorktree` entered and the branch it reported, the files `Edit`/`Write` touched, and the pull request URL `gh pr create` printed on a line of its own. Only fields the transcript structures: a URL that merely appears in some output is not the session's. Read incrementally, one read of a session at a time (two at once advanced the shared offset twice), and found again when Claude Code moves the file with the session's cwd. The overview keeps the worktrees of the project's own repository, the project folder only if the session changed a file git tracks there (every session starts in it, and the notes it writes there are untracked), and a removed worktree by the branch it was on |
 | `PilotGuard.js` | What a topic's sessions send up to its pilot. An SDK `PreToolUse` hook on every tab's chat session (matched on MCP tools), because a tool the user allowed, or any tool under `bypassPermissions`, never reaches `canUseTool`, and the MCP server cannot tell which session called it. A call to the MCP `pilot_report` tool is handed to the renderer and let through marked delivered when the tab has a pilot to report to: its topic's, or for a session outside any topic, the pilot of the topic it names (`topic`). `done: true` is the handoff. The same hook stamps the calling tab (`callerTabId`) on `terminal_create`, without a permission decision so the call still goes through the session's permissions, which is how a session another one opens joins its caller's topic. A session may open as many pull requests as its work needs: the hook used to refuse a ticket session's second one, a rule the user lifted. Whether a tab has a pilot is asked of the renderer when the hook needs it (`chat-pilot-child-query`), not fixed at start, since a topic can get its pilot later; no answer in 3 s is a no. A failure in the hook lets the call through A topic's session does not file tickets either: a tracker's "create an issue" tool (`create_issue` and kin, Linear's `save_issue` without an `id`) called by a session with a pilot is refused, and what it would have filed goes to the pilot as a report, which decides |
 | `UserWaitGuard.js` | A tab's chat session waits on the user through a tool, never in prose, because a turn ending on a question or on instructions leaves the tab looking at rest and the board and the Autopilot blind to it. Three parts, on tab sessions only (`tabId` passed by `ChatView`): a system-prompt paragraph (questions and decisions through `AskUserQuestion`, what only the user can do through `request_user_action`); a `PreToolUse` hook that sends every `request_user_action` call to the permission prompt (`permissionDecision: 'ask'` reaches `canUseTool` even under `bypassPermissions`) marked `shown`, where `ChatService` treats it like `AskUserQuestion`: never auto-approved, never timed out; and a `Stop` hook that sends a turn whose last two paragraphs ask something or hand a step to the user (`waitsOnUser`: a `?` outside code and URLs, or an English/French hand-off phrase) back once to ask it with the right tool. The model has the last word: the second stop of a turn (`stop_hook_active`) always ends it |
+| `SessionWaitGuard.js` | How a tab's chat session puts itself on hold until a date. A `PreToolUse` hook records a `session_wait_until` call for the calling conversation in `SessionWaitService` and lets it through marked `recorded` (refused, with what to send instead, for a date that is not one, already past or a year away). A `Stop` hook sends a turn whose last two paragraphs put the next step on a date still ahead (`futureDatesIn`: ISO days, dd/mm, written-out months in English and French; a date written without its year and recently past is a fact, not a plan) back once to set the wait, unless the conversation already waits or `UserWaitGuard` sends the turn back anyway. The instruction itself is a line of `UserWaitGuard`'s system-prompt paragraph |
+| `SessionWaitService.js` | Conversations on hold until a date, in `session-waits.json` keyed by CLI session id, so a wait survives its tab and a restart (a tab's id does not). The only writer. A check every 30 s marks each wait whose time has come `dueAt` (on disk first, then `session-wait-due`), which is how a wait that came due while the app was closed is picked up at the next launch; the renderer settles it. A session moving its own date keeps the user's choice to resume on its own. An unreadable file blocks every write instead of starting from empty |
 | `SessionBriefService.js` | The chat's session brief: what a conversation is for, where it stands, what was decided, what to know before carrying on. Written by Haiku (`ChatService.runHaikuPrompt`) from the transcript, and only when the user asks, since each one is a model call. The transcript is condensed first: prompts and replies kept, one line per tool call, tool output and thinking dropped, the user's `AskUserQuestion` answers and `ExitPlanMode` plans kept because they are decisions, and the middle elided past ~60k characters, never the ends. Cached per session in `session-briefs/` with a cursor into the transcript (last uuid + messages after it), so reopening costs nothing and says how many messages came since, and an update sends the previous brief plus those messages only. A cursor the transcript no longer contains, after a rewind, means a full read. `status()` runs at every turn end of the visible tab, so it never parses the whole transcript: nothing at all without a cached brief, and the last 400 messages with one (a cursor older than that is reported as "400+") |
 | `IssueTrackerService.js` | Ticket tracker connections. A connection is an adapter from `src/main/issue-trackers/` plus a personal API key; the key goes to the OS credential store (one keychain account per connection) and `issue-trackers.json` keeps the workspace and user, never the key. A key is checked with the provider (`whoAmI`) before anything is stored, reconnecting a workspace replaces its key rather than adding a twin, and an unreadable store is refused, not reset |
 | `IssueLinkService.js` | Which tickets belong to which Claude session, in `issue-links.json` keyed by session. A link is `linked`, `suggested` (automatic detection, waiting for the user's yes in the chat) or `dismissed` (said no, or unlinked: detection never proposes it again for that session, only an explicit link brings it back). A chat tab has no CLI session id before its first message, so it starts under a provisional `tab:<id>` key that `rekey` moves to the real id; a fork `copy`s its parent's links. Every change is broadcast as `issue-links-changed` |
@@ -380,6 +383,7 @@ Base class `State.js`: observable, `subscribe()`, batched notifications via `req
 | `AutopilotCrew.js` | The Autopilot's crew (`design/autopilot.md`): the agents that watch topics and pull requests rather than a prompt, so they run where those live. The Mechanic sends a resting chat session the prompt its Git tab drafts for a pull request that needs it (conflicts, a red check, changes requested, a base to bring in), in the background, one at a time, once per state; a red check the base fails too is said and not sent, read from the base's checks rather than guessed. The Ground crew closes a topic's finished sessions at rest, never its pilot. Finished means its linked tickets all done or canceled with no pull request still open, or, for a session with no ticket, its pull requests all done with one merged, and then only ever proposed, since a session may open several pull requests and another may follow: a merged pull request never outweighs an open ticket, and the crew never moves a ticket itself. Their tabs close, then each worktree is cleaned (processes stopped, Compose stacks down, never volumes) and removed, never forced, its branch deleted with `git branch -d`. The pilot, once alone and finished by the same rule, is only ever proposed, in AUTO too. Ticket states are read at most every five minutes. ASK proposes on the topic's card on the board, whatever its column; AUTO closes finished sessions within the hourly cap, not over a result unread nor the tab on screen. Reads pull requests through the board's cache (`MoveBoard.refreshOverviews`, `only` the sessions it watches), and reports to main (`crew-record`, `crew-handled`) so stats, trust ladder, the day's log, the cap and the states already settled are the Navigator's |
 | `TicketSessions.js` | A session per ticket: one chat session on one ticket, in its own git worktree (beside the project, on the tracker's branch name or `key-slug`, reused when it exists), inside a topic, with the ticket linked and its brief as first message. How a topic's **pilot** (the session that planned it, `termData.topicRole`, leading its group with a pilot's wings) hands the work out: from its Tickets tab, one ticket or all those without a session, sent at once; and from the Tickets screen, into the topic chosen there, brief left in the composer. A session in no topic becomes the pilot of a new one the first time it hands a ticket out. Each session records its `ticketRef`, saved with the tab |
 | `PilotReports.js` | What a topic's sessions send up to its pilot with the `pilot_report` tool, held in main by `PilotGuard`. A `done` report (the session's work landed) goes straight to the pilot as a message, so it takes the next step; work found outside the session's own lands as a card. Answers main's question about who is whose, files each card on the pilot's tab (`termData.pilotReports`, saved with the tab; on the reporting session itself if the pilot left), with a toast. From the card above the pilot's composer (`chat/pilotReports`), the user turns it into a ticket in the reporting session's tracker plus a session of its own in the topic (`createIssue`, then `TicketSessions.launch`), hands it to Claude in the pilot's conversation, told to ask the user what to do with it, or ignores it. The card is worded as the pilot asking ("What should the pilot do with it?"). Nothing goes further without the user |
+| `SessionWaits.js` | Dated waits, renderer side. Puts each wait on the chat tabs of its conversation (`termData.wait`, not saved with the tab: a restored tab gets it back from main), which is what the tab's clock, the chat's banner (`chat/waitBanner`), the board (`others` until the date, `you` with reason `due` after) and the Ground crew (never closes a waiting session) read. A due wait brings its conversation back: reopened in a background chat tab if closed, then its prompt sent (`auto`, the user's choice per wait) or a notification and a Resume in the banner. Settled once the conversation works again after being seen idle, or when the user closes its tab. Waits due at launch wait for `ready()`, after the restore, so a tab is never opened twice |
 | `ProjectTypeExtensionLoader.js` | Renderer side of third-party project types. Returns before the IPC call when `projectTypeExtensionsEnabled` is false, so a machine that has never opted in never looks at the directory, and folds every load failure into one Toast rather than a stack of them. Written not to reject: it runs on the boot path |
 | `TerminalSessionService.js` | Session naming, pins, history |
 | `BuiltinSystemPrompts.js` | Built-in system prompts |
@@ -479,7 +483,7 @@ A project's dashboard has four sub-views, switched by `_dashViews` and rendered 
 ### Internationalization (`src/renderer/i18n/locales/`)
 
 - **Languages:** French (default), English (fallback), Spanish, Indonesian, Simplified Chinese, Brazilian Portuguese (`fr.json`, `en.json`, `es.json`, `id.json`, `zh-CN.json`, `pt-BR.json`)
-- **Keys:** 5323 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
+- **Keys:** 5356 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
 - **Loading:** only `en.json` is bundled eagerly, as the guaranteed-loaded fallback for `t()`; the others are fetched by `initI18n()`
 - **Detection:** auto-detect from `navigator.language`, `DEFAULT_LANGUAGE` is `fr`
 - **Usage:** `t('projects.openFolder')`, `t('key', { count: 5 })`, `data-i18n="..."` for static HTML
@@ -686,7 +690,7 @@ mixes into the translucent pane tokens.
 
 Exposes API namespaces on `window.electron_api`:
 
-`terminal` | `git` (72 methods) | `github` | `chat` | `claude` | `accounts` | `mcp` | `mcpRegistry` | `mcpTerminal` | `mcpTab` | `marketplace` | `plugins` | `dialog` | `explorer` | `window` | `app` | `notification` | `usage` | `project` | `hooks` | `updates` | `setupWizard` | `lifecycle` | `quickPicker` | `tray` | `fivem` | `webapp` | `api` | `python` | `minecraft` | `discord` | `discordRpc` | `remote` | `remoteControl` | `workspace` | `workflow` | `parallel` | `database` | `time` | `telemetry` | `cloud` | `knowledge` | `artifacts` | `chrome` | `errorLog` | `voice` | `preview` | `controlTower` | `projectTypes` | `autopilot` | `cost` | `ssh` | `issueTrackers` | `issueLinks` | `vault`
+`terminal` | `git` (72 methods) | `github` | `chat` | `claude` | `accounts` | `mcp` | `mcpRegistry` | `mcpTerminal` | `mcpTab` | `marketplace` | `plugins` | `dialog` | `explorer` | `window` | `app` | `notification` | `usage` | `project` | `hooks` | `updates` | `setupWizard` | `lifecycle` | `quickPicker` | `tray` | `fivem` | `webapp` | `api` | `python` | `minecraft` | `discord` | `discordRpc` | `remote` | `remoteControl` | `workspace` | `workflow` | `parallel` | `database` | `time` | `telemetry` | `cloud` | `knowledge` | `artifacts` | `chrome` | `errorLog` | `voice` | `preview` | `controlTower` | `projectTypes` | `autopilot` | `cost` | `ssh` | `issueTrackers` | `issueLinks` | `vault` | `sessionWait`
 
 Also exposes `window.electron_nodeModules`: `path`, `fs` (sync + promises, guarded by a system-path blocklist in `preload.js`), `os.homedir()`, a small allowlist of `process.env` vars, and `__dirname`.
 
@@ -706,6 +710,7 @@ Also exposes `window.electron_nodeModules`: `path`, `fs` (sync + promises, guard
 ├── marketplace.json                   # Installed skills manifest
 ├── session-names.json                 # Session display names
 ├── session-topics.json                # The topic (and pilot role) of each conversation whose tab closed, so a resume puts it back
+├── session-waits.json                 # Conversations on hold until a date, by CLI session id (SessionWaitService)
 ├── background-tasks.json              # Background task history, keyed by tab (owner), survives restarts
 ├── knowledge/
 │   ├── index.json                     # Global knowledge entry metadata
@@ -849,7 +854,7 @@ Worker); neither is bundled into the desktop app.
 ## Testing
 
 ```bash
-npm test                    # Run all 396 unit test files (jsdom environment)
+npm test                    # Run all 400 unit test files (jsdom environment)
 npm run test:watch          # Watch mode
 npm run check:docs          # Verify this file and the READMEs still match the tree
 npm run lint                # ESLint (see below)
@@ -858,7 +863,7 @@ npm run test:e2e            # Playwright smoke test against the real Electron ap
 
 ### Unit tests (Jest)
 
-- **Framework:** Jest with jsdom, 396 test files
+- **Framework:** Jest with jsdom, 400 test files
 - **Setup:** `tests/setup.js` mocks `window.electron_nodeModules`, `window.electron_api`, `requestAnimationFrame`
 - **Pattern:** `**/tests/**/*.test.js`
 - **Directories:**
@@ -1027,7 +1032,7 @@ module.exports = {
 
 **Env vars available in MCP tools:** `CT_DATA_DIR` (`~/.claude-terminal/`), `CT_PROJECT_PATH` (current project).
 
-**Available tool modules (26):**
+**Available tool modules (27):**
 
 Files prefixed with `_` are shared helpers, not tool modules — the loader ignores them because they export no `tools`/`handle`. `_workflowStore.js` owns the single definitions.json writer protocol (cross-process lock, atomic write, reload signal) used by both `workflow.js` and `automation.js`. `_installRequests.js` is the request/response with the app that `plugins.js` and `marketplace.js` install through (see `InstallRequestService`): on timeout it takes a request back that the app has not picked up, so a closed app never runs it at its next start.
 
@@ -1059,6 +1064,7 @@ Files prefixed with `_` are shared helpers, not tool modules — the loader igno
 | `errorlog.js` | `errorlog_entries`, `errorlog_stats`, `errorlog_patterns`, `errorlog_export`, `errorlog_clear` |
 | `pilot.js` | `pilot_report`: a ticket session reports work outside its ticket to its topic's pilot. The server cannot tell which session called it; the calling session's own hook (`PilotGuard`) delivers the report and marks the call, and an unmarked call says nothing was sent |
 | `user-action.js` | `request_user_action`: a session waits for the user to do something only they can do (create an API key, run a command on their machine, sign in). The wait is the permission prompt, which `UserWaitGuard` forces and the chat draws as an action card: Done lets the call through with the user's note, "I can't" refuses it with their reason. A call not marked `shown` was seen by nobody (a terminal tab) and says so |
+| `session-wait.js` | `session_wait_until`: a session whose next step cannot happen before a date puts its conversation on hold until then, with why and the message to send then. The server cannot tell which session called it; `SessionWaitGuard` records the wait and marks the call `recorded`, and an unmarked call (a terminal tab, an automation) says nothing can bring it back |
 
 ## Conventions
 

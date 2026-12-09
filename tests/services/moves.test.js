@@ -168,3 +168,38 @@ describe("a topic's activity, for its chip in the tab bar", () => {
     expect(topicActivity(null, [1])).toEqual({ sessions: 0, waiting: 0, error: false, working: 0, unread: 0 });
   });
 });
+
+describe('a session on hold until a date (services/SessionWaits.js)', () => {
+  const future = (days) => new Date(Date.now() + days * 86400e3).toISOString();
+
+  test('waits on the calendar until then, ahead of an unread result; the user moves once it has come', () => {
+    const at = future(7);
+    expect(sessionMove(tab({ wait: { at, reason: 'window closes' }, unseenResultAt: 9 })))
+      .toEqual({ column: 'resting', until: at, waitReason: 'window closes' });
+    const past = new Date(Date.now() - 60e3).toISOString();
+    expect(sessionMove(tab({ wait: { at: past, reason: 'window closes' } })))
+      .toEqual({ column: 'you', reason: 'due', title: 'window closes', since: Date.parse(past) });
+    // A turn running, a question: those still say more.
+    expect(sessionMove(tab({ status: 'working', wait: { at: past } }))).toEqual({ column: 'working' });
+    expect(sessionMove(tab({ pendingPermission: { tool: 'AskUserQuestion' }, wait: { at: future(1) } }))).toMatchObject({ reason: 'question' });
+  });
+
+  test('its card waits on others with the date, soonest first; a due one is a move', () => {
+    const cards = buildCards(new Map([
+      [1, tab({ name: 'later', wait: { at: future(9), reason: 'b' } })],
+      [2, tab({ name: 'sooner', wait: { at: future(2), reason: 'a' } })],
+      [3, tab({ name: 'due', wait: { at: new Date(Date.now() - 1000).toISOString(), reason: 'c' } })],
+      [4, tab({ name: 'idle' })],
+    ]));
+    expect(cards.map((c) => [c.title, c.column])).toEqual([['due', 'you'], ['sooner', 'others'], ['later', 'others'], ['idle', 'resting']]);
+    expect(cards[1].waiting).toEqual([{ kind: 'until', at: expect.any(String), reason: 'a', tabId: 2, tabName: 'sooner' }]);
+    expect(cards[1].until).toBe(cards[1].waiting[0].at);
+    expect(cards[0].reasons[0]).toMatchObject({ kind: 'session', reason: 'due', title: 'c' });
+    expect(moveCount(cards)).toBe(1);
+  });
+
+  test("a due wait counts on its topic's chip as waiting on the user", () => {
+    const terminals = new Map([[1, tab({ wait: { at: new Date(Date.now() - 1000).toISOString() } })], [2, tab({ wait: { at: future(3) } })]]);
+    expect(topicActivity(terminals, [1, 2])).toEqual({ sessions: 2, waiting: 1, error: false, working: 0, unread: 0 });
+  });
+});
