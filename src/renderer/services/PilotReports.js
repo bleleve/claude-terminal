@@ -142,7 +142,7 @@ function deliver({ tabId, report } = {}) {
   }
   updateTerminal(targetId, { pilotReports: [...(target?.pilotReports || []), entry].slice(-MAX_REPORTS) });
   save();
-  prefetchTeam(entry);
+  ask(entry);
   raise(targetId, entry);
   try {
     require('../ui/components/Toast').showToast({
@@ -184,7 +184,7 @@ function find(id, reportId) {
 function remove(id, reportId, decision = 'ignore') {
   const list = reportsOf(id);
   if (!list.some((r) => r.id === reportId)) return false;
-  _teams.delete(reportId);
+  _targets.delete(reportId);
   terminals().updateTerminal(id, { pilotReports: list.filter((r) => r.id !== reportId) });
   save();
   try { api()?.autopilot?.reportSettled?.({ requestId: `report:${reportId}`, decision }); } catch (e) { /* no Autopilot */ }
@@ -194,17 +194,25 @@ function remove(id, reportId, decision = 'ignore') {
 /**
  * Hand a new report to the Autopilot: the Navigator, if it takes reports in
  * the pilot's project, proposes what becomes of it (or does it, in AUTO).
+ * It may propose a ticket only when one can be filed without asking the user
+ * anything: a tracker to file it in, and the team it goes in. Its Confirm
+ * would otherwise meet a tracker that refuses to guess between several.
  */
-function raise(id, entry) {
+async function raise(id, entry) {
   const td = terminals().getTerminal(id);
   const projectId = td?.parentProjectId || td?.project?.id || null;
   if (!projectId || !td?.tabId) return;
+  let canTicket = false;
+  try {
+    const target = await ask(entry).promise;
+    canTicket = !!target && !target.containers;
+  } catch (e) { /* the tracker could not be asked: the card still offers it */ }
   try {
     api()?.autopilot?.reportRaised?.({
       projectId,
       tabId: td.tabId,
       cwd: td.cwd || td.project?.path || null,
-      canTicket: !!entry.from.connectionId,
+      canTicket,
       report: { id: entry.id, kind: entry.kind, title: entry.title, details: entry.details, head: entry.head, from: { name: entry.from.name, ticket: entry.from.ticket } },
     });
   } catch (e) { /* no Autopilot */ }
@@ -240,8 +248,12 @@ async function applyDecision({ tabId, reportId, decision, by = null, agent = nul
   return false;
 }
 
-/** What the pilot is told when the user hands it a report. In English, like every prompt the app writes. */
-function messageFor(entry) {
+/**
+ * What the pilot is told when the user hands it a report. In English, like
+ * every prompt the app writes. `ticket`: whether the app can file a ticket
+ * for it; without, the pilot is not told to offer one the user cannot have.
+ */
+function messageFor(entry, { ticket = true } = {}) {
   const who = entry.from.ticket && entry.from.name && !entry.from.name.startsWith(entry.from.ticket)
     ? `"${entry.from.name}" (${entry.from.ticket})`
     : `"${entry.from.name || entry.from.ticket}"`;
@@ -261,7 +273,9 @@ function messageFor(entry) {
   if (entry.details) lines.push('', entry.details);
   if (entry.head) lines.push('', `Its changes may already be on the branch \`${entry.head}\`.`);
   // The user handed it over from the card: Claude proposes, the user decides.
-  lines.push('', 'Ask the user what to do with it before doing anything: a ticket and a session of its own, another session\'s ticket, or nothing.');
+  lines.push('', ticket
+    ? 'Ask the user what to do with it before doing anything: a ticket and a session of its own, another session\'s ticket, or nothing.'
+    : 'Ask the user what to do with it before doing anything: a session of its own, another session\'s work, or nothing. The app has no ticket tracker it can file it in: if the user wants a ticket, file it with your own tracker tools if you have any.');
   return lines.join('\n');
 }
 
@@ -270,19 +284,17 @@ function sendToPilot(id, reportId) {
   const entry = find(id, reportId);
   const td = terminals().getTerminal(id);
   if (!entry || !td?.tabId) throw new Error(t('pilotReports.gone'));
-  const res = TM().sendToTab(td.tabId, messageFor(entry));
+  const res = TM().sendToTab(td.tabId, messageFor(entry, { ticket: offersTicket(entry) }));
   if (!res?.ok) throw new Error(res?.error || t('pilotReports.gone'));
   remove(id, reportId, 'pilot');
   return true;
 }
 
 /**
- * Where the new ticket goes: the container (a Linear team) of the ticket the
- * reporting session works on. What it found is an offshoot of that ticket,
- * so its team is the answer; the user is not asked, and the tracker's first
- * team is never taken for it. Null when the session has no ticket or its
- * ticket no container: the adapter then takes its only one, or refuses
- * rather than guess between several.
+ * The container (a Linear team) of the ticket the reporting session works
+ * on. What it found is an offshoot of that ticket, so its team is the answer;
+ * the user is not asked, and the tracker's first team is never taken for it.
+ * Null when the session has no ticket or its ticket no container.
  */
 async function containerOf(entry) {
   if (!entry.from.ticket) return null;
@@ -291,39 +303,126 @@ async function containerOf(entry) {
   return res.issue?.container?.id || null;
 }
 
-// The team of each card's reporting ticket, asked for as the card lands: the
-// Navigator thinks for a while before it proposes, so by the user's click the
-// answer is in, and the click no longer waits on that round trip first.
-const _teams = new Map(); // report id -> Promise<containerId|null>
-
-function prefetchTeam(entry) {
-  if (!entry.from.connectionId || !entry.from.ticket) return;
-  const early = containerOf(entry);
-  early.catch(() => { /* asked again on the click */ });
-  _teams.set(entry.id, early);
+/**
+ * The tracker a report's ticket goes in: the reporting session's own while it
+ * is still connected, otherwise the only connected tracker that can file
+ * tickets. None with several: a session without a ticket says nothing about
+ * which workspace its finding belongs to, and the first one listed would be a
+ * guess. A session opened by hand, relaunched or moved into the topic counts
+ * like one the pilot started from a ticket: what it found can become a ticket
+ * all the same.
+ * @returns {Promise<{ connectionId: string|null, reason?: 'none'|'several' }>}
+ */
+async function connectionFor(entry) {
+  const trackers = api()?.issueTrackers;
+  if (!trackers?.connections || !trackers.providers) return { connectionId: null, reason: 'none' };
+  const [conns, provs] = await Promise.all([trackers.connections(), trackers.providers()]);
+  if (!conns?.ok) throw new Error(conns?.error || t('pilotReports.noTracker'));
+  if (!provs?.ok) throw new Error(provs?.error || t('pilotReports.noTracker'));
+  const canCreate = new Set((provs.providers || []).filter((p) => p.capabilities?.write?.includes('create')).map((p) => p.id));
+  const usable = (conns.connections || []).filter((c) => c.available && canCreate.has(c.provider));
+  if (entry.from.connectionId && usable.some((c) => c.id === entry.from.connectionId)) return { connectionId: entry.from.connectionId };
+  if (usable.length === 1) return { connectionId: usable[0].id };
+  return { connectionId: null, reason: usable.length ? 'several' : 'none' };
 }
 
-/** The team read as the card landed, or read now when that failed or never ran (a card restored from a saved tab). */
-async function teamFor(entry) {
-  const early = _teams.get(entry.id);
-  if (early) {
-    try { return await early; } catch (e) { /* asked again below */ }
+/**
+ * Where a report's ticket would go: `{ connectionId, containerId }`, or
+ * `{ connectionId, containers }` when the tracker has several and nothing
+ * says which (the user picks one on the card), or null when the app has no
+ * tracker to file it in. The reporting ticket's team is read alongside the
+ * connections, so a ticket session's card does not wait on one then the other.
+ */
+async function resolveTarget(entry, state) {
+  const early = entry.from.connectionId && entry.from.ticket ? containerOf(entry) : null;
+  early?.catch(() => { /* surfaces below when that tracker is the one, ignored otherwise */ });
+  const { connectionId, reason } = await connectionFor(entry);
+  state.connectionId = connectionId;
+  state.reason = reason || null;
+  notify();
+  if (!connectionId) return null;
+  if (early && connectionId === entry.from.connectionId) {
+    const team = await early;
+    if (team) return { connectionId, containerId: team };
   }
-  return containerOf(entry);
+  const res = await api().issueTrackers.metadata(connectionId);
+  if (!res?.ok) throw new Error(res?.error || t('pilotReports.createFailed'));
+  const containers = Array.isArray(res.metadata?.containers) ? res.metadata.containers : [];
+  // None listed: the tracker has no such thing, and the adapter files it where its tickets go.
+  if (containers.length > 1) return { connectionId, containers };
+  return { connectionId, containerId: containers[0]?.id || null };
+}
+
+// What each card's "New ticket and session" would do, asked once per card:
+// as it lands, or as it is first drawn (a card restored from a saved tab).
+// The Navigator thinks for a while before it proposes, so by the user's
+// click the answer is in, and the click no longer waits on the tracker.
+// A question that failed is asked again on the next click.
+const _targets = new Map(); // report id -> { connectionId, reason, promise }
+
+function ask(entry) {
+  let state = _targets.get(entry.id);
+  if (!state) {
+    state = { connectionId: undefined, reason: null, promise: null };
+    _targets.set(entry.id, state);
+  }
+  if (!state.promise) {
+    const promise = resolveTarget(entry, state);
+    state.promise = promise;
+    promise.catch(() => { if (state.promise === promise) state.promise = null; });
+  }
+  return state;
+}
+
+/**
+ * The answer, asked again once when the question already in flight fails: a
+ * read that failed as the card landed is not the answer, and "no team" taken
+ * from it would file the ticket wherever the adapter puts it.
+ */
+async function settledTarget(entry) {
+  try { return await ask(entry).promise; } catch (e) { /* asked again below */ }
+  return ask(entry).promise;
+}
+
+/** Where a report's ticket would go (see resolveTarget). Rejects when the tracker could not be asked. */
+async function targetFor(id, reportId) {
+  const entry = find(id, reportId);
+  if (!entry) throw new Error(t('pilotReports.gone'));
+  return settledTarget(entry);
+}
+
+/**
+ * Whether a report's card offers a ticket. Answers at once, for drawing:
+ * until the connections are known, a session the pilot started from a
+ * ticket is taken to have its tracker still, and any other to have none,
+ * so a button that could only fail is never drawn.
+ */
+function offersTicket(entry) {
+  const { connectionId } = ask(entry);
+  return connectionId === undefined ? !!entry.from.connectionId : !!connectionId;
+}
+
+/** Why a report has no ticket to offer, as the user reads it. */
+function noTicketReason(entry) {
+  return t(_targets.get(entry.id)?.reason === 'several' ? 'pilotReports.severalTrackers' : 'pilotReports.noTracker');
 }
 
 // Reports being turned into a ticket and a session, and the step each is at:
 // what the card shows meanwhile, since the whole run takes seconds (the
 // tracker twice, then `git worktree add`, which checks out every file).
 const _busy = new Map(); // report id -> 'ticket' | 'worktree' | 'session'
-const _busyListeners = new Set();
+const _listeners = new Set();
+
+function notify() {
+  for (const fn of _listeners) {
+    try { fn(); } catch (e) { console.error('[PilotReports] listener failed:', e); }
+  }
+}
 
 function setStep(reportId, step) {
   if (step) _busy.set(reportId, step);
   else _busy.delete(reportId);
-  for (const fn of _busyListeners) {
-    try { fn(); } catch (e) { console.error('[PilotReports] busy listener failed:', e); }
-  }
+  notify();
 }
 
 /** The step a report's ticket and session are at, or null when nothing runs for it. */
@@ -331,34 +430,47 @@ function stepOf(reportId) {
   return _busy.get(reportId) || null;
 }
 
-/** Called whenever a report starts, moves on or stops being worked on. Returns the unsubscribe. */
-function onBusyChange(fn) {
-  _busyListeners.add(fn);
-  return () => _busyListeners.delete(fn);
+/**
+ * Called whenever a report starts, moves on or stops being worked on, and
+ * when what its card can offer becomes known. Returns the unsubscribe.
+ */
+function onChange(fn) {
+  _listeners.add(fn);
+  return () => _listeners.delete(fn);
 }
 
 /**
- * A ticket for the report, in the reporting session's tracker and its
- * ticket's team, and a session on it in the topic, sent its brief at once.
- * Null when one is already being made for it: a second click, from the card
- * or the Navigator's Confirm, would make a second ticket.
+ * A ticket for the report and a session on it in the topic, sent its brief
+ * at once. The ticket goes in the reporting session's tracker and its
+ * ticket's team, or wherever resolveTarget says; `containerId` is the team
+ * the user picked on the card when the tracker has several and nothing says
+ * which. Null when one is already being made for it: a second click, from
+ * the card or the Navigator's Confirm, would make a second ticket.
+ * @param {{ containerId?: string }} [opts]
  */
-async function openSession(id, reportId) {
+async function openSession(id, reportId, { containerId: picked = null } = {}) {
   if (_busy.has(reportId)) return null;
   const entry = find(id, reportId);
   const td = terminals().getTerminal(id);
   if (!entry || !td) throw new Error(t('pilotReports.gone'));
-  if (!entry.from.connectionId) throw new Error(t('pilotReports.noTracker'));
   setStep(reportId, 'ticket');
   try {
-    const containerId = await teamFor(entry);
-    const title = entry.title || entry.details.split('\n')[0].slice(0, 120) || `Follow-up of ${entry.from.ticket}`;
+    const target = await settledTarget(entry);
+    if (!target) throw new Error(noTicketReason(entry));
+    let containerId = target.containerId ?? null;
+    if (target.containers) {
+      // Never the first of several: the user said which, or nothing is made.
+      if (!target.containers.some((c) => c.id === picked)) throw new Error(t('pilotReports.containerNeeded'));
+      containerId = picked;
+    }
+    const title = entry.title || entry.details.split('\n')[0].slice(0, 120) || `Follow-up of ${entry.from.ticket || entry.from.name}`;
     const description = [
       entry.details,
       entry.head ? `Changes may already be on the branch \`${entry.head}\`.` : '',
-      entry.from.ticket ? `Found by the session working on ${entry.from.ticket}.` : '',
+      entry.from.ticket ? `Found by the session working on ${entry.from.ticket}.`
+        : entry.from.name ? `Found by the session "${entry.from.name}".` : '',
     ].filter(Boolean).join('\n\n');
-    const created = await api().issueTrackers.createIssue(entry.from.connectionId, { title, description, containerId });
+    const created = await api().issueTrackers.createIssue(target.connectionId, { title, description, containerId });
     if (!created?.ok) throw new Error(created?.error || t('pilotReports.createFailed'));
     const project = require('../state/projects.state').getProject(entry.from.projectId)
       || require('../state/projects.state').getProject(td.parentProjectId || td.project?.id)
@@ -366,7 +478,7 @@ async function openSession(id, reportId) {
     const launched = await require('./TicketSessions').launch({
       project,
       topic: td.topic || null,
-      connectionId: entry.from.connectionId,
+      connectionId: target.connectionId,
       ref: created.issue.ref,
       issue: created.issue,
       onStep: (step) => setStep(reportId, step),
@@ -398,6 +510,7 @@ function init() {
 }
 
 module.exports = {
-  init, childOf, answerFor, deliver, show, reportsOf, remove, raise, applyDecision, messageFor, sendToPilot, openSession, stepOf, onBusyChange,
-  _reset: () => { _wired = false; _teams.clear(); _busy.clear(); },
+  init, childOf, answerFor, deliver, show, reportsOf, remove, raise, applyDecision, messageFor, sendToPilot, openSession,
+  targetFor, offersTicket, stepOf, onChange,
+  _reset: () => { _wired = false; _targets.clear(); _busy.clear(); },
 };
