@@ -22,7 +22,7 @@
  *     a session without a ticket that is only ever proposed, in AUTO too. A merged pull
  *     request is not enough while a ticket stays open: a ticket can wait on
  *     purpose (checks due on a date, a rollout to watch), and that work needs
- *     the session. The crew never moves a ticket itself. A finished session's
+ *     the session. The crew does not move a ticket on its own. A finished session's
  *     tab closes, and its worktree is cleaned and removed: the processes
  *     still running in it stopped, the Docker Compose stacks started from it
  *     taken down (never their volumes), the worktree removed (never forced:
@@ -34,8 +34,9 @@
  *     with none of its pull requests open. Its ticket may still be open: one
  *     ticket shared by several sessions, each landing a part of it, stays open
  *     long after this one's part landed. Then its word stands against the
- *     ticket's and the user settles it: closing it is only ever proposed, in
- *     AUTO too, and the ticket is left as it is;
+ *     ticket's and the user settles it, in AUTO too: Confirm moves the ticket
+ *     to Done and closes the session, Dismiss keeps the session open. The
+ *     crew never moves a ticket otherwise;
  *   - never the topic's pilot (the session that planned it): once it is the
  *     only session left and its work is over by the same rule, closing it is
  *     proposed, and only ever proposed, in AUTO too.
@@ -250,20 +251,22 @@ async function finishedBy(td, overviewOf, now = Date.now()) {
 }
 
 /**
- * What closing one session takes: its worktrees. A session closed on its own
- * report while a ticket stays open names that ticket, so the user confirming
- * sees what is left as it is.
+ * What closing one session takes: its worktrees and, for a session that
+ * reported its work done while a ticket stays open, that ticket, which the
+ * user's Confirm moves to Done before the session closes.
  */
 function sessionPlan(tabId, td, overviewOf, elsewhere, done = null) {
   const { worktrees, kept } = worktreesOf(td, overviewOf, elsewhere);
-  const ticketsOpen = done?.why === 'reportTicketOpen' ? done.tickets.filter((tk) => !ticketDone(tk)).map((tk) => tk.key) : [];
+  const ticketsOpen = done?.why === 'reportTicketOpen'
+    ? done.tickets.filter((tk) => !ticketDone(tk)).map(({ ref, key, connectionId }) => ({ ref, key, connectionId }))
+    : [];
   return { tabId, name: td.name || '', worktrees, kept, ...(ticketsOpen.length ? { ticketsOpen } : {}) };
 }
 
 /** The proposal's own words: what the suggestion line and the day's log show. */
 function proposalOf(plan) {
   const all = (field) => plan.sessions.flatMap((s) => s[field] || []);
-  const ticketsOpen = [...new Set(all('ticketsOpen'))];
+  const ticketsOpen = [...new Set(all('ticketsOpen').map((tk) => tk.key))];
   return {
     decision: plan.pilot ? 'close-pilot' : 'finish',
     topic: plan.topic,
@@ -279,16 +282,55 @@ function proposalOf(plan) {
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Do it: the sessions close, then each worktree they leave is cleaned and
+ * Move a ticket to the first Done state its tracker offers it. Only ever on
+ * the user's Confirm of a session that reported its work done while the
+ * ticket stayed open: the crew never moves a ticket on its own.
+ * @returns {Promise<boolean>} whether it moved (false: already done or canceled)
+ */
+async function moveToDone({ connectionId, key }) {
+  const trackers = api()?.issueTrackers;
+  if (!trackers?.getIssue || !trackers.updateIssue) throw new Error('no tracker');
+  const got = await trackers.getIssue(connectionId, key);
+  if (!got?.ok) throw new Error(got?.error || 'unreadable');
+  if (FINISHED.includes(got.issue?.state?.category)) return false;
+  const meta = await trackers.metadata(connectionId);
+  if (!meta?.ok) throw new Error(meta?.error || 'no states');
+  const { statesForIssue } = require('../ui/panels/issues/issueView');
+  const done = statesForIssue(got.issue, meta.metadata).find((st) => st.category === 'done');
+  if (!done) throw new Error('no Done state');
+  const res = await trackers.updateIssue(connectionId, key, { stateId: done.id });
+  if (!res?.ok) throw new Error(res?.error || 'refused');
+  _ticketStates.set(`${connectionId}:${key}`, { at: Date.now(), category: 'done' });
+  return true;
+}
+
+/**
+ * Do it: the tickets a session reported done over are moved to Done first,
+ * then the sessions close, then each worktree they leave is cleaned and
  * removed: its processes stopped, its Compose stacks taken down, the worktree
  * removed (never forced), its branch deleted when git agrees it is merged.
- * Tickets are left as they are: a session closes once they are done.
+ * A session whose ticket could not be moved stays open, its worktrees with
+ * it: a closed session over an open ticket is the state the user turned down.
  */
 async function land(plan, { settleMs = closeSettleMs } = {}) {
-  const out = { closed: 0, removed: [], kept: plan.sessions.flatMap((s) => s.kept), processes: 0, stacks: [], branches: [], branchesKept: [] };
+  const out = { moved: [], ticketErrors: [], closed: 0, removed: [], kept: plan.sessions.flatMap((s) => s.kept), processes: 0, stacks: [], branches: [], branchesKept: [] };
   const TM = require('../ui/components/TerminalManager');
   const terminals = terminalsState().get().terminals;
+  const closing = [];
   for (const s of plan.sessions) {
+    let failed = false;
+    for (const tk of s.ticketsOpen || []) {
+      try {
+        if (await moveToDone(tk)) out.moved.push(tk.key);
+      } catch (e) {
+        console.error(`[AutopilotCrew] moving ${tk.key} to Done failed:`, e.message);
+        out.ticketErrors.push(tk.key);
+        failed = true;
+      }
+    }
+    if (!failed) closing.push(s);
+  }
+  for (const s of closing) {
     const id = [...terminals.keys()].find((k) => String(k) === String(s.tabId));
     if (id === undefined) continue;
     try {
@@ -298,7 +340,7 @@ async function land(plan, { settleMs = closeSettleMs } = {}) {
       console.error('[AutopilotCrew] closing a session failed:', e.message);
     }
   }
-  const worktrees = plan.sessions.flatMap((s) => s.worktrees);
+  const worktrees = closing.flatMap((s) => s.worktrees);
   if (worktrees.length && settleMs) await pause(settleMs);
   const git = api().git;
   for (const wt of worktrees) {
@@ -330,12 +372,14 @@ async function land(plan, { settleMs = closeSettleMs } = {}) {
 /** What it did, in one toast. */
 function report(label, plan, out) {
   const done = [];
+  if (out.moved.length) done.push(t('autopilot.land.moved', { keys: out.moved.join(', ') }));
   if (out.closed) done.push(t('autopilot.land.closed', { count: out.closed }));
   if (out.removed.length) done.push(t('autopilot.land.removed', { count: out.removed.length }));
   if (out.processes) done.push(t('autopilot.land.processes', { count: out.processes }));
   if (out.stacks.length) done.push(t('autopilot.land.stacks', { names: out.stacks.join(', ') }));
   if (out.branches.length) done.push(t('autopilot.land.branches', { count: out.branches.length }));
   const issues = [];
+  if (out.ticketErrors.length) issues.push(t('autopilot.land.ticketErrors', { keys: out.ticketErrors.join(', ') }));
   if (out.kept.length) issues.push(t('autopilot.land.keptDirs', { dirs: out.kept.map((k) => k.dir.split(/[\\/]/).pop()).join(', ') }));
   if (out.branchesKept.length) issues.push(t('autopilot.land.branchesKept', { names: out.branchesKept.join(', ') }));
   try {

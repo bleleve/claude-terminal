@@ -1726,7 +1726,7 @@
       "how": {
         "navigator": "Menjawab apa yang ditunggu sesi dari Anda, pertanyaan atau rencana, seperti yang Anda lakukan: membaca percakapan untuk arah yang Anda tetapkan dan mengusulkan jawaban, yang Anda konfirmasi (ASK) atau ia berikan sendiri (AUTO, tidak pernah soal keamanan, rahasia, migrasi, tagihan, atau data pribadi). Ia abstain bila percakapan tidak menunjukkan pilihan Anda. Ia juga memutuskan nasib laporan yang dikirim sesi sebuah topik ke pilotnya: tiket dan sesi sendiri (selalu diusulkan, tidak pernah dilakukan sendiri), percakapan pilot, atau tidak ada.",
         "mechanic": "Mengawasi pull request setiap sesi chat proyek, tanpa model. Bila satu membutuhkan sesinya (konflik, check merah yang tidak gagal juga di main, perubahan diminta, base yang perlu ditarik), ia mengirim prompt yang disiapkan tab Git sesi itu, dengan akhir log job yang gagal atau komentar reviewer: atas persetujuan Anda (ASK) atau sendiri (AUTO). Satu prompt per sesi, sekali per keadaan, dan hanya ke sesi yang sedang istirahat.",
-        "ground-crew": "Mengawasi sesi setiap topik, tanpa model. Sesi yang semua tiketnya selesai, tanpa pull request yang masih terbuka (tanpa tiket: yang pull request-nya sudah di-merge), dianggap selesai: menutup tab, menghentikan proses yang masih berjalan di worktree-nya, menurunkan stack Docker Compose (tidak pernah volume-nya), menghapus worktree bila tidak ada yang belum di-push, dan menghapus branch yang sudah di-merge. Sesi yang melaporkan pekerjaannya selesai kepada pilotnya juga dianggap selesai, tetapi selama tiketnya masih terbuka, penutupannya hanya diusulkan. Tidak pernah mengubah tiket, dan tidak pernah menutup pilot sendiri."
+        "ground-crew": "Mengawasi sesi setiap topik, tanpa model. Sesi yang semua tiketnya selesai, tanpa pull request yang masih terbuka (tanpa tiket: yang pull request-nya sudah di-merge), dianggap selesai: menutup tab, menghentikan proses yang masih berjalan di worktree-nya, menurunkan stack Docker Compose (tidak pernah volume-nya), menghapus worktree bila tidak ada yang belum di-push, dan menghapus branch yang sudah di-merge. Sesi yang melaporkan pekerjaannya selesai kepada pilotnya juga dianggap selesai; selama tiketnya masih terbuka, ia meminta Anda menandai tiket Done dan menutup sesi, atau membiarkan sesi tetap terbuka. Tidak pernah mengubah tiket, dan tidak pernah menutup pilot sendiri."
       }
     },
     "filterSkills": "Saring skill menurut nama, deskripsi...",
@@ -5008,7 +5008,12 @@
       "cleanup": "Proses, stack Docker, dan branch yang sudah di-merge ikut dibersihkan",
       "pilotWhyTickets": "Semua tiketnya selesai",
       "pilotWhyPrs": "Tidak punya tiket, dan pull request-nya sudah di-merge",
-      "ticketsOpen": "Dilaporkan selesai, tiket masih terbuka: {tickets} (dibiarkan apa adanya)",
+      "ticketsOpen": "Melaporkan pekerjaannya selesai, tetapi {tickets} masih terbuka",
+      "markDone": "Tandai {keys} Done dan tutup",
+      "keepOpen": "Biarkan sesi tetap terbuka",
+      "keepOpenTitle": "Sesi tetap terbuka; diusulkan lagi jika sesi kembali melaporkan pekerjaannya selesai",
+      "moved": "{keys} dipindahkan ke Done",
+      "ticketErrors": "Tidak dapat memindahkan {keys} ke Done: sesinya tetap terbuka",
       "finishedTitle": "{agent} menutup sesi {topic} yang sudah selesai",
       "pilotTitle": "{agent} menutup pilot {topic}",
       "processes": "Proses dihentikan: {count}",
@@ -5099,7 +5104,7 @@
       },
       "ground-crew": {
         "name": "Kru darat",
-        "description": "Membersihkan landasan setelah mendarat: menutup sesi sebuah topik setelah semua tiketnya selesai (untuk sesi tanpa tiket, setelah PR-nya di-merge), atau setelah sesi melaporkan pekerjaannya selesai kepada pilotnya dan menghapus worktree yang sudah di-merge. Tidak pernah mengubah status tiket."
+        "description": "Membersihkan landasan setelah mendarat: menutup sesi sebuah topik setelah semua tiketnya selesai (untuk sesi tanpa tiket, setelah PR-nya di-merge), atau setelah sesi melaporkan pekerjaannya selesai kepada pilotnya dan menghapus worktree yang sudah di-merge. Hanya mengubah status tiket setelah Anda konfirmasi."
       },
       "mechanic": {
         "name": "Mekanik",

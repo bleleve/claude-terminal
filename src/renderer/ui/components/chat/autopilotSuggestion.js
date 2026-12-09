@@ -120,13 +120,18 @@ function suggestionHtml(p) {
   if (p.status !== 'ready') return '';
   const held = heldText(p);
   const steps = proposalSteps(p);
+  // A session that reported its work done over a ticket still open: the two
+  // ways to settle it, named, rather than a bare Confirm / Dismiss.
+  const open = Array.isArray(p.proposal?.ticketsOpen) ? p.proposal.ticketsOpen : [];
+  const confirmLabel = open.length ? t('autopilot.land.markDone', { keys: open.join(', ') }) : t('autopilot.proposal.confirm');
+  const dismissLabel = open.length ? t('autopilot.land.keepOpen') : t('autopilot.proposal.dismiss');
   return `<div class="autopilot-suggestion" data-status="ready"${held ? ' data-held="true"' : ''} title="${escapeHtml(p.proposal?.reason || '')}">
     ${face}
     <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}</span>
     ${steps.length ? `<ul class="autopilot-steps">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
     <span class="autopilot-actions">
-      <button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}">${escapeHtml(t('autopilot.proposal.confirm'))}</button>
-      <button type="button" class="autopilot-btn autopilot-dismiss" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(t('autopilot.proposal.dismissTitle'))}">${escapeHtml(t('autopilot.proposal.dismiss'))}</button>
+      <button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}">${escapeHtml(confirmLabel)}</button>
+      <button type="button" class="autopilot-btn autopilot-dismiss" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(open.length ? t('autopilot.land.keepOpenTitle') : t('autopilot.proposal.dismissTitle'))}">${escapeHtml(dismissLabel)}</button>
     </span>
   </div>`;
 }
