@@ -54,14 +54,18 @@ describe('topics (pure)', () => {
     expect(topics.ticketTopic('conn-1', {})).toBeNull();
   });
 
-  test('only a Claude session can be in a topic', () => {
+  test('a Claude session or a plain terminal can be in a topic; only a Claude session is one', () => {
     expect(topics.canHoldTopic({ mode: 'chat' })).toBe(true);
     expect(topics.canHoldTopic({ mode: 'terminal' })).toBe(true);
     expect(topics.canHoldTopic({ mode: 'terminal', type: 'terminal' })).toBe(true);
-    expect(topics.canHoldTopic({ mode: 'terminal', isBasic: true })).toBe(false); // a plain shell
+    expect(topics.canHoldTopic({ mode: 'terminal', isBasic: true })).toBe(true); // a dev server, a watcher
     expect(topics.canHoldTopic({ type: 'fivem' })).toBe(false); // not restored at startup
     expect(topics.canHoldTopic({ type: 'file' })).toBe(false);
     expect(topics.canHoldTopic(null)).toBe(false);
+    // What the board, a chip's state and the crew read.
+    expect(topics.isClaudeSession({ mode: 'chat' })).toBe(true);
+    expect(topics.isClaudeSession({ mode: 'terminal', isBasic: true })).toBe(false);
+    expect(topics.isClaudeSession({ type: 'file' })).toBe(false);
   });
 
   test('the topics are whatever the tabs carry, in the order they first appear', () => {
@@ -170,8 +174,11 @@ describe('topics (pure)', () => {
       expect(move.submenu[0].icon).toBe('<span class="context-menu-topic-dot" data-topic-color=""></span>');
     });
 
-    test('a tab that cannot hold a topic gets no entries', () => {
-      expect(topics.topicMenuItems({ mode: 'terminal', isBasic: true }, open, deps([]))).toEqual([]);
+    test('a tab that cannot hold a topic gets no entries; a plain terminal can join one, never pilot it', () => {
+      expect(topics.topicMenuItems({ type: 'file' }, open, deps([]))).toEqual([]);
+      const shell = topics.topicMenuItems({ mode: 'terminal', isBasic: true, topic: { ...open[0] } }, open, { ...deps([]), onPilot() {} });
+      expect(shell.length).toBeGreaterThan(0);
+      expect(shell.map((i) => i.label)).not.toContain('Make this the topic’s pilot');
     });
   });
 });
@@ -214,13 +221,30 @@ describe('TerminalManager tab topics', () => {
     return tab;
   };
   const tabEl = (id) => document.querySelector(`.terminal-tab[data-id="${id}"]`);
-  /** The bar as the user reads it: `[Name]` for a label, the id for a tab. */
-  const bar = () => Array.from(document.getElementById('terminals-tabs').children)
-    .map(el => (el.classList.contains('tab-group-label') ? `[${el.querySelector('.topic-chip-name').textContent}]` : el.dataset.id));
+  /**
+   * The order of the tabs and their groups: `[Name]` where a topic's run of
+   * tabs starts, then the tab ids. The topics bar shows one group at a time,
+   * but the tabs keep this order in the DOM, which is the topics' order.
+   */
+  const bar = () => {
+    const out = [];
+    let run = null;
+    for (const el of document.getElementById('terminals-tabs').children) {
+      const topic = el.classList.contains('pinned-tab') ? null : state.getTerminal(el.dataset.id)?.topic;
+      if (topic && topic.id !== run) out.push(`[${topic.name}]`);
+      run = topic?.id || null;
+      out.push(el.dataset.id);
+    }
+    return out;
+  };
+  /** The topics bar as the user reads it: each chip's name, `*` on the open one. */
+  const chips = () => Array.from(document.querySelectorAll('#topic-bar .tab-group-label'))
+    .map(el => el.querySelector('.topic-chip-name').textContent + (el.classList.contains('open') ? '*' : ''));
+  /** The sessions bar as the user reads it: the tabs it shows. */
+  const shownIds = () => Array.from(document.querySelectorAll('#terminals-tabs .terminal-tab'))
+    .filter(el => !el.classList.contains('out-of-group') && el.style.display !== 'none').map(el => el.dataset.id);
   const A = { id: 'a', name: 'Auth' };
   const B = { id: 'b', name: 'Billing' };
-  /** The topic row as the user reads it: the ids its copies stand for. */
-  const rowIds = () => Array.from(document.querySelectorAll('#topic-session-row .topic-row-tab')).map(el => el.dataset.proxyId);
 
   beforeEach(() => {
     jest.resetModules();
@@ -228,8 +252,8 @@ describe('TerminalManager tab topics', () => {
     promptAnswers.length = 0;
     window.electron_api = makeApiMock();
     document.body.innerHTML = `
-      <div id="terminals-tabs"></div>
-      <div id="topic-session-row" hidden></div>
+      <div id="topic-bar" hidden></div>
+      <div class="terminals-tabs-row"><div id="terminals-tabs"></div></div>
       <div id="terminals-container"></div>
       <div id="empty-terminals"></div>
       <div id="terminals-filter"><span id="filter-project-name"></span></div>
@@ -305,7 +329,7 @@ describe('TerminalManager tab topics', () => {
       expect(state.getTerminal('t2').topic.id).toBe('a'); // still in the topic
     });
 
-    test('a tab hidden by the project filter is left off the topic row, and one chip remains', () => {
+    test('a tab hidden by the project filter is left out, and its topic keeps one chip', () => {
       seedTab('t1'); seedTab('t2'); seedTab('t3');
       manager.setTabTopic('t1', A);
       manager.setTabTopic('t2', A);
@@ -313,8 +337,8 @@ describe('TerminalManager tab topics', () => {
       tabEl('t2').style.display = 'none';
       state.setActiveTerminal('t1');
       manager._refreshTopicGroups();
-      expect(document.querySelectorAll('.tab-group-label')).toHaveLength(1);
-      expect(rowIds()).toEqual(['t1', 't3']);
+      expect(chips()).toEqual(['Auth*']);
+      expect(shownIds()).toEqual(['t1', 't3']);
     });
 
     test("a tab's slot is the tab before it, never the label", () => {
@@ -324,45 +348,68 @@ describe('TerminalManager tab topics', () => {
       expect(manager.captureTabSlot('t2')).toEqual({ afterId: 't1', pinned: false });
     });
 
-    test('a plain shell cannot be put in a topic', () => {
+    test('a plain terminal can be put in a topic, never made its pilot; a file viewer cannot', () => {
       seedTab('t1', { isBasic: true });
-      expect(manager.setTabTopic('t1', A)).toBe(false);
-      expect(state.getTerminal('t1').topic).toBeUndefined();
-      expect(bar()).toEqual(['t1']);
+      seedTab('t2', { type: 'file' });
+      expect(manager.setTabTopic('t1', A)).toBe(true);
+      expect(bar()).toEqual(['[Auth]', 't1', 't2']);
+      expect(manager.setTopicPilot('t1')).toBe(false);
+      expect(manager.setTabTopic('t2', A)).toBe(false);
+      expect(state.getTerminal('t2').topic).toBeUndefined();
     });
   });
 
-  describe('the topic row', () => {
-    const label = (id) => document.querySelector(`.tab-group-label[data-topic-id="${id}"]`);
-    const row = () => document.getElementById('topic-session-row');
-    const copy = (id) => row().querySelector(`[data-proxy-id="${id}"]`);
+  describe('the topics bar', () => {
+    const label = (id) => document.querySelector(`#topic-bar .tab-group-label[data-topic-id="${id}"]`);
+    const noTopic = () => document.querySelector('#topic-bar .tab-group-label.no-topic');
     const activate = (id) => manager.setActiveTerminal(id);
 
-    test("the active tab's topic opens its row under the bar, the pilot first", () => {
+    test("a chip per topic then No topic; the sessions bar shows the active tab's group, the pilot first", () => {
       seedTab('t0'); seedTab('t1'); seedTab('t2'); seedTab('t3');
       for (const id of ['t1', 't2', 't3']) manager.setTabTopic(id, A);
       manager.setTopicPilot('t2');
       activate('t3');
-      expect(row().hidden).toBe(false);
-      expect(rowIds()).toEqual(['t2', 't1', 't3']);
-      expect(copy('t2').classList.contains('topic-pilot')).toBe(true);
-      expect(label('a').classList.contains('open')).toBe(true);
-      expect(label('a').getAttribute('aria-expanded')).toBe('true');
-      // The bar keeps the tabs, hidden: a copy has no data-id, so a lookup by id finds the real one.
-      expect(tabEl('t3').classList.contains('in-topic')).toBe(true);
-      expect(copy('t3').hasAttribute('data-id')).toBe(false);
-      expect(document.querySelector('.terminal-tab[data-id="t3"]')).toBe(tabEl('t3'));
-      expect(copy('t3').classList.contains('active')).toBe(true);
+      expect(document.getElementById('topic-bar').hidden).toBe(false);
+      expect(chips()).toEqual(['Auth*', 'No topic']);
+      expect(shownIds()).toEqual(['t2', 't1', 't3']);
+      expect(tabEl('t0').classList.contains('out-of-group')).toBe(true);
+      expect(label('a').getAttribute('aria-selected')).toBe('true');
+      // The open topic's colour is the sessions bar's.
+      const row = document.querySelector('.terminals-tabs-row');
+      expect(row.classList.contains('topic-open')).toBe(true);
+      expect(row.dataset.topicColor).toBe('blue');
     });
 
-    test('picking a session outside any topic puts the row away', () => {
+    test('a session outside any topic opens No topic, on a neutral bar', () => {
       seedTab('t0'); seedTab('t1');
       manager.setTabTopic('t1', A);
       activate('t1');
-      expect(row().hidden).toBe(false);
       activate('t0');
-      expect(row().hidden).toBe(true);
-      expect(label('a').classList.contains('open')).toBe(false);
+      expect(chips()).toEqual(['Auth', 'No topic*']);
+      expect(shownIds()).toEqual(['t0']);
+      expect(document.querySelector('.terminals-tabs-row').classList.contains('no-topic-open')).toBe(true);
+    });
+
+    test('with no topic at all there is no topics bar, and every session shows', () => {
+      seedTab('t0'); seedTab('t1');
+      activate('t1');
+      manager._refreshTopicGroups();
+      expect(document.getElementById('topic-bar').hidden).toBe(true);
+      expect(document.body.classList.contains('has-topic-bar')).toBe(false);
+      expect(shownIds()).toEqual(['t0', 't1']);
+    });
+
+    test('a pinned tab shows whatever group is open', () => {
+      seedTab('t0', { pinned: true }); seedTab('t1'); seedTab('t2');
+      tabEl('t0').classList.add('pinned-tab');
+      manager.setTabTopic('t1', A);
+      activate('t1');
+      expect(shownIds()).toEqual(['t0', 't1']);
+      activate('t2');
+      expect(shownIds()).toEqual(['t0', 't2']);
+      // Picking the pinned tab keeps the group that was open.
+      activate('t0');
+      expect(chips()).toEqual(['Auth', 'No topic*']);
     });
 
     test('a chip opens its topic on the session last used in it, its pilot the first time', () => {
@@ -380,53 +427,57 @@ describe('TerminalManager tab topics', () => {
       // The open topic's chip changes nothing.
       label('b').click();
       expect(state.getActiveTerminal()).toBe('t4');
+      // No topic too: the last one used outside any topic.
+      noTopic().click();
+      expect(state.getActiveTerminal()).toBe('t0');
     });
 
-    test('a copy acts on its tab: a click activates, its cross closes, a right click opens its menu', () => {
+    test('a tab dropped on a chip joins its topic; dropped on No topic, it leaves it', () => {
       seedTab('t0'); seedTab('t1'); seedTab('t2');
-      manager.setTabTopic('t1', A); manager.setTabTopic('t2', A);
-      activate('t1');
-      copy('t2').click();
-      expect(state.getActiveTerminal()).toBe('t2');
-      const closed = jest.fn();
-      tabEl('t1').querySelector('.tab-close').onclick = closed;
-      copy('t1').querySelector('.tab-close').click();
-      expect(closed).toHaveBeenCalled();
-      const menu = jest.spyOn(manager, '_showTabContextMenu').mockImplementation(() => {});
-      copy('t1').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
-      expect(menu).toHaveBeenCalledWith(expect.any(MouseEvent), 't1');
-    });
-
-    test('a copy follows its tab: status, attention and name', async () => {
-      seedTab('t1'); seedTab('t2');
-      manager.setTabTopic('t1', A); manager.setTabTopic('t2', A);
-      activate('t1');
-      tabEl('t2').classList.add('status-working');
-      tabEl('t2').querySelector('.tab-name').textContent = 'Renamed';
-      await Promise.resolve();
-      expect(copy('t2').classList.contains('status-working')).toBe(true);
-      expect(copy('t2').querySelector('.tab-name').textContent).toBe('Renamed');
-    });
-
-    test('renaming a session on the row happens in its copy, where the user sees it', () => {
-      seedTab('t1');
       manager.setTabTopic('t1', A);
-      activate('t1');
-      manager._startRenameTab('t1');
-      expect(copy('t1').querySelector('.tab-name-input')).not.toBeNull();
-      expect(tabEl('t1').querySelector('.tab-name-input')).toBeNull();
-    });
-
-    test('a tab dropped on a chip joins its topic', () => {
-      seedTab('t0'); seedTab('t1');
-      manager.setTabTopic('t1', A);
-      manager._draggedTab = tabEl('t0');
+      manager.setTabTopic('t2', A);
       const ev = (type) => Object.assign(new Event(type, { cancelable: true }), { dataTransfer: { dropEffect: 'none' } });
+      manager._draggedTab = tabEl('t0');
       label('a').ondragover(ev('dragover'));
       expect(label('a').classList.contains('drop-into')).toBe(true);
       label('a').ondrop(ev('drop'));
       expect(state.getTerminal('t0').topic).toEqual({ ...A, color: 'blue' });
+      manager._draggedTab = tabEl('t2');
+      activate('t2');
+      manager.setTabTopic('t0', null);
+      noTopic().ondragover(ev('dragover'));
+      noTopic().ondrop(ev('drop'));
+      expect(state.getTerminal('t2').topic).toBeNull();
       manager._draggedTab = null;
+    });
+
+    test("the + menu knows the open topic, not No topic's", () => {
+      seedTab('t0'); seedTab('t1');
+      manager.setTabTopic('t1', A);
+      activate('t1');
+      expect(manager.openTopicInfo()).toEqual({ ...A, color: 'blue' });
+      activate('t0');
+      expect(manager.openTopicInfo()).toBeNull();
+    });
+
+    test('Close Others, to the left, to the right and Close All stay in the open group', () => {
+      const { hideContextMenu } = require('../../src/renderer/ui/components/ContextMenu');
+      seedTab('t0'); seedTab('t1'); seedTab('t2'); seedTab('t3');
+      manager.setTabTopic('t1', A); manager.setTabTopic('t2', A); manager.setTabTopic('t3', A);
+      activate('t2');
+      const close = jest.spyOn(manager, 'closeTerminal').mockImplementation(() => {});
+      const pick = (label) => {
+        manager._showTabContextMenu({ preventDefault() {}, stopPropagation() {}, clientX: 0, clientY: 0 }, 't2');
+        Array.from(document.querySelectorAll('.context-menu .context-menu-item')).find((el) => el.textContent.trim() === label).click();
+        hideContextMenu();
+        const ids = close.mock.calls.map(([id]) => id);
+        close.mockClear();
+        return ids;
+      };
+      expect(pick('Close Others')).toEqual(['t1', 't3']);
+      expect(pick('Close All')).toEqual(['t1', 't2', 't3']); // t0, outside the topic, stays
+      expect(pick('Close Tabs to Left')).toEqual(['t1']);
+      expect(pick('Close Tabs to Right')).toEqual(['t3']);
     });
 
     test('a topic restored with an old fold opens like any other', () => {
@@ -434,7 +485,15 @@ describe('TerminalManager tab topics', () => {
       manager.setTabTopic('t1', { ...A, color: 'green', collapsed: true }, { restore: true });
       expect(state.getTerminal('t1').topic).toEqual({ ...A, color: 'green' });
       activate('t1');
-      expect(rowIds()).toEqual(['t1']);
+      expect(shownIds()).toEqual(['t1']);
+    });
+
+    test('renaming a session happens in its tab', () => {
+      seedTab('t1');
+      manager.setTabTopic('t1', A);
+      activate('t1');
+      manager._startRenameTab('t1');
+      expect(tabEl('t1').querySelector('.tab-name-input')).not.toBeNull();
     });
 
     test('toggleTopicCollapsed, kept for older callers, opens the topic', () => {
@@ -443,6 +502,56 @@ describe('TerminalManager tab topics', () => {
       activate('t0');
       expect(manager.toggleTopicCollapsed('a')).toBe(true);
       expect(state.getActiveTerminal()).toBe('t1');
+    });
+  });
+
+  describe('a conversation keeps its topic when its tab closes', () => {
+    test('closing it notes its topic and role; leaving the topic forgets it', async () => {
+      const fsAsync = require('../../src/renderer/utils/fs-async');
+      const write = jest.spyOn(fsAsync, 'atomicWrite').mockResolvedValue();
+      manager._topicsCache = {};
+      seedTab('t1', { mode: 'chat', claudeSessionId: 'sess-1' });
+      manager.setTabTopic('t1', A);
+      manager.setTopicPilot('t1');
+      manager.closeTerminal('t1');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(manager._topicsCache['sess-1']).toMatchObject({ topic: { ...A, color: 'blue' }, role: 'pilot' });
+      expect(JSON.parse(write.mock.calls.at(-1)[1])['sess-1'].topic.id).toBe('a');
+      seedTab('t2', { mode: 'chat', claudeSessionId: 'sess-1' });
+      manager.setTabTopic('t2', A);
+      manager.setTabTopic('t2', null);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(manager._topicsCache['sess-1']).toBeUndefined();
+    });
+
+    test('resuming puts it back: in the topic as it stands now, else as it was, the pilot again if there is none', async () => {
+      manager._topicsCache = {
+        'sess-1': { topic: { ...A, color: 'green' }, role: 'pilot', at: 1 },
+        'sess-2': { topic: { ...B, color: 'red' }, role: 'pilot', at: 2 },
+      };
+      seedTab('t0', { mode: 'chat' });
+      manager.setTabTopic('t0', { id: 'a', name: 'Auth renamed', color: 'yellow' });
+      manager.setTopicPilot('t0');
+      seedTab('t1', { mode: 'chat' });
+      seedTab('t2', { mode: 'chat' });
+      expect(await manager._restoreSessionTopic('t1', 'sess-1')).toBe(true);
+      expect(state.getTerminal('t1').topic).toEqual({ id: 'a', name: 'Auth renamed', color: 'yellow' });
+      expect(state.getTerminal('t1').topicRole).toBeFalsy(); // the topic has its pilot
+      expect(await manager._restoreSessionTopic('t2', 'sess-2')).toBe(true);
+      expect(state.getTerminal('t2').topic).toEqual({ ...B, color: 'red' });
+      expect(state.getTerminal('t2').topicRole).toBe('pilot');
+      expect(await manager._restoreSessionTopic('t2', 'unknown')).toBe(false);
+    });
+
+    test('an unreadable store is never written over', async () => {
+      const fsAsync = require('../../src/renderer/utils/fs-async');
+      const write = jest.spyOn(fsAsync, 'atomicWrite').mockResolvedValue();
+      manager._topicsCache = null;
+      manager._fsp = { readFile: jest.fn().mockResolvedValue('{ not json') };
+      seedTab('t1', { mode: 'chat', claudeSessionId: 'sess-1', topic: { ...A, color: 'blue' } });
+      await manager._rememberSessionTopic(state.getTerminal('t1'));
+      expect(write).not.toHaveBeenCalled();
+      expect(await manager._restoreSessionTopic('t1', 'sess-1')).toBe(false);
     });
   });
 
@@ -462,21 +571,45 @@ describe('TerminalManager tab topics', () => {
       expect(label().querySelector('.topic-chip-state').hidden).toBe(true); // nothing going on
     });
 
-    test('it says who works, who has a result to read and how many wait on the user', () => {
+    test('one mark, what matters most: waiting on the user, else a result to read, else at work', () => {
       seedTab('t1', { mode: 'chat', status: 'working' });
       seedTab('t2', { mode: 'chat', unseenResultAt: 1 });
       seedTab('t3', { mode: 'chat', pendingPermission: { tool: 'AskUserQuestion' } });
       seedTab('t4', { mode: 'chat', pendingPermission: { tool: 'ExitPlanMode' } });
       for (const id of ['t1', 't2', 't3', 't4']) manager.setTabTopic(id, A);
-      expect(states()).toEqual(['topic-state-working', 'topic-state-unread', 'topic-state-waiting:2']);
+      // A tab waiting on a question's own mark, no number: the tooltip has the counts.
+      expect(states()).toEqual(['topic-state-waiting']);
       expect(label().title).toContain('Sessions: 4 · Waiting on you: 2 · Working: 1 · Results to read: 1');
       expect(label().getAttribute('aria-label')).toBe('Auth, Sessions: 4 · Waiting on you: 2 · Working: 1 · Results to read: 1');
+      manager.setTabTopic('t3', null); manager.setTabTopic('t4', null);
+      expect(states()).toEqual(['topic-state-unread']);
+      manager.setTabTopic('t2', null);
+      expect(states()).toEqual(['topic-state-working']);
+    });
+
+    test('a plain terminal counts in its chip, and asks nothing of the user', () => {
+      seedTab('t1', { mode: 'chat' });
+      seedTab('t2', { isBasic: true, status: 'working' });
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      expect(label().querySelector('.topic-chip-count').textContent).toBe('2');
+      expect(states()).toEqual([]);
+    });
+
+    test("a result nobody has read rings the session's own dot too", async () => {
+      seedTab('t1', { mode: 'chat' });
+      state.updateTerminal('t1', { unseenResultAt: 1 });
+      await frame();
+      expect(tabEl('t1').classList.contains('unseen-result')).toBe(true);
+      state.updateTerminal('t1', { unseenResultAt: null });
+      await frame();
+      expect(tabEl('t1').classList.contains('unseen-result')).toBe(false);
     });
 
     test('a session that failed turns the badge red', () => {
       seedTab('t1', { mode: 'chat', attention: 'error' });
       manager.setTabTopic('t1', A);
-      expect(states()).toEqual(['topic-state-waiting error:1']);
+      expect(states()).toEqual(['topic-state-waiting error']);
     });
 
     test('it follows the sessions as they change, without redrawing the bar', async () => {
@@ -487,7 +620,7 @@ describe('TerminalManager tab topics', () => {
       state.updateTerminal('t1', { pendingPermission: { tool: 'AskUserQuestion' } });
       await frame();
       expect(label()).toBe(before);
-      expect(states()).toEqual(['topic-state-waiting:1']);
+      expect(states()).toEqual(['topic-state-waiting']);
       state.updateTerminal('t1', { pendingPermission: null, status: 'working' });
       await frame();
       expect(states()).toEqual(['topic-state-working']);
@@ -495,23 +628,15 @@ describe('TerminalManager tab topics', () => {
   });
 
   describe('dragging a tab', () => {
-    test('dragged out of its group, it leaves it', () => {
+    test('a drop in the sessions bar reorders its group, never changes its topic', () => {
       seedTab('t1'); seedTab('t2'); seedTab('t3');
       manager.setTabTopic('t1', A);
       manager.setTabTopic('t2', A);
       document.getElementById('terminals-tabs').appendChild(tabEl('t1'));
       manager._applyDropToTopic(tabEl('t1'));
-      expect(state.getTerminal('t1').topic).toBeNull();
-      expect(bar()).toEqual(['[Auth]', 't2', 't3', 't1']);
-    });
-
-    test('a group of one moves with its label instead of ending', () => {
-      seedTab('t1'); seedTab('t2');
-      manager.setTabTopic('t1', A);
-      document.getElementById('terminals-tabs').appendChild(tabEl('t1'));
-      manager._applyDropToTopic(tabEl('t1'));
       expect(state.getTerminal('t1').topic.id).toBe('a');
-      expect(bar()).toEqual(['t2', '[Auth]', 't1']);
+      // Still pulled together behind the topic's first tab.
+      expect(bar()).toEqual(['[Auth]', 't2', 't1', 't3']);
     });
   });
 
@@ -575,6 +700,7 @@ describe('TerminalManager tab topics', () => {
       manager.setTabTopic('t2', A);
       expect(manager.renameTopic('a', '  Login flow ')).toBe(true);
       expect(bar()).toEqual(['[Login flow]', 't1', 't2']);
+      expect(chips()[0]).toMatch(/^Login flow/);
       expect(state.getTerminal('t2').topic).toEqual({ id: 'a', name: 'Login flow', color: 'blue' });
       expect(manager.renameTopic('a', '   ')).toBe(false);
       expect(manager.renameTopic('missing', 'x')).toBe(false);
@@ -630,7 +756,9 @@ describe('TerminalManager tab topics', () => {
       expect(topic).toMatchObject({ name: 'Checkout' });
       expect(state.getTerminal('t1').topicRole).toBe('pilot');
       expect(tabEl('t1').classList.contains('topic-pilot')).toBe(true);
-      expect(tabEl('t1').querySelector('.tab-pilot-mark').title).toContain('Pilot session');
+      // Bold and set apart in the bar (terminal.css), said to assistive tech.
+      expect(tabEl('t1').getAttribute('aria-description')).toContain('Pilot session');
+      expect(tabEl('t1').querySelector('.tab-pilot-mark')).toBeNull();
     });
 
     test('it leads its group, and a topic has one', () => {
@@ -644,7 +772,7 @@ describe('TerminalManager tab topics', () => {
 
       manager.setTopicPilot('t2');
       expect(state.getTerminal('t3').topicRole).toBeNull();
-      expect(tabEl('t3').querySelector('.tab-pilot-mark')).toBeNull();
+      expect(tabEl('t3').hasAttribute('aria-description')).toBe(false);
       expect(bar()[1]).toBe('t2');
       expect(sessions.saveTerminalSessions).toHaveBeenCalled();
     });

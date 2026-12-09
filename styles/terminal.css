@@ -72,6 +72,10 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
+.session-add-item[hidden] {
+  display: none;
+}
+
 .session-add-item {
   display: flex;
   align-items: center;
@@ -1053,40 +1057,192 @@
   text-transform: uppercase;
 }
 
-/* Topic groups, drawn like Chrome's tab groups (TerminalManager._refreshTopicGroups):
-   a label in the topic's colour ahead of its tabs, and one line of that colour
-   under the label and the tabs. The bar's 3px gap (#terminals-tabs in
-   ambience.css) is bridged by running each line 3px past its tab, except
-   after the last tab of the group.
-   The label is as tall as a tab (30px, the pill tabs of ambience.css) and has
-   no bottom border, like them: the line hangs from each one's bottom edge, so
-   a shorter label put its stretch of line higher than the tabs'. */
+/* ── Topics ──
+   A bar of their own above the sessions bar (TerminalManager._renderTopicBar):
+   a chip per topic, then one for the sessions outside any. The sessions bar
+   below shows the open group, on the open chip's surface: the chip comes down
+   to it like a folder tab over its contents. The chips start over the first
+   session, not over the + button (--topic-bar-indent, _alignTopicBar). */
+.topic-bar {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 8px 0 var(--topic-bar-indent, 8px);
+  overflow-x: auto;
+  background: var(--bg-secondary);
+}
+
+/* It scrolls without a scrollbar, like the project tabs: one would sit
+   between the open chip and the sessions bar it comes down to. */
+.topic-bar {
+  scrollbar-width: none;
+}
+
+.topic-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.topic-bar[hidden],
+body.ct-layout-focus .topic-bar {
+  display: none;
+}
+
+/* The surface a group opens onto, shared by its open chip and the sessions
+   bar. Opaque, mixed onto the bars' own surface, so the two match whatever
+   the theme puts behind them. Outside any topic, a neutral one. */
+.tab-group-label,
+.terminals-tabs-row {
+  --topic-fold: color-mix(in srgb, var(--topic-color, var(--accent)) 12%, var(--bg-secondary));
+}
+
+.tab-group-label.no-topic,
+.terminals-tabs-row.no-topic-open {
+  --topic-fold: color-mix(in srgb, var(--ct-text, var(--text-primary)) 5%, var(--bg-secondary));
+}
+
+body.has-topic-bar:not(.ct-layout-focus) .terminals-tabs-row.topic-open,
+body.has-topic-bar:not(.ct-layout-focus) .terminals-tabs-row.no-topic-open {
+  background: var(--topic-fold);
+}
+
+/* The tabs sit on their row's surface, the open group's included. */
+.terminals-tabs-row .terminals-tabs {
+  background: transparent;
+}
+
+/* The session row's + and its first tab line up with the project bar's + and
+   first project, and so with the topic chips between them: the project bar
+   puts its + 6px in and its first tab 6px after it. */
+.terminals-tabs-row .session-actions {
+  padding: 0 6px 0 0;
+}
+
+.terminals-tabs-row #terminals-tabs {
+  padding-left: 0;
+}
+
 .tab-group-label {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   flex-shrink: 0;
-  height: 30px;
-  padding: 0 4px 0 6px;
+  margin-bottom: 6px;
   cursor: pointer;
   user-select: none;
 }
 
-/* The line starts under the chip and runs on under the group's tabs. */
-.tab-group-label::after {
+.tab-group-label.open {
+  margin-bottom: 0;
+}
+
+/* A topic's chip on the bar is quiet: its colour is on its dot and its
+   outline, not a block of it, so six topics do not read as six labels. It
+   carries everything about its group: the name, the session count, then what
+   the sessions are doing; the name gives way first when space runs short.
+   The same margin on both sides. Control Tower's chips keep the filled
+   `.topic-chip` below. */
+.tab-group-label .topic-chip {
+  position: relative;
+  overflow: visible;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  max-width: 240px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--topic-color, var(--accent)) 38%, transparent);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.tab-group-label .topic-chip::before {
   content: '';
-  position: absolute;
-  left: 6px;
-  right: -3px;
-  bottom: -2px;
-  height: 2px;
-  border-radius: 2px 0 0 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   background: var(--topic-color, var(--accent));
-  pointer-events: none;
+  flex-shrink: 0;
 }
 
 .tab-group-label:hover .topic-chip {
-  filter: brightness(1.08);
+  background: color-mix(in srgb, var(--ct-text, var(--text-primary)) 6%, transparent);
+}
+
+/* The open chip comes down to the sessions bar, on its surface. Its outline
+   is opaque (mixed onto the bar), so where a rest's curve meets it the two
+   strokes are one line, not two half-transparent ones doubling up. */
+.tab-group-label.open {
+  --topic-edge: color-mix(in srgb, var(--topic-color, var(--accent)) 55%, var(--bg-secondary));
+}
+
+.tab-group-label.open .topic-chip,
+.tab-group-label.open:hover .topic-chip {
+  height: 34px;
+  padding-bottom: 6px;
+  border-color: var(--topic-edge);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: var(--topic-fold);
+}
+
+/* Its rests: on each side, a short curve from the chip's edge onto the
+   sessions bar's top edge, as a folder tab sits on its folder. The fill
+   behind each curve is the bar's surface, so the chip seems to flare out. */
+.tab-group-label.open .topic-chip::after,
+.tab-group-label.open .topic-chip > .topic-chip-name::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  /* Pseudo-elements escape base.css's `* { box-sizing }`: without this the
+     border adds to the width and the curve stands 1px off the chip's edge. */
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: solid var(--topic-edge);
+  pointer-events: none;
+}
+
+/* Offsets from the padding edge: -9px puts each curve's upright stroke on
+   the chip's own 1px border, so the outline runs on into the curve. */
+.tab-group-label.open .topic-chip > .topic-chip-name::before {
+  left: -9px;
+  border-width: 0 1px 1px 0;
+  border-bottom-right-radius: 8px;
+  box-shadow: 3px 3px 0 2px var(--topic-fold);
+}
+
+.tab-group-label.open .topic-chip::after {
+  right: -9px;
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: 8px;
+  box-shadow: -3px 3px 0 2px var(--topic-fold);
+}
+
+/* The sessions outside any topic: no colour of their own. */
+.tab-group-label.no-topic {
+  --topic-color: var(--text-muted);
+}
+
+.tab-group-label.no-topic .topic-chip {
+  border-style: dashed;
+  color: var(--text-secondary);
+}
+
+.tab-group-label.no-topic.open .topic-chip {
+  border-bottom: none;
+  color: var(--text-primary);
+}
+
+.topic-bar-sep {
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  background: var(--border-color);
+  flex-shrink: 0;
 }
 
 .tab-group-label:focus-visible {
@@ -1098,25 +1254,13 @@
   outline-offset: 2px;
 }
 
-/* The bar holds one chip per topic. The open one (the active tab's topic)
-   carries its line, which the row of its sessions below picks up; the others
-   are dimmed. Dimmed by mixing the colour rather than fading the chip, so what
-   their sessions are doing stays at full strength inside them. */
-.tab-group-label:not(.open)::after {
-  display: none;
-}
-
-.tab-group-label:not(.open) .topic-chip {
-  background: color-mix(in srgb, var(--topic-color, var(--accent)) 78%, var(--bg-primary));
-}
-
 /* A tab dragged over a chip joins that topic when dropped. */
 .tab-group-label.drop-into .topic-chip {
   box-shadow: 0 0 0 2px var(--text-primary);
 }
 
-/* The chip a topic is named by: the tab bar's group label and Control Tower's
-   topic groups and cards use this one class, so they read the same. */
+/* The chip a topic is named by, filled with its colour: Control Tower's topic
+   groups and cards. The topics bar restyles it above. */
 .topic-chip {
   display: inline-block;
   max-width: 160px;
@@ -1136,18 +1280,6 @@
   flex-shrink: 0;
 }
 
-/* In the tab bar the chip carries everything about its group: the name, the
-   session count, then what the sessions are doing. The name gives way first
-   when space runs short. Control Tower's chips hold the name alone and keep
-   the plain inline-block. */
-.tab-group-label .topic-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 220px;
-  padding-right: 3px;
-}
-
 .topic-chip-name {
   min-width: 0;
   overflow: hidden;
@@ -1156,18 +1288,20 @@
 
 .topic-chip-count {
   flex-shrink: 0;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
-  opacity: 0.7;
+  font-weight: 500;
 }
 
-/* What the group's sessions are doing, at the end of its chip so a folded
-   group still says it, drawn in the chip's own ink so it reads on every topic
-   colour: a pulsing dot while one works, a ring for a result nobody has read,
-   and a round badge counting those waiting on the user, red when one failed. */
+/* What matters most in the group, at the end of its chip, drawn as the tabs
+   draw it (TerminalManager._paintTopicChip): the blinking mark of a tab
+   waiting on the user, red when one failed; else a ring for a result nobody
+   has read; else a pulsing dot while one works; else nothing. */
 .topic-chip-state {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  margin-left: 2px;
   flex-shrink: 0;
 }
 
@@ -1184,94 +1318,84 @@
   flex-shrink: 0;
 }
 
+/* Pulses like a working session's own dot (.terminal-tab.status-working). */
 .topic-state-working {
-  background: var(--topic-label-text);
+  background: var(--accent);
   animation: pulse 1.5s infinite;
 }
 
+/* Finished, not seen yet: the green of a session at rest, as a ring. The
+   session's own tab says it the same way (.terminal-tab.unseen-result). */
 .topic-state-unread {
-  border: 1.5px solid var(--topic-label-text);
+  border: 1.5px solid var(--success);
 }
 
+.terminal-tab.unseen-result:not(.status-working) .status-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--success);
+}
+
+/* The mark of a tab waiting on a question (.terminal-tab.attention-input). */
 .topic-state-waiting {
-  min-width: 14px;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--topic-label-text);
-  color: var(--topic-color, var(--accent));
-  font-size: var(--font-2xs);
-  font-weight: 700;
-  line-height: 14px;
-  text-align: center;
+  position: relative;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px;
+  border-radius: 50%;
+  background: var(--info);
   flex-shrink: 0;
+}
+
+.topic-state-waiting::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--info);
+  border-radius: 50%;
+  animation: attention-ring 1.6s ease-out infinite;
 }
 
 .topic-state-waiting.error {
   background: var(--danger);
-  color: var(--topic-label-text);
+  box-shadow: 0 0 0 3px rgba(var(--danger-rgb), 0.3);
 }
 
-/* A topic's pilot leads its group, a pilot's wings in the topic's colour before its name. */
-.tab-pilot-mark {
-  display: inline-flex;
-  flex-shrink: 0;
-  margin-right: 4px;
-  color: var(--topic-color, var(--accent));
+.topic-state-waiting.error::after {
+  display: none;
 }
 
-/* A size above the 13px name: smaller, the wings read as a bird. */
-.tab-pilot-mark svg {
-  width: 18px;
-  height: 18px;
+/* A topic's pilot leads its group, first in the bar: its name in bold, then
+   a thin line in the topic's colour between it and the sessions it runs. */
+.terminal-tab.topic-pilot {
+  position: relative;
+  margin-right: 9px;
 }
 
 .terminal-tab.topic-pilot .tab-name {
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
-/* A topic's sessions stay in the bar's DOM, where the code that orders,
-   saves and filters tabs reads them, but show on the topic row below. */
-#terminals-tabs .terminal-tab.in-topic {
+.terminal-tab.topic-pilot::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: -6px;
+  bottom: 7px;
+  width: 1px;
+  background: color-mix(in srgb, var(--topic-color, var(--accent)) 50%, transparent);
+  pointer-events: none;
+}
+
+/* The sessions bar shows the open group: the others' tabs stay in its DOM,
+   where the code that orders, saves and filters tabs reads them, hidden. The
+   focus layout has no topics bar, so it shows them all. */
+#terminals-tabs .terminal-tab.out-of-group {
   display: none;
 }
 
-/* The open topic's sessions, under the bar, the pilot first and pinned to the
-   row's left edge as the rest scrolls. No coloured rule across it: the open
-   chip, the only one at full colour, says which topic this is. It scrolls
-   like the bar above (no scrollbar-width, which would swap the app's
-   scrollbar for the platform's light one). */
-.topic-session-row {
+body.ct-layout-focus #terminals-tabs .terminal-tab.out-of-group {
   display: flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-  padding: 4px 8px;
-  overflow-x: auto;
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.topic-session-row[hidden],
-body.ct-layout-focus .topic-session-row {
-  display: none;
-}
-
-.topic-session-row .terminal-tab {
-  flex-shrink: 0;
-}
-
-.topic-session-row .terminal-tab.topic-pilot {
-  position: sticky;
-  left: 0;
-  z-index: 2;
-  background: var(--bg-secondary);
-  border-right: 1px solid var(--border-color);
-}
-
-/* Opaque, since the other sessions scroll under it: the active tab's tint
-   mixed onto the row's surface rather than laid over what passes beneath. */
-.topic-session-row .terminal-tab.topic-pilot.active {
-  background: color-mix(in srgb, var(--ct-text, var(--text-primary)) 12%, var(--bg-secondary));
 }
 
 /* Premium-model tag, set from the chat footer (TerminalManager._setChatTabModelTag) */

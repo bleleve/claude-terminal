@@ -28,7 +28,7 @@
 
 'use strict';
 
-const { listTopics, canHoldTopic, normalizeTopic } = require('../../ui/components/terminal/topics');
+const { listTopics, isClaudeSession, normalizeTopic } = require('../../ui/components/terminal/topics');
 const { rowsOf } = require('../../ui/components/chat/sessionPrs');
 const { isUserActionTool } = require('../../../shared/user-action');
 
@@ -64,7 +64,7 @@ const rank = (reason) => {
  *   null for a tab that is not a Claude session
  */
 function sessionMove(td) {
-  if (!canHoldTopic(td)) return null;
+  if (!isClaudeSession(td)) return null;
   if (td.status === 'error' || td.attention === 'error') return { column: 'you', reason: 'error' };
   const perm = td.pendingPermission;
   if (perm) {
