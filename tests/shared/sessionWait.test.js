@@ -75,10 +75,10 @@ describe('a wait as stored', () => {
 describe('dates still ahead in a reply', () => {
   const days = (text) => S.futureDatesIn(text, NOW).map((d) => d.getTime());
 
-  test('the reply that asked for this: the 16/12 ahead, not the 08/12 behind', () => {
-    const text = 'Ligne Status de XCP-7226 : à jour. Elle indique le déploiement en production le 08/12 à 18:28 UTC.\n\n'
+  test('a reply with a date behind and a date ahead: the 16/12 ahead, not the 08/12 behind', () => {
+    const text = 'Le ticket ENG-7226 est à jour : la v1 est en production depuis le 08/12 à 18:28 UTC.\n\n'
       + 'Plus rien n\'est en cours de mon côté. La suite démarre le 16/12, avec la revue à la main de la v2. '
-      + 'Ma proposition de rappel ou d\'automation pour cette date tient toujours si tu la veux.';
+      + 'Je peux poser un rappel pour cette date si tu veux.';
     expect(days(text)).toEqual([local(2026, 12, 16)]);
   });
 

@@ -123,7 +123,7 @@ describe('a ticket a topic\'s session files', () => {
     for (const tool of ['mcp__github__create_issue', 'mcp__jira__jira_create_issue', 'mcp__atlassian__createIssue']) {
       expect((await pre(tool, { title: 'x', body: 'y' })).hookSpecificOutput?.permissionDecision).toBe('deny');
     }
-    expect(await pre(LINEAR, { id: 'XCP-7263', state: 'Done' })).toEqual({});
+    expect(await pre(LINEAR, { id: 'ENG-7263', state: 'Done' })).toEqual({});
     expect(await pre('mcp__claude_ai_Linear__list_issues', { query: 'gate' })).toEqual({});
     expect(emitted).toHaveLength(3);
     const loose = setup({ child: null });
