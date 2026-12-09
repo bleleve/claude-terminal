@@ -42,7 +42,10 @@
  *     proposed, and only ever proposed, in AUTO too.
  *
  * In ASK each is a proposal on the topic's card on the board, Confirm or
- * Dismiss; in AUTO the finished sessions close by themselves within the
+ * Dismiss. With several sessions, each is a box ticked by default: one the
+ * user unticks stays open on Confirm, and is not proposed again until its
+ * state changes (a new pull request, another report of its work done). In
+ * AUTO the finished sessions close by themselves within the
  * hourly cap, and it says what it did. Not over a result the user has not
  * read yet, nor the tab on screen: then it proposes, and says why it waits.
  * It is a rule of the app's, not a model: nothing to instruct, nothing to
@@ -279,6 +282,22 @@ function proposalOf(plan) {
   };
 }
 
+/**
+ * The key that keeps one session open once the user unticked it: its own
+ * state, read as the set's key reads it, so it comes back when that changes.
+ */
+const keepKeyOf = (topicId, state) => `keep:${topicId}:${hash(state)}`;
+
+/**
+ * A plan cut to the sessions the user left ticked (`plan`), and those they
+ * unticked to keep open (`keep`).
+ */
+function pickPlan(plan, excluded = []) {
+  const out = new Set((excluded || []).map(String));
+  const isOut = (s) => out.has(String(s.tabId));
+  return { plan: { ...plan, sessions: plan.sessions.filter((s) => !isOut(s)) }, keep: plan.sessions.filter(isOut) };
+}
+
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -378,6 +397,7 @@ function report(label, plan, out) {
   if (out.processes) done.push(t('autopilot.land.processes', { count: out.processes }));
   if (out.stacks.length) done.push(t('autopilot.land.stacks', { names: out.stacks.join(', ') }));
   if (out.branches.length) done.push(t('autopilot.land.branches', { count: out.branches.length }));
+  if (out.left?.length) done.push(t('autopilot.land.leftOpen', { names: out.left.join(', ') }));
   const issues = [];
   if (out.ticketErrors.length) issues.push(t('autopilot.land.ticketErrors', { keys: out.ticketErrors.join(', ') }));
   if (out.kept.length) issues.push(t('autopilot.land.keptDirs', { dirs: out.kept.map((k) => k.dir.split(/[\\/]/).pop()).join(', ') }));
@@ -665,6 +685,10 @@ async function evaluate(now = Date.now()) {
     const elsewhere = [...terminals.entries()].filter(([id]) => !inTopic.has(String(id))).map(([, td]) => td);
     const pilot = tabs.find(([, td]) => td.topicRole === 'pilot') || null;
 
+    // A finish read from a report carries that report: dismissed once, it
+    // comes back when the session reports done again after more work.
+    const stateOf = ([id, td, done]) => `${sessionKeyOf(id, td)}=${urlsOf(prsOf(td, overviewOf)).join(',')}${done.why.startsWith('report') ? `@${td.doneReportAt}` : ''}`;
+
     // The sessions whose work is over and that rest: never the pilot.
     const finished = [];
     let untracked = 0;
@@ -674,14 +698,13 @@ async function evaluate(now = Date.now()) {
       if (td === pilot?.[1] || isBusy(td) || td.wait) continue;
       const done = await finishedBy(td, overviewOf, now);
       if (!done) continue;
+      // Unticked on an earlier proposal: the user keeps it open in this state.
+      if (settled(store, keepKeyOf(topic.id, stateOf([id, td, done])))) continue;
       finished.push([id, td, done]);
       if (done.why === 'prs') untracked++;
       if (done.why === 'reportTicketOpen') ticketOpen++;
     }
     if (finished.length) {
-      // A finish read from a report carries that report: dismissed once, it
-      // comes back when the session reports done again after more work.
-      const stateOf = ([id, td, done]) => `${sessionKeyOf(id, td)}=${urlsOf(prsOf(td, overviewOf)).join(',')}${done.why.startsWith('report') ? `@${td.doneReportAt}` : ''}`;
       const key = `finished:${topic.id}:${hash(finished.map(stateOf).sort().join('|'))}`;
       if (!settled(store, key)) {
         standing.add(key);
@@ -689,7 +712,7 @@ async function evaluate(now = Date.now()) {
         const makePlan = async () => ({
           topicId: topic.id,
           topic: topic.name,
-          sessions: finished.map(([id, td, done]) => sessionPlan(id, td, overviewOf, elsewhere, done)),
+          sessions: finished.map((f) => ({ ...sessionPlan(f[0], f[1], overviewOf, elsewhere, f[2]), keepKey: keepKeyOf(topic.id, stateOf(f)) })),
         });
         if (agent.mode === 'auto') {
           const unread = finished.filter(([, td]) => td.unseenResultAt).length;
@@ -706,13 +729,21 @@ async function evaluate(now = Date.now()) {
           if (held) {
             if (existing?.held?.reason !== held.reason) await propose(key, await makePlan(), agent, projectId, held);
           } else {
-            const plan = existing?.plan || await makePlan();
+            // What the user unticked while it was held stays open.
+            const { plan, keep } = pickPlan(existing?.plan || await makePlan(), existing?.excluded);
+            const seenKeys = keep.map((s) => s.keepKey).filter(Boolean);
             settle(key);
+            seenKeys.forEach(settle);
             dropProposal(key);
             standing.delete(key);
-            const out = await land(plan);
-            api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'landed', proposal: proposalOf(plan), key, entry: journalEntry({ kind: 'landed', proposal: proposalOf(plan), plan }) });
-            report(labelOf(agent), plan, out);
+            if (plan.sessions.length) {
+              const out = await land(plan);
+              api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'landed', proposal: proposalOf(plan), key, seenKeys, entry: journalEntry({ kind: 'landed', proposal: proposalOf(plan), plan }) });
+              report(labelOf(agent), plan, { ...out, left: keep.map((s) => s.name) });
+            } else {
+              // All unticked: kept as a Dismiss would.
+              api()?.autopilot?.crewRecord?.({ projectId, agentId: agent.id, outcome: 'rejected', key, seenKeys, entry: journalEntry(existing) });
+            }
           }
         } else if (!existing) {
           await propose(key, await makePlan(), agent, projectId, null);
@@ -749,6 +780,8 @@ async function evaluate(now = Date.now()) {
 }
 
 async function propose(key, plan, agent, projectId, held) {
+  // Made again (held for another reason): what the user unticked stays unticked.
+  const excluded = (proposalFor(key)?.excluded || []).filter((id) => plan.sessions.some((s) => String(s.tabId) === id));
   setProposal({
     requestId: key,
     projectId,
@@ -758,8 +791,9 @@ async function propose(key, plan, agent, projectId, held) {
     kind: 'landed',
     status: 'ready',
     held,
-    proposal: proposalOf(plan),
+    proposal: proposalOf(pickPlan(plan, excluded).plan),
     plan,
+    ...(excluded.length ? { excluded } : {}),
     at: Date.now(),
   });
   if (!_counted.has(key)) {
@@ -768,7 +802,7 @@ async function propose(key, plan, agent, projectId, held) {
   }
 }
 
-/** Confirm on a crew proposal: do it, and count it as taken as proposed. */
+/** Confirm on a crew proposal: do it, and count it as taken as proposed (with changes when sessions were unticked). */
 async function confirm(requestId) {
   const p = proposalFor(requestId);
   if (!p || p.status !== 'ready' || !p.plan) return false;
@@ -781,11 +815,35 @@ async function confirm(requestId) {
     reportSent(p.agentName || t(`autopilot.template.${p.template}.name`), p);
     return true;
   }
+  // The sessions the user left ticked close; the unticked ones stay open, and
+  // are not proposed again in this state.
+  const { plan, keep } = pickPlan(p.plan, p.excluded);
+  if (!plan.sessions.length) return false;
+  const seenKeys = keep.map((s) => s.keepKey).filter(Boolean);
   settle(requestId);
+  seenKeys.forEach(settle);
   dropProposal(requestId);
-  const out = await land(p.plan);
-  api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'unchanged', key: requestId, entry: journalEntry(p) });
-  report(p.agentName || t(`autopilot.template.${p.template}.name`), p.plan, out);
+  const out = await land(plan);
+  const taken = { ...p, proposal: proposalOf(plan), plan };
+  api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: keep.length ? 'changed' : 'unchanged', key: requestId, seenKeys, entry: journalEntry(taken) });
+  report(p.agentName || t(`autopilot.template.${p.template}.name`), plan, { ...out, left: keep.map((s) => s.name) });
+  return true;
+}
+
+/**
+ * Tick or untick one session of the Ground crew's list. An unticked session
+ * stays open on Confirm; the proposal's words (its worktrees, its tickets)
+ * follow what is ticked.
+ */
+function toggleSession(requestId, tabId) {
+  const p = proposalFor(requestId);
+  const id = String(tabId);
+  if (!p || p.kind !== 'landed' || p.plan?.pilot || !p.plan?.sessions?.some((s) => String(s.tabId) === id)) return false;
+  const set = new Set(p.excluded || []);
+  if (set.has(id)) set.delete(id);
+  else set.add(id);
+  const excluded = [...set];
+  setProposal({ ...p, excluded, proposal: proposalOf(pickPlan(p.plan, excluded).plan) });
   return true;
 }
 
@@ -878,6 +936,7 @@ module.exports = {
   evaluate,
   confirm,
   dismiss,
+  toggleSession,
   land,
   proposalForTopic,
   proposalForPr,

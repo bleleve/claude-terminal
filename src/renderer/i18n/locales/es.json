@@ -5008,6 +5008,8 @@
       "removed": "Worktrees quitados: {count}",
       "keptDirs": "Conservados: {dirs}",
       "sessionNames": "Sesiones: {names}",
+      "pickSessions": "Sesiones a cerrar (desmarca las que quieras mantener abiertas):",
+      "leftOpen": "Sesiones que siguen abiertas: {names}",
       "cleanup": "También se van sus procesos, stacks de Docker y ramas fusionadas",
       "pilotWhyTickets": "Sus tickets están todos hechos",
       "pilotWhyPrs": "No tiene ticket y sus pull requests están fusionadas",
