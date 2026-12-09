@@ -669,6 +669,7 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
           if (tab.topic && tab.topicRole === 'pilot' && restoredId != null) TerminalManager.setTopicPilot(restoredId, { restore: true });
           if (tab.ticketRef && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
           if (Array.isArray(tab.pilotReports) && tab.pilotReports.length && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { pilotReports: tab.pilotReports });
+          if (tab.doneReportAt && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { doneReportAt: tab.doneReportAt });
         }
 
         // The saved index names the tab. The cwd cannot once several tabs share

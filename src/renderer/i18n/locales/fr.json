@@ -1821,7 +1821,7 @@
       "how": {
         "navigator": "Répond à ce qu’une session attend de toi, une question ou un plan, comme tu le ferais : il lit la conversation pour retrouver le cap que tu as fixé et propose la réponse, que tu confirmes (ASK) ou qu’il donne seul (AUTO, jamais sur la sécurité, les secrets, les migrations, la facturation ou les données personnelles). Il s’abstient quand la conversation ne dit pas ce que tu choisirais. Il décide aussi de ce que devient une remontée qu’une session d’un topic envoie à son pilote : un ticket et une session à elle (toujours proposé, jamais fait seul), la conversation du pilote, ou rien.",
         "mechanic": "Surveille les pull requests de chaque session chat du projet, sans modèle. Quand l’une a besoin de sa session (conflits, check rouge que main ne rate pas aussi, changements demandés, base à intégrer), il envoie à cette session le prompt que prépare son onglet Git, avec la fin du log du job en échec ou les commentaires des reviewers : sur ton accord (ASK) ou seul (AUTO). Un prompt à la fois par session, une fois par état, et seulement à une session au repos.",
-        "ground-crew": "Surveille les sessions de chaque topic, sans modèle. Une session dont les tickets sont tous terminés, sans pull request encore ouverte (sans ticket : dont les pull requests sont mergées), est terminée : elle ferme l’onglet, puis arrête les processus qui tournent encore dans son worktree, arrête ses stacks Docker Compose (jamais leurs volumes), supprime le worktree s’il ne reste rien de non poussé et supprime sa branche mergée. Elle ne change jamais un ticket, et ne ferme jamais un pilote seule."
+        "ground-crew": "Surveille les sessions de chaque topic, sans modèle. Une session dont les tickets sont tous terminés, sans pull request encore ouverte (sans ticket : dont les pull requests sont mergées), est terminée : elle ferme l’onglet, puis arrête les processus qui tournent encore dans son worktree, arrête ses stacks Docker Compose (jamais leurs volumes), supprime le worktree s’il ne reste rien de non poussé et supprime sa branche mergée. Une session qui a signalé son travail terminé à son pilote est terminée aussi ; tant que son ticket reste ouvert, elle te propose de passer le ticket en Done et de fermer la session, ou de garder la session ouverte. Elle ne change jamais un ticket, et ne ferme jamais un pilote seule."
       }
     },
     "filterSkills": "Filtrer les skills par nom, description...",
@@ -5008,6 +5008,12 @@
       "cleanup": "Leurs processus, stacks Docker et branches mergées partent aussi",
       "pilotWhyTickets": "Ses tickets sont tous faits",
       "pilotWhyPrs": "Pas de ticket, et ses pull requests sont mergées",
+      "ticketsOpen": "A signalé son travail terminé, mais {tickets} est encore ouvert",
+      "markDone": "Passer {keys} en Done et fermer",
+      "keepOpen": "Garder la session ouverte",
+      "keepOpenTitle": "La session reste ouverte ; reproposé si elle signale à nouveau son travail terminé",
+      "moved": "{keys} passé en Done",
+      "ticketErrors": "Impossible de passer {keys} en Done : sa session reste ouverte",
       "finishedTitle": "{agent} a fermé les sessions terminées de {topic}",
       "pilotTitle": "{agent} a fermé la pilote de {topic}",
       "processes": "Processus arrêtés : {count}",
@@ -5040,6 +5046,7 @@
       "cap": "T’attend : {agent} a déjà répondu seul {count} fois cette heure-ci",
       "unread": "T’attend : un résultat n’est pas encore lu",
       "noTicket": "Attend ton accord : sans ticket, rien ne dit qu’aucune autre pull request n’arrive",
+      "ticketOpen": "Attend ton accord : la session a signalé son travail terminé, mais son ticket est encore ouvert",
       "ticket": "T’attend : créer un ticket se confirme toujours",
       "active": "T’attend : c’est l’onglet à l’écran",
       "pilot": "Fermer une pilote se confirme toujours"
@@ -5097,7 +5104,7 @@
       },
       "ground-crew": {
         "name": "Équipe au sol",
-        "description": "Dégage la piste après l’atterrissage : ferme les sessions d’un topic une fois leurs tickets tous terminés (pour une session sans ticket, une fois ses PR mergées) et retire leurs worktrees mergés. Elle ne change jamais l’état d’un ticket."
+        "description": "Dégage la piste après l’atterrissage : ferme les sessions d’un topic une fois leurs tickets tous terminés (pour une session sans ticket, une fois ses PR mergées), ou une fois qu’elle a signalé son travail terminé à son pilote et retire leurs worktrees mergés. Elle ne change l’état d’un ticket que sur ta confirmation."
       },
       "mechanic": {
         "name": "Mécanicien",
@@ -5112,6 +5119,9 @@
       "confirm": "Confirmer",
       "dismiss": "Écarter",
       "dismissTitle": "Pas ce que je répondrais : la demande reste à moi",
+      "prefill": "Pré-remplir",
+      "prefillTitle": "Sélectionne ces réponses dans la question ; je réponds au reste",
+      "leftToYou": "Questions qui t’attendent : {count}",
       "approve": "Valider le plan",
       "report": {
         "ticket": "Nouveau ticket et session",

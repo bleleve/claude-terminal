@@ -1726,7 +1726,7 @@
       "how": {
         "navigator": "Responde o que uma sessão espera de você, uma pergunta ou um plano, como você faria: lê a conversa para seguir o rumo que você definiu e propõe a resposta, que você confirma (ASK) ou que ele dá sozinho (AUTO, nunca sobre segurança, segredos, migrações, cobrança ou dados pessoais). Ele se abstém quando a conversa não diz o que você escolheria. Também decide o destino de um relato que uma sessão de um tópico envia ao piloto: um ticket e uma sessão própria (sempre proposto, nunca feito sozinho), a conversa do piloto, ou nada.",
         "mechanic": "Vigia as pull requests de cada sessão de chat do projeto, sem modelo. Quando uma precisa da sua sessão (conflitos, um check vermelho que a main não falha também, mudanças pedidas, uma base a trazer), envia à sessão o prompt que a aba Git prepara, com o fim do log do job com falha ou os comentários dos revisores: com sua confirmação (ASK) ou sozinho (AUTO). Um prompt por vez por sessão, uma vez por estado, e só para uma sessão em repouso.",
-        "ground-crew": "Vigia as sessões de cada tópico, sem modelo. Uma sessão cujos tickets estão todos concluídos, sem pull request ainda aberta (sem ticket: cujas pull requests foram mescladas), está concluída: fecha a aba, para os processos que ainda rodam no worktree, derruba os stacks Docker Compose (nunca os volumes), remove o worktree se nada ficou sem push e apaga a branch mesclada. Nunca muda um ticket, e nunca fecha um piloto sozinha."
+        "ground-crew": "Vigia as sessões de cada tópico, sem modelo. Uma sessão cujos tickets estão todos concluídos, sem pull request ainda aberta (sem ticket: cujas pull requests foram mescladas), está concluída: fecha a aba, para os processos que ainda rodam no worktree, derruba os stacks Docker Compose (nunca os volumes), remove o worktree se nada ficou sem push e apaga a branch mesclada. Uma sessão que informou ao piloto que o trabalho terminou também está concluída; enquanto o ticket continuar aberto, ela propõe marcar o ticket como Done e fechar a sessão, ou manter a sessão aberta. Nunca muda um ticket, e nunca fecha um piloto sozinha."
       }
     },
     "filterSkills": "Filtrar skills por nome, descrição...",
@@ -5008,6 +5008,12 @@
       "cleanup": "Seus processos, stacks Docker e branches mesclados também vão",
       "pilotWhyTickets": "Seus tickets estão todos feitos",
       "pilotWhyPrs": "Não tem ticket, e suas pull requests estão mescladas",
+      "ticketsOpen": "Informou que o trabalho terminou, mas {tickets} ainda está aberto",
+      "markDone": "Marcar {keys} como Done e fechar",
+      "keepOpen": "Manter a sessão aberta",
+      "keepOpenTitle": "A sessão continua aberta; proposto de novo se ela informar outra vez que o trabalho terminou",
+      "moved": "{keys} movido para Done",
+      "ticketErrors": "Não foi possível mover {keys} para Done: a sessão continua aberta",
       "finishedTitle": "{agent} fechou as sessões concluídas de {topic}",
       "pilotTitle": "{agent} fechou a piloto de {topic}",
       "processes": "Processos parados: {count}",
@@ -5040,6 +5046,7 @@
       "cap": "Espera por você: {agent} já respondeu sozinho {count} vezes nesta hora",
       "unread": "Espera por você: há um resultado ainda não lido",
       "noTicket": "Aguarda você: sem ticket, nada garante que outra pull request não virá",
+      "ticketOpen": "Aguarda você: a sessão informou que o trabalho terminou, mas o ticket ainda está aberto",
       "ticket": "Aguarda você: criar um ticket é sempre você quem confirma",
       "active": "Espera por você: é a aba na tela",
       "pilot": "Fechar uma piloto sempre se confirma"
@@ -5097,7 +5104,7 @@
       },
       "ground-crew": {
         "name": "Equipe de solo",
-        "description": "Libera a pista após o pouso: fecha as sessões de um tópico quando seus tickets estão todos concluídos (para uma sessão sem ticket, quando suas PRs estão mescladas) e remove seus worktrees mesclados. Nunca muda o estado de um ticket."
+        "description": "Libera a pista após o pouso: fecha as sessões de um tópico quando seus tickets estão todos concluídos (para uma sessão sem ticket, quando suas PRs estão mescladas), ou quando ela informa ao piloto que o trabalho terminou e remove seus worktrees mesclados. Só muda o estado de um ticket quando você confirma."
       },
       "mechanic": {
         "name": "Mecânico",
@@ -5112,6 +5119,9 @@
       "confirm": "Confirmar",
       "dismiss": "Descartar",
       "dismissTitle": "Não é o que eu responderia: a solicitação continua minha",
+      "prefill": "Preencher",
+      "prefillTitle": "Seleciona estas respostas na pergunta; eu respondo o resto",
+      "leftToYou": "Perguntas esperando por você: {count}",
       "approve": "Aprovar o plano",
       "report": {
         "ticket": "Novo ticket e sessão",

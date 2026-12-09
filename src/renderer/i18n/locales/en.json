@@ -1726,7 +1726,7 @@
       "how": {
         "navigator": "Answers what a session waits on you for, a question or a plan, the way you would: it reads the conversation for the course you set and proposes the answer, which you confirm (ASK) or which it gives alone (AUTO, never on security, secrets, migrations, billing or personal data). It abstains when the conversation does not say what you would choose. It also decides what becomes of a report a topic's session sends its pilot: a ticket and a session of its own (always proposed, never done alone), the pilot's conversation, or nothing.",
         "mechanic": "Watches the pull requests of every chat session of the project, without a model. When one needs its session (conflicts, a red check that main does not fail too, changes requested, a base to bring in), it sends that session the prompt its Git tab drafts, with the failing job’s log or the reviewers’ comments: on your Confirm (ASK) or alone (AUTO). One prompt at a time per session, once per state, and only to a session at rest.",
-        "ground-crew": "Watches the sessions of each topic, without a model. A session whose tickets are all done, with no pull request still open (without a ticket: whose pull requests are merged), is finished: it closes the tab, then stops the processes still running in its worktree, takes its Docker Compose stacks down (never their volumes), removes the worktree when nothing is unpushed and deletes its merged branch. It never changes a ticket, and never closes a pilot alone."
+        "ground-crew": "Watches the sessions of each topic, without a model. A session whose tickets are all done, with no pull request still open (without a ticket: whose pull requests are merged), is finished: it closes the tab, then stops the processes still running in its worktree, takes its Docker Compose stacks down (never their volumes), removes the worktree when nothing is unpushed and deletes its merged branch. A session that reported its work done to its pilot is finished too; while its ticket stays open, it asks you to mark the ticket Done and close the session, or to keep the session open. It never changes a ticket, and never closes a pilot alone."
       }
     },
     "filterSkills": "Filter skills by name, description...",
@@ -5008,6 +5008,12 @@
       "cleanup": "Their processes, Docker stacks and merged branches go too",
       "pilotWhyTickets": "Its tickets are all done",
       "pilotWhyPrs": "It has no ticket, and its pull requests are merged",
+      "ticketsOpen": "Reported its work done, but {tickets} is still open",
+      "markDone": "Mark {keys} Done and close",
+      "keepOpen": "Keep the session open",
+      "keepOpenTitle": "The session stays open; proposed again if it reports its work done once more",
+      "moved": "{keys} moved to Done",
+      "ticketErrors": "Could not move {keys} to Done: its session stays open",
       "finishedTitle": "{agent} closed the finished sessions of {topic}",
       "pilotTitle": "{agent} closed the pilot of {topic}",
       "processes": "Processes stopped: {count}",
@@ -5040,6 +5046,7 @@
       "cap": "Waits for you: {agent} already answered {count} times alone this hour",
       "unread": "Waits for you: a result is still unread",
       "noTicket": "Waits for you: without a ticket, nothing says no other pull request is coming",
+      "ticketOpen": "Waits for you: the session reported its work done, but its ticket is still open",
       "ticket": "Waits for you: creating a ticket is always yours to confirm",
       "active": "Waits for you: it is the tab on screen",
       "pilot": "Closing a pilot is always yours to confirm"
@@ -5097,7 +5104,7 @@
       },
       "ground-crew": {
         "name": "Ground crew",
-        "description": "Clears the runway after landing: closes a topic’s sessions once their tickets are all done (for a session without a ticket, once its pull requests are merged) and removes their merged worktrees. It never changes a ticket’s state."
+        "description": "Clears the runway after landing: closes a topic’s sessions once their tickets are all done (for a session without a ticket, once its pull requests are merged), or once it reports its work done to its pilot and removes their merged worktrees. It changes a ticket’s state only when you confirm it."
       },
       "mechanic": {
         "name": "Mechanic",
@@ -5112,6 +5119,9 @@
       "confirm": "Confirm",
       "dismiss": "Dismiss",
       "dismissTitle": "Not what I would answer: the prompt stays mine",
+      "prefill": "Pre-fill",
+      "prefillTitle": "Selects these answers in the question; I answer the rest",
+      "leftToYou": "Questions left to you: {count}",
       "approve": "Approve the plan",
       "report": {
         "ticket": "New ticket and session",

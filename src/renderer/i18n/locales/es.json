@@ -1723,7 +1723,7 @@
       "how": {
         "navigator": "Responde lo que una sesión espera de ti, una pregunta o un plan, como lo harías tú: lee la conversación para seguir el rumbo que fijaste y propone la respuesta, que confirmas (ASK) o que da solo (AUTO, nunca sobre seguridad, secretos, migraciones, facturación o datos personales). Se abstiene cuando la conversación no dice qué elegirías. También decide qué pasa con un informe que una sesión de un tema envía a su piloto: un ticket y una sesión propia (siempre propuesto, nunca hecho solo), la conversación del piloto, o nada.",
         "mechanic": "Vigila las pull requests de cada sesión de chat del proyecto, sin modelo. Cuando una necesita a su sesión (conflictos, un check rojo que main no falla también, cambios pedidos, una base que traer), envía a esa sesión el prompt que prepara su pestaña Git, con el final del log del job fallido o los comentarios de los revisores: con tu confirmación (ASK) o solo (AUTO). Un prompt a la vez por sesión, una vez por estado, y solo a una sesión en reposo.",
-        "ground-crew": "Vigila las sesiones de cada tema, sin modelo. Una sesión cuyos tickets están todos terminados, sin pull request abierta (sin ticket: cuyas pull requests están fusionadas), está terminada: cierra la pestaña, detiene los procesos que siguen en su worktree, baja sus stacks de Docker Compose (nunca sus volúmenes), borra el worktree si no queda nada sin subir y borra su rama fusionada. Nunca cambia un ticket ni cierra un piloto sola."
+        "ground-crew": "Vigila las sesiones de cada tema, sin modelo. Una sesión cuyos tickets están todos terminados, sin pull request abierta (sin ticket: cuyas pull requests están fusionadas), está terminada: cierra la pestaña, detiene los procesos que siguen en su worktree, baja sus stacks de Docker Compose (nunca sus volúmenes), borra el worktree si no queda nada sin subir y borra su rama fusionada. Una sesión que informó a su piloto que su trabajo terminó también está terminada; mientras su ticket siga abierto, te propone marcar el ticket como Done y cerrar la sesión, o mantener la sesión abierta. Nunca cambia un ticket ni cierra un piloto sola."
       }
     },
     "filterSkills": "Filtrar skills por nombre, descripción...",
@@ -5008,6 +5008,12 @@
       "cleanup": "También se van sus procesos, stacks de Docker y ramas fusionadas",
       "pilotWhyTickets": "Sus tickets están todos hechos",
       "pilotWhyPrs": "No tiene ticket y sus pull requests están fusionadas",
+      "ticketsOpen": "Informó que su trabajo terminó, pero {tickets} sigue abierto",
+      "markDone": "Marcar {keys} como Done y cerrar",
+      "keepOpen": "Mantener la sesión abierta",
+      "keepOpenTitle": "La sesión sigue abierta; se vuelve a proponer si informa de nuevo que su trabajo terminó",
+      "moved": "{keys} movido a Done",
+      "ticketErrors": "No se pudo mover {keys} a Done: su sesión sigue abierta",
       "finishedTitle": "{agent} cerró las sesiones terminadas de {topic}",
       "pilotTitle": "{agent} cerró la piloto de {topic}",
       "processes": "Procesos detenidos: {count}",
@@ -5040,6 +5046,7 @@
       "cap": "Te espera: {agent} ya respondió solo {count} veces en esta hora",
       "unread": "Te espera: hay un resultado sin leer",
       "noTicket": "Espera tu confirmación: sin ticket, nada indica que no venga otra pull request",
+      "ticketOpen": "Espera tu confirmación: la sesión informó que su trabajo terminó, pero su ticket sigue abierto",
       "ticket": "Te espera: crear un ticket siempre lo confirmas tú",
       "active": "Te espera: es la pestaña en pantalla",
       "pilot": "Cerrar una piloto siempre se confirma"
@@ -5097,7 +5104,7 @@
       },
       "ground-crew": {
         "name": "Personal de tierra",
-        "description": "Despeja la pista tras el aterrizaje: cierra las sesiones de un tema cuando sus tickets están todos terminados (para una sesión sin ticket, cuando sus PR están fusionadas) y quita sus worktrees fusionados. Nunca cambia el estado de un ticket."
+        "description": "Despeja la pista tras el aterrizaje: cierra las sesiones de un tema cuando sus tickets están todos terminados (para una sesión sin ticket, cuando sus PR están fusionadas), o cuando informa a su piloto que su trabajo terminó y quita sus worktrees fusionados. Solo cambia el estado de un ticket cuando lo confirmas."
       },
       "mechanic": {
         "name": "Mecánico",
@@ -5112,6 +5119,9 @@
       "confirm": "Confirmar",
       "dismiss": "Descartar",
       "dismissTitle": "No es lo que yo respondería: la solicitud sigue siendo mía",
+      "prefill": "Rellenar",
+      "prefillTitle": "Selecciona estas respuestas en la pregunta; yo respondo el resto",
+      "leftToYou": "Preguntas que te esperan: {count}",
       "approve": "Aprobar el plan",
       "report": {
         "ticket": "Nuevo ticket y sesión",
