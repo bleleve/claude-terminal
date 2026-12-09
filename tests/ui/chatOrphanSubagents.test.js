@@ -22,10 +22,10 @@ describe('orphan subagent frames', () => {
   });
 
   it('reads the agent and its task off the records, the first list first', () => {
-    const persisted = [{ toolUseId: 'toolu_a', agentType: 'general-purpose', description: 'Implement Step 210' }];
+    const persisted = [{ toolUseId: 'toolu_a', agentType: 'general-purpose', description: 'Implement ENG-101' }];
     const live = [{ toolUseId: 'toolu_a', description: 'live wording' }, { toolUseId: 'toolu_b', description: 'other' }];
 
-    expect(describeOrphan('toolu_a', [persisted, live])).toEqual({ agentType: 'general-purpose', description: 'Implement Step 210' });
+    expect(describeOrphan('toolu_a', [persisted, live])).toEqual({ agentType: 'general-purpose', description: 'Implement ENG-101' });
     expect(describeOrphan('toolu_b', [persisted, live])).toEqual({ agentType: null, description: 'other' });
   });
 
