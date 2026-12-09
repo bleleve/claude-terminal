@@ -99,6 +99,21 @@ function sessionMove(td) {
 }
 
 /**
+ * Where a session stands in its topic's row of sessions (TerminalManager),
+ * read the way its chip reads it (topicActivity): 0 when it is blocked on the
+ * user (an error, a plan, a question, an action, a permission, a report, a
+ * date that has come: the chip's blinking mark), 1 when it finished a turn
+ * nobody has read (the ring), 2 for the rest. Lowest first.
+ * @param {Object} td a tab's entry in the terminals state
+ * @returns {0|1|2}
+ */
+function topicRowRank(td) {
+  const move = sessionMove(td);
+  if (move?.column !== 'you') return 2;
+  return move.reason === 'result' ? 1 : 0;
+}
+
+/**
  * What a topic's sessions are doing, for its chip in the tab bar: how many
  * there are, how many wait on the user (`error` when one of them failed),
  * how many work, and how many finished a turn nobody has read yet. The same
@@ -255,6 +270,7 @@ module.exports = {
   SESSION_REASONS,
   PR_REASONS,
   sessionMove,
+  topicRowRank,
   topicActivity,
   sessionPrRows,
   buildCards,

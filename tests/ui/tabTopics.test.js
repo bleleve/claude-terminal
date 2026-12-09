@@ -802,6 +802,88 @@ describe('TerminalManager tab topics', () => {
     });
   });
 
+  describe("a topic's row starts with what needs the user", () => {
+    const frame = () => new Promise(r => setTimeout(r, 0));
+    const ask = { pendingPermission: { tool: 'AskUserQuestion' } };
+    /** A topic of four chat sessions, t1 its pilot. */
+    const seedTopic = () => {
+      for (const id of ['t1', 't2', 't3', 't4']) { seedTab(id, { mode: 'chat' }); manager.setTabTopic(id, A); }
+      manager.setTopicPilot('t1');
+    };
+
+    test('a session that starts waiting goes right behind the pilot', async () => {
+      seedTopic();
+      expect(bar()).toEqual(['[Auth]', 't1', 't2', 't3', 't4']);
+      state.updateTerminal('t4', ask);
+      await frame();
+      expect(bar()).toEqual(['[Auth]', 't1', 't4', 't2', 't3']);
+    });
+
+    test('waiting sessions keep their order; one answered falls behind those still waiting', async () => {
+      seedTopic();
+      state.updateTerminal('t3', ask);
+      state.updateTerminal('t4', { pendingPermission: { tool: 'ExitPlanMode' } });
+      await frame();
+      expect(bar()).toEqual(['[Auth]', 't1', 't3', 't4', 't2']);
+      state.updateTerminal('t3', { pendingPermission: null, status: 'working' });
+      await frame();
+      expect(bar()).toEqual(['[Auth]', 't1', 't4', 't3', 't2']);
+    });
+
+    test('a waiting pilot stays first, and a topic without one starts with its waiting sessions', async () => {
+      seedTab('t1', { mode: 'chat' }); seedTab('t2', { mode: 'chat' }); seedTab('t3', { mode: 'chat' });
+      for (const id of ['t1', 't2', 't3']) manager.setTabTopic(id, A);
+      state.updateTerminal('t3', { attention: 'error' });
+      await frame();
+      expect(bar()).toEqual(['[Auth]', 't3', 't1', 't2']);
+      manager.setTopicPilot('t2');
+      state.updateTerminal('t2', ask);
+      await frame();
+      expect(bar()).toEqual(['[Auth]', 't2', 't3', 't1']);
+    });
+
+    test('a result nobody has read comes next, behind the waiting sessions; read, it falls back', async () => {
+      seedTopic();
+      state.updateTerminal('t4', { unseenResultAt: 1 });
+      await frame();
+      expect(bar()).toEqual(['[Auth]', 't1', 't4', 't2', 't3']);
+      state.updateTerminal('t3', ask);
+      await frame();
+      expect(bar()).toEqual(['[Auth]', 't1', 't3', 't4', 't2']);
+      state.updateTerminal('t2', { unseenResultAt: 2 });
+      await frame();
+      expect(bar()).toEqual(['[Auth]', 't1', 't3', 't4', 't2']); // both unread: their order holds
+      state.updateTerminal('t4', { unseenResultAt: null });
+      await frame();
+      expect(bar()).toEqual(['[Auth]', 't1', 't3', 't2', 't4']);
+    });
+
+    test('a plain terminal and the sessions outside any topic do not move', async () => {
+      seedTab('t0', { mode: 'chat' }); seedTab('t9', { mode: 'chat' });
+      seedTopic();
+      seedTab('t5', { isBasic: true });
+      manager.setTabTopic('t5', A);
+      expect(bar()).toEqual(['t0', 't9', '[Auth]', 't1', 't2', 't3', 't4', 't5']);
+      state.updateTerminal('t5', { attention: 'input' });
+      state.updateTerminal('t9', ask);
+      await frame();
+      expect(bar()).toEqual(['t0', 't9', '[Auth]', 't1', 't2', 't3', 't4', 't5']);
+      expect(manager._sortTopicRows()).toBe(false);
+    });
+
+    test('not while a tab is dragged: the drag ends, then the waiting session moves', async () => {
+      seedTopic();
+      manager._draggedTab = tabEl('t2');
+      state.updateTerminal('t4', ask);
+      await frame();
+      expect(bar()).toEqual(['[Auth]', 't1', 't2', 't3', 't4']);
+      manager._draggedTab = null;
+      expect(manager._sortTopicRows()).toBe(true);
+      expect(bar()).toEqual(['[Auth]', 't1', 't4', 't2', 't3']);
+      expect(manager._sortTopicRows()).toBe(false); // nothing left to move
+    });
+  });
+
   describe("the group's colour, its chip dragged, and Ctrl+P", () => {
     /** Drag events jsdom does not make: a target, a pointer side, a dataTransfer. */
     const dragEvent = (type, el, side = 'left') => {

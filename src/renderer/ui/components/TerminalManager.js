@@ -67,7 +67,7 @@ const { waitTitle } = sessionWait;
 const NO_TOPIC = '__no-topic__';
 /** How many conversations keep the topic they were in (session-topics.json). */
 const SESSION_TOPICS_MAX = 1000;
-const { topicActivity } = require('../../services/dashboard/moves');
+const { topicActivity, topicRowRank } = require('../../services/dashboard/moves');
 const ContextPromptService = require('../../services/ContextPromptService');
 const { registerOsc52Handler } = require('./terminal/osc52');
 const { attachProgramStatus, attentionOf, attentionSource } = require('./terminal/programStatus');
@@ -232,8 +232,13 @@ class TerminalManager extends BaseComponent {
     this._split = this._createSplitLayout();
     // A group's chip says what its sessions are doing, folded or not: a
     // session starting, finishing or asking changes it (State notifies once
-    // per frame).
-    terminalsState.subscribe(() => { this._repaintTopicChips(); this._markUnseenResults(); });
+    // per frame). A session that starts waiting on the user, or has a result
+    // to read, moves up its topic's row.
+    terminalsState.subscribe(() => {
+      this._repaintTopicChips();
+      this._markUnseenResults();
+      this._sortTopicRows();
+    });
     this._callbacks = {
       onNotification: null,
       onRenderProjects: null,
@@ -1151,6 +1156,8 @@ class TerminalManager extends BaseComponent {
       document.querySelectorAll('.terminal-tab.drag-over-left, .terminal-tab.drag-over-right').forEach(t => {
         t.classList.remove('drag-over-left', 'drag-over-right');
       });
+      // The drop redrew the bar mid-drag, when topic rows are not sorted.
+      self._sortTopicRows();
     });
 
     tab.addEventListener('dragover', (e) => {
@@ -1653,7 +1660,8 @@ class TerminalManager extends BaseComponent {
    * saves, filters and splits tabs reads it: a tab of another group is only
    * hidden (`out-of-group`). A topic's tabs are still pulled together behind
    * the first one (pinned tabs excepted, as in a browser), the pilot ahead of
-   * the others, so the bar's order is the topics' order. Cheap enough to run
+   * the others and the sessions that need the user right behind it
+   * (_sortTopicRows), so the bar's order is the topics'. Cheap enough to run
    * after anything that adds, removes, moves or hides a tab, or changes the
    * active one's group.
    */
@@ -1681,6 +1689,8 @@ class TerminalManager extends BaseComponent {
       const pilot = tabs.find(tab => getTerminal(this._resolveTabId(tab.dataset.id))?.topicRole === 'pilot');
       if (pilot && tabs[0] !== pilot) bar.insertBefore(pilot, tabs[0]);
     }
+    // Then what needs the user: waiting sessions, then unread results.
+    this._sortTopicRows();
 
     // The groups as the user sees them: a tab hidden by the project filter
     // counts in none, a pinned tab in none either.
@@ -1718,6 +1728,56 @@ class TerminalManager extends BaseComponent {
       if (hasTopics && !tab.classList.contains('pinned-tab') && (topic?.id || NO_TOPIC) !== openKey) tab.classList.add('out-of-group');
     }
     this._renderTopicBar(hasTopics ? groups : null, openKey);
+  }
+
+  /**
+   * Order each topic's row by what it needs from the user, as its chip reads
+   * it (moves.js topicRowRank): the pilot, then the sessions waiting on the
+   * user (a question, a plan, a permission, an action only they can do, an
+   * error: the blinking mark), then those with a result nobody has read (the
+   * ring), then the rest. So an open topic starts with what needs the user.
+   *
+   * Each tier keeps the order it was in: a session that starts waiting goes
+   * to the front, one the user has answered or read falls back behind those
+   * still in its old tier. Not while a tab is dragged, which the tab's
+   * dragend makes up for: a waiting session dropped among the others goes
+   * back to the front.
+   *
+   * Runs on every change to the tabs, so it reads first and moves nothing
+   * when the order already holds, which is nearly always.
+   * @returns {boolean} whether a tab moved
+   */
+  _sortTopicRows() {
+    const bar = document.getElementById('terminals-tabs');
+    if (!bar || this._draggedTab) return false;
+    const { terminals } = terminalsState.get();
+    const byTopic = new Map();
+    for (const tab of bar.querySelectorAll('.terminal-tab')) {
+      if (tab.classList.contains('pinned-tab')) continue;
+      const td = terminals.get(this._resolveTabId(tab.dataset.id));
+      const topic = tabTopics.normalizeTopic(td?.topic);
+      if (!topic) continue;
+      if (!byTopic.has(topic.id)) byTopic.set(topic.id, []);
+      byTopic.get(topic.id).push({ tab, td });
+    }
+    let moved = false;
+    for (const members of byTopic.values()) {
+      // A stable sort: the pilot ahead of every tier, each tier in bar order.
+      const rankOf = (m) => (m.td?.topicRole === 'pilot' ? -1 : topicRowRank(m.td));
+      const want = members.map((m, i) => ({ m, i, rank: rankOf(m) }))
+        .sort((a, b) => a.rank - b.rank || a.i - b.i)
+        .map(x => x.m);
+      if (want.every((m, i) => m === members[i])) continue;
+      // Lay them out from where the group starts: a tab already in its place
+      // is stepped over, any other is put there.
+      let cursor = members[0].tab;
+      for (const { tab } of want) {
+        if (tab === cursor) { cursor = tab.nextElementSibling; continue; }
+        bar.insertBefore(tab, cursor);
+        moved = true;
+      }
+    }
+    return moved;
   }
 
   /**
