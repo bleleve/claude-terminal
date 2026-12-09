@@ -53,7 +53,7 @@ function worktreePathFor(project, branch) {
 
 /**
  * The worktree for a branch: the one that already has it checked out, else a
- * new one, on the branch if it exists, else creating it.
+ * new one, on the branch if it exists (here or on the remote), else creating it.
  * @returns {Promise<string>} its folder
  */
 async function ensureWorktree(project, branch) {
@@ -62,8 +62,10 @@ async function ensureWorktree(project, branch) {
   const existing = (list?.worktrees || []).find((w) => w.branch === branch);
   if (existing?.path) return existing.path;
   const worktreePath = worktreePathFor(project, branch);
+  // Asked of git rather than read from its error, whose wording is localised.
+  // A branch only on the remote is checked out by name: git tracks it.
   const branches = await git.branches({ projectPath: project.path }).catch(() => null);
-  const known = branches && !branches.error ? [...(branches.local || [])] : [];
+  const known = branches && !branches.error ? [...(branches.local || []), ...(branches.remote || [])] : [];
   const res = await git.worktreeCreate(known.includes(branch)
     ? { projectPath: project.path, worktreePath, branch }
     : { projectPath: project.path, worktreePath, newBranch: branch });

@@ -59,6 +59,11 @@ describe('a ticket\'s branch and worktree', () => {
     expect(TicketSessions.worktreePathFor(project, 'ada/eng-12')).toBe(beside('acme-ada-eng-12'));
   });
 
+  test('a remote project\'s worktree stays on its host, in POSIX form', () => {
+    const remote = { id: 'p2', name: 'acme', path: 'ssh-remote://abcd1234/srv/acme' };
+    expect(TicketSessions.worktreePathFor(remote, 'eng-12')).toBe('ssh-remote://abcd1234/srv/acme-eng-12');
+  });
+
   test('a worktree already on the branch is reused; an existing branch is checked out, never recreated', async () => {
     api.git.worktreeList.mockResolvedValueOnce({ success: true, worktrees: [{ path: '/code/acme-old', branch: 'eng-12-x' }] });
     expect(await TicketSessions.ensureWorktree(project, 'eng-12-x')).toBe('/code/acme-old');
@@ -67,6 +72,11 @@ describe('a ticket\'s branch and worktree', () => {
     api.git.branches.mockResolvedValueOnce({ local: ['main', 'eng-12-x'], remote: [] });
     await TicketSessions.ensureWorktree(project, 'eng-12-x');
     expect(api.git.worktreeCreate).toHaveBeenLastCalledWith({ projectPath: '/code/acme', worktreePath: beside('acme-eng-12-x'), branch: 'eng-12-x' });
+
+    // A branch only on the remote is checked out by name too: git tracks it.
+    api.git.branches.mockResolvedValueOnce({ local: ['main'], remote: ['eng-15-z'] });
+    await TicketSessions.ensureWorktree(project, 'eng-15-z');
+    expect(api.git.worktreeCreate).toHaveBeenLastCalledWith({ projectPath: '/code/acme', worktreePath: beside('acme-eng-15-z'), branch: 'eng-15-z' });
 
     await TicketSessions.ensureWorktree(project, 'eng-13-y');
     expect(api.git.worktreeCreate).toHaveBeenLastCalledWith({ projectPath: '/code/acme', worktreePath: beside('acme-eng-13-y'), newBranch: 'eng-13-y' });

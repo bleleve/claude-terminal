@@ -25,6 +25,7 @@ const { getSetting, setSetting } = require('../../state/settings.state');
 const view = require('./issues/issueView');
 const { issueAsText } = require('../../services/mention-sources/issue.source');
 const { ticketTopic } = require('../components/terminal/topics');
+const { branchFor } = require('../../services/TicketSessions');
 
 const POLL_MS = 60_000;
 const SEARCH_DEBOUNCE_MS = 250;
@@ -701,7 +702,7 @@ function openStart(anchor) {
       </select>
     </label>` : ''}
     <label class="issues-start-check"><input type="checkbox" class="issues-start-worktree" checked>
-      <span>${escapeHtml(t('tickets.start.worktree'))} <code>${escapeHtml(require('../../services/TicketSessions').branchFor(issue))}</code></span></label>
+      <span>${escapeHtml(t('tickets.start.worktree'))} <code>${escapeHtml(branchFor(issue))}</code></span></label>
     ${issue.branchName ? `<label class="issues-start-check issues-start-branch-row" hidden><input type="checkbox" class="issues-start-branch" checked>
       <span>${escapeHtml(t('tickets.start.createBranch'))} <code>${escapeHtml(issue.branchName)}</code></span></label>` : ''}
     ${canMove ? `<label class="issues-start-check"><input type="checkbox" class="issues-start-move" checked>
@@ -726,9 +727,11 @@ function openStart(anchor) {
 
 /**
  * Open a chat on the chosen project with the ticket linked and its content in
- * the composer, unsent. Before that, optionally: check out the tracker's
- * branch name (created if new), and move the ticket to its team's first
- * "started" state. A failed branch is said and does not stop the session.
+ * the composer, unsent. By default in its own git worktree, on a branch named
+ * for the ticket (services/TicketSessions.js). Otherwise, optionally: check
+ * out the tracker's branch name here (created if new). And optionally move
+ * the ticket to its team's first "started" state. A failed branch is said and
+ * does not stop the session.
  */
 async function confirmStart() {
   const el = root?.querySelector('.issues-start');

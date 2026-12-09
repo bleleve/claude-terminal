@@ -490,6 +490,7 @@ describe('starting a session from a ticket', () => {
     expect(opts.draftPrompt).not.toContain('Team:'); // the repository is not called a team
     // Keyed on the ticket, so a second session from it joins the same topic.
     expect(opts.topic).toEqual({ id: expect.stringMatching(/^ticket:fake-.*:#2$/), name: '#2 Document the adapter contract' });
+    expect(opts.worktree).toBeNull();
     expect(root.querySelector('.issues-start')).toBeNull();
   });
 
@@ -516,6 +517,14 @@ describe('starting a session from a ticket', () => {
     root.querySelector('[data-action="start-confirm"]').click();
     await flush();
     expect(deps.startSession.mock.calls[0][1].topic).toEqual({ id: 'tp1', name: 'Checkout', color: 'green' });
+  });
+
+  test('unticking the worktree brings back checking the branch out here', async () => {
+    await startSetup({ worktree: true, branchName: 'ada/2-docs' });
+    const box = root.querySelector('.issues-start-worktree');
+    box.checked = false;
+    box.dispatchEvent(new Event('change'));
+    expect(root.querySelector('.issues-start-branch-row').hidden).toBe(false);
   });
 
   test("the tracker's branch is created when git does not have it", async () => {
