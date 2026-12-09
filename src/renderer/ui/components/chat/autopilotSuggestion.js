@@ -32,14 +32,17 @@ function proposalSummary(p) {
   const prop = p?.proposal;
   if (!prop) return '';
   if (prop.decision === 'answer') return Object.values(prop.answers || {}).join(' · ');
-  // A report to the pilot: what becomes of it.
-  if (p.kind === A.REPORT_KIND && A.REPORT_DECISIONS.includes(prop.decision)) return t(`autopilot.proposal.report.${prop.decision}`);
+  // A report to the pilot: what becomes of it. Its decisions belong to no
+  // other kind, so they are read without one: the journal's callers pass the
+  // proposal alone, and a report read as a plan said "Revise the plan:".
+  if (A.REPORT_DECISIONS.includes(prop.decision)) return t(`autopilot.proposal.report.${prop.decision}`);
   if (prop.decision === 'approve') return t('autopilot.proposal.approve');
   if (prop.decision === 'land') return t('autopilot.proposal.land', { topic: prop.topic || '' });
   if (prop.decision === 'finish') return t('autopilot.proposal.finish', { topic: prop.topic || '' });
   if (prop.decision === 'close-pilot') return t('autopilot.proposal.closePilot', { topic: prop.topic || '' });
   if (prop.decision === 'send') return t(`autopilot.mechanic.${prop.code}`, { session: prop.session || '', check: prop.check || 'CI', base: prop.base || 'main' });
-  return t('autopilot.proposal.revise', { feedback: prop.feedback || '' });
+  if (prop.decision === 'revise') return t('autopilot.proposal.revise', { feedback: prop.feedback || '' });
+  return '';
 }
 
 /**
