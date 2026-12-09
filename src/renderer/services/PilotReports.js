@@ -313,10 +313,13 @@ function sendToPilot(id, reportId) {
 let releasing = false;
 
 /**
- * Send the held reports of every pilot that no longer waits on the user, in
- * the order they came. In the background: the user may be anywhere by then.
- * A send that fails (the chat view not mounted yet, after a restart) leaves
- * the rest held for the next change of the tabs.
+ * Send the held reports of every pilot that no longer waits on the user, as
+ * one message in the order they came: a second send into a chat tab while
+ * its composer is still busy with the first is dropped without a word
+ * (ChatView `sendLock`), and sendToTab answers ok all the same. In the
+ * background: the user may be anywhere by then. A send that fails (the chat
+ * view not mounted yet, after a restart) leaves them held for the next change
+ * of the tabs.
  */
 function releaseHeld() {
   if (releasing) return;
@@ -325,11 +328,10 @@ function releaseHeld() {
     for (const [id, td] of terminals().terminalsState.get().terminals) {
       if (!td?.tabId || waitsOnUser(td)) continue;
       const held = reportsOf(id).filter((r) => r.held);
-      for (const entry of held) {
-        const res = TM().sendToTab(td.tabId, messageFor(entry), { background: true });
-        if (!res?.ok) break;
-        drop(id, entry.id);
-      }
+      if (!held.length) continue;
+      const res = TM().sendToTab(td.tabId, held.map(messageFor).join('\n\n---\n\n'), { background: true });
+      if (!res?.ok) continue;
+      for (const entry of held) drop(id, entry.id);
     }
   } catch (e) {
     console.error('[PilotReports] sending held reports failed:', e);

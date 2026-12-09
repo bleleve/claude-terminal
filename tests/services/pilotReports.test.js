@@ -374,7 +374,7 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
     expect(getTerminal(1).pilotReports).toEqual([]);
   });
 
-  test('several go in the order they came; one that cannot be sent yet stays held with those after it', () => {
+  test('several go as one message, in the order they came; a send that fails keeps them all held', () => {
     const a = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
     const b = Reports.deliver({ tabId: 't-12', report: { ...REPORT, title: 'Second finding' } }).entry;
     updateTerminal(1, { pendingPermission: ACTION });
@@ -387,8 +387,12 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
     expect(TM.sendToTab).toHaveBeenCalledTimes(1);
     expect(Reports.reportsOf(1).map((r) => [r.id, r.held])).toEqual([[a.id, true], [b.id, true]]);
 
+    // One send: a second one into a chat tab still busy with the first is lost.
     Reports.releaseHeld();
-    expect(TM.sendToTab.mock.calls.slice(1).map(([, text]) => text.includes('**Second finding**'))).toEqual([false, true]);
+    expect(TM.sendToTab).toHaveBeenCalledTimes(2);
+    const text = TM.sendToTab.mock.calls[1][1];
+    expect(text.indexOf(`**${REPORT.title}**`)).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('**Second finding**')).toBeGreaterThan(text.indexOf(`**${REPORT.title}**`));
     expect(Reports.reportsOf(1)).toEqual([]);
   });
 
