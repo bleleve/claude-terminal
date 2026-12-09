@@ -8,7 +8,7 @@
  * a pull request two sessions share is counted once.
  */
 
-const { sessionMove, buildCards, moveCount, sessionPrRows, topicActivity } = require('../../src/renderer/services/dashboard/moves');
+const { sessionMove, buildCards, moveCount, sessionPrRows, topicActivity, topicRowRank } = require('../../src/renderer/services/dashboard/moves');
 
 const project = { id: 'p1', name: 'acme', path: '/repo' };
 const tab = (data = {}) => ({ project, mode: 'chat', status: 'ready', name: 'Tab', ...data });
@@ -166,6 +166,25 @@ describe("a topic's activity, for its chip in the tab bar", () => {
     expect(topicActivity(terminals, [1, 2, 3, 4, 5, 6, 7])).toEqual({ sessions: 5, waiting: 2, error: true, working: 1, unread: 1 });
     expect(topicActivity(terminals, [5])).toEqual({ sessions: 1, waiting: 0, error: false, working: 0, unread: 0 });
     expect(topicActivity(null, [1])).toEqual({ sessions: 0, waiting: 0, error: false, working: 0, unread: 0 });
+  });
+
+  test("a session's place in its topic's row reads like the chip: waiting, then unread, then the rest", () => {
+    const terminals = new Map([
+      [1, tab({ status: 'working' })],
+      [2, tab({ unseenResultAt: 5 })],
+      [3, tab({ pendingPermission: { tool: 'AskUserQuestion' } })],
+      [4, tab({ attention: 'error' })],
+      [5, tab({ pendingPermission: { tool: 'mcp__claude-terminal__request_user_action' } })],
+      [6, tab()],
+      [7, tab({ isBasic: true, attention: 'input' })], // a plain shell asks nothing
+      [8, tab({ status: 'working', unseenResultAt: 5 })], // a new turn: nothing left to read
+    ]);
+    const ranks = [...terminals].map(([id, td]) => [id, topicRowRank(td)]);
+    expect(ranks).toEqual([[1, 2], [2, 1], [3, 0], [4, 0], [5, 0], [6, 2], [7, 2], [8, 2]]);
+    const a = topicActivity(terminals, [...terminals.keys()]);
+    expect(ranks.filter(([, r]) => r === 0)).toHaveLength(a.waiting);
+    expect(ranks.filter(([, r]) => r === 1)).toHaveLength(a.unread);
+    expect(topicRowRank(undefined)).toBe(2);
   });
 });
 
