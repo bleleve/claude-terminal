@@ -50,7 +50,7 @@ blocked on.
 |---|---|---|
 | **Navigator** | Answers a session's questions and plans the way the user would | A one-off Claude call, read-only (stage A) |
 | **Mechanic** | Keeps a session's pull requests flying: red CI (once per head commit, after checking main is not red too), branch behind main, conflicts, changes requested | A rule: the prompts the session's Git tab already drafts, sent to the session; an inherited failure is told from the branch's own by reading the base's checks, not by a model |
-| **Ground crew** | Clears the runway after landing: a topic's sessions close once their tickets are all done (with no ticket, once their pull requests are merged), their worktrees removed. It never moves a ticket | A rule, no model |
+| **Ground crew** | Clears the runway after landing: a topic's sessions close once their tickets are all done (with no ticket, once their pull requests are merged), or once they report their work done to their pilot, their worktrees removed. It never moves a ticket | A rule, no model |
 
 This list comes from an existing autopilot made of five agents, triaged for
 a desktop app whose agents react to events instead of running on a schedule:
@@ -121,7 +121,16 @@ A session of a topic that rests is finished when its work is over:
 - **without a ticket, its pull requests decide**: all done, one merged at
   least. A session may open several pull requests, the next one after the
   last merged, so without a ticket the crew only ever proposes it, in AUTO
-  too: nothing says no other one is coming.
+  too: nothing says no other one is coming;
+- **or the session says so itself**: it reported its work done to its pilot
+  (`pilot_report`, kind `done`) and has taken no turn since, with none of its
+  pull requests still open. Without a ticket, that is its word that no other
+  pull request is coming, and it closes like a session whose tickets are done.
+  With a ticket still open, its word stands against the ticket's: one ticket
+  shared by several sessions, each landing a part of it, stays open long after
+  one part landed. The user settles it, so closing it is only ever proposed,
+  in AUTO too, and the proposal names the ticket left open. A new turn (the
+  pilot sends it its next step, the user writes to it) drops the report.
 
 The crew never changes a ticket's state: the tracker, its integrations or the
 user do. A ticket's state is read at most every five minutes. Then:

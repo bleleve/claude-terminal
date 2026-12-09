@@ -115,6 +115,14 @@ function deliver({ tabId, report } = {}) {
       projectId: from.parentProjectId || from.project?.id || null,
     },
   };
+  // The session says its own work is over: the Ground crew reads that beside
+  // its tickets (AutopilotCrew.finishedBy). Its next turn drops the mark
+  // (TerminalManager.updateTerminalStatus): work came back to it. A pilot
+  // reports to nobody, so its own closing still goes by its tickets.
+  if (entry.kind === 'done' && child) {
+    updateTerminal(found.id, { doneReportAt: entry.at });
+    save();
+  }
   // The handoff: a session whose work landed tells its pilot, which carries
   // on with the topic at once (queued behind its turn if it is working).
   if (entry.kind === 'done' && child && target?.tabId) {

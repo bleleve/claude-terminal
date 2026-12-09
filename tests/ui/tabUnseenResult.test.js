@@ -115,6 +115,22 @@ describe('a result nobody has read', () => {
     expect(state.getTerminal('t1').unseenResultAt).toBeNull();
   });
 
+  // The same edge drops a report of work done (services/PilotReports.js): the
+  // Ground crew must not close a session that took more work since.
+  describe('a report of work done', () => {
+    test('outlives the end of the turn that made it', () => {
+      seedTab('t1', { doneReportAt: 1000 });
+      manager.updateTerminalStatus('t1', 'ready');
+      expect(state.getTerminal('t1').doneReportAt).toBe(1000);
+    });
+
+    test('is dropped by the next turn starting', () => {
+      seedTab('t1', { status: 'ready', doneReportAt: 1000 });
+      manager.updateTerminalStatus('t1', 'working');
+      expect(state.getTerminal('t1').doneReportAt).toBeNull();
+    });
+  });
+
   test('revealing a tab opens the Claude view and activates it; an unknown one is refused', () => {
     seedTab('t1');
     const viewClicks = jest.fn();

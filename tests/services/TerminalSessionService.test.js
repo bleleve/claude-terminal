@@ -212,7 +212,7 @@ describe('saving a tab topic', () => {
     terminalsState.set({
       terminals: new Map([
         ['chat-a', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, topicRole: 'pilot', pilotReports: [report] }],
-        ['chat-b', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, ticketRef: 'linear:ENG-12', ticketConnectionId: 'c1', pilotReports: [report] }],
+        ['chat-b', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, ticketRef: 'linear:ENG-12', ticketConnectionId: 'c1', pilotReports: [report], doneReportAt: 1234 }],
       ]),
       activeTerminal: 'chat-a',
     });
@@ -221,6 +221,9 @@ describe('saving a tab topic', () => {
     expect(pilot.pilotReports).toEqual([report]);
     expect(worker.ticketConnectionId).toBe('c1');
     expect(worker).not.toHaveProperty('pilotReports');
+    // That it reported its work done: the Ground crew reads it after a restart too.
+    expect(worker.doneReportAt).toBe(1234);
+    expect(pilot).not.toHaveProperty('doneReportAt');
   });
 });
 

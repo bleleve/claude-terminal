@@ -58,6 +58,9 @@ function proposalSteps(p) {
   if (prop.why) steps.push(t(prop.why === 'prs' ? 'autopilot.land.pilotWhyPrs' : 'autopilot.land.pilotWhyTickets'));
   // A finished session is named: they are the tabs about to close.
   if (Array.isArray(prop.sessions) && prop.decision === 'finish') steps.push(t('autopilot.land.sessionNames', { names: prop.sessions.join(', ') }));
+  // Closed on its own report while its ticket stays open: the ticket the user
+  // is asked to leave as it is.
+  if (Array.isArray(prop.ticketsOpen) && prop.ticketsOpen.length) steps.push(t('autopilot.land.ticketsOpen', { tickets: prop.ticketsOpen.join(', ') }));
   if (typeof prop.sessions === 'number') steps.push(t('autopilot.land.sessions', { count: prop.sessions }));
   if (prop.worktrees) {
     steps.push(t('autopilot.land.worktrees', { count: prop.worktrees }));
@@ -80,6 +83,7 @@ function heldText(p) {
   if (p?.held?.reason === 'pilot') return t('autopilot.held.pilot');
   if (p?.held?.reason === 'unread') return t('autopilot.held.unread');
   if (p?.held?.reason === 'noTicket') return t('autopilot.held.noTicket');
+  if (p?.held?.reason === 'ticketOpen') return t('autopilot.held.ticketOpen');
   if (p?.held?.reason === 'ticket') return t('autopilot.held.ticket');
   return '';
 }

@@ -1261,9 +1261,13 @@ class TerminalManager extends BaseComponent {
       // dashboard's board counts it as the user's move until the tab is shown
       // or the next turn starts.
       const unseen = status === 'ready' && previousStatus === 'working' && !this._isOnScreen(id);
-      if (unseen) updateTerminal(id, { status, unseenResultAt: Date.now() });
-      else if (status === 'working' && termData.unseenResultAt) updateTerminal(id, { status, unseenResultAt: null });
-      else updateTerminal(id, { status });
+      const patch = { status };
+      if (unseen) patch.unseenResultAt = Date.now();
+      else if (status === 'working' && termData.unseenResultAt) patch.unseenResultAt = null;
+      // A new turn: the work the session reported done (services/PilotReports.js)
+      // is behind it, and the Ground crew no longer reads it as finished.
+      if (status === 'working' && termData.doneReportAt) patch.doneReportAt = null;
+      updateTerminal(id, patch);
       const tab = document.querySelector(`.terminal-tab[data-id="${id}"]`);
       if (tab) {
         tab.classList.remove('status-working', 'status-ready', 'status-loading', 'substatus-thinking', 'substatus-tool', 'substatus-waiting');
@@ -4532,6 +4536,7 @@ class TerminalManager extends BaseComponent {
       if (tab.topic && tab.topicRole === 'pilot') this.setTopicPilot(id, { restore: true });
       if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
       if (Array.isArray(tab.pilotReports) && tab.pilotReports.length) updateTerminal(id, { pilotReports: tab.pilotReports });
+      if (tab.doneReportAt) updateTerminal(id, { doneReportAt: tab.doneReportAt });
     }
     this.restoreSplitLayout(project.id, saved.split, restoredIds);
     return restored;
