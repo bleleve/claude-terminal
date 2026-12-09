@@ -57,21 +57,29 @@ function createPilotReports({ hostEl, getTerminalId }) {
     const disabled = busy.has(r.id) ? ' disabled' : '';
     // The first action that takes the report further is the filled one,
     // unless the Navigator proposes: then its Confirm is the one.
-    const ready = proposalFor(`report:${r.id}`)?.status === 'ready';
+    const proposal = proposalFor(`report:${r.id}`);
+    const ready = proposal?.status === 'ready';
     const primary = ready ? null : r.from?.connectionId ? 'session' : 'send';
+    const suggestion = suggestionHtml(proposal);
+    // The Navigator's proposal spans the card, and the user's own way out of
+    // it sits below it, beside the report: never squeezed in alongside it.
     return `<div class="pilot-report" data-kind="${r.kind === 'pr' || r.kind === 'done' ? r.kind : 'report'}" data-id="${escapeHtml(r.id)}">
       <span class="pilot-report-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${kind.icon}</svg></span>
-      <div class="pilot-report-body">
-        ${suggestionHtml(proposalFor(`report:${r.id}`)) ? `<div class="pilot-report-autopilot">${suggestionHtml(proposalFor(`report:${r.id}`))}</div>` : ''}
-        <div class="pilot-report-head" title="${escapeHtml(t(kind.head, { session: from }))}"><strong>${escapeHtml(from)}</strong> · ${escapeHtml(t(kind.from))}</div>
-        ${r.title ? `<div class="pilot-report-title">${escapeHtml(r.title)}</div>` : ''}
-        ${r.details ? `<div class="pilot-report-details">${escapeHtml(r.details)}</div><button type="button" class="pilot-report-more" data-act="more" hidden>${escapeHtml(t('pilotReports.more'))}</button>` : ''}
-        ${r.head ? `<div class="pilot-report-branch">${escapeHtml(t('pilotReports.branch', { branch: r.head }))}</div>` : ''}
-      </div>
-      <div class="pilot-report-actions">
-        ${r.from?.connectionId ? `${containerSelect(r)}<button type="button" class="pilot-report-btn${primary === 'session' ? ' primary' : ''}" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
-        <button type="button" class="pilot-report-btn${primary === 'send' ? ' primary' : ''}" data-act="send"${disabled}>${escapeHtml(t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot'))}</button>
-        <button type="button" class="pilot-report-btn" data-act="dismiss"${disabled}>${escapeHtml(t('pilotReports.dismiss'))}</button>
+      <div class="pilot-report-main">
+        ${suggestion ? `<div class="pilot-report-autopilot">${suggestion}</div>` : ''}
+        <div class="pilot-report-row">
+          <div class="pilot-report-body">
+            <div class="pilot-report-head" title="${escapeHtml(t(kind.head, { session: from }))}"><strong>${escapeHtml(from)}</strong> · ${escapeHtml(t(kind.from))}</div>
+            ${r.title ? `<div class="pilot-report-title">${escapeHtml(r.title)}</div>` : ''}
+            ${r.details ? `<div class="pilot-report-details">${escapeHtml(r.details)}</div><button type="button" class="pilot-report-more" data-act="more" hidden>${escapeHtml(t('pilotReports.more'))}</button>` : ''}
+            ${r.head ? `<div class="pilot-report-branch">${escapeHtml(t('pilotReports.branch', { branch: r.head }))}</div>` : ''}
+          </div>
+          <div class="pilot-report-actions">
+            ${r.from?.connectionId ? `${containerSelect(r)}<button type="button" class="pilot-report-btn${primary === 'session' ? ' primary' : ''}" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
+            <button type="button" class="pilot-report-btn${primary === 'send' ? ' primary' : ''}" data-act="send"${disabled}>${escapeHtml(t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot'))}</button>
+            <button type="button" class="pilot-report-btn" data-act="dismiss"${disabled}>${escapeHtml(t('pilotReports.dismiss'))}</button>
+          </div>
+        </div>
       </div>
     </div>`;
   }
