@@ -5005,6 +5005,8 @@
       "removed": "已移除工作树：{count}",
       "keptDirs": "已保留：{dirs}",
       "sessionNames": "会话：{names}",
+      "pickSessions": "要关闭的会话（取消勾选即保持打开）：",
+      "leftOpen": "保持打开的会话：{names}",
       "cleanup": "其进程、Docker 栈和已合并的分支也会一并清理",
       "pilotWhyTickets": "它的工单都已完成",
       "pilotWhyPrs": "它没有工单，且其拉取请求已合并",

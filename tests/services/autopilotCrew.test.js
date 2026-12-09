@@ -253,6 +253,82 @@ describe('finished sessions', () => {
     expect(calls.filter((c) => c.startsWith('close'))).toEqual(['close 2', 'close 3']);
   });
 
+  describe('ticking the sessions to close', () => {
+    // Sessions 2 and 3 both finished, the pilot (1) still at the helm.
+    const both = () => {
+      overviews.s3 = session([ws('/code/acme-eng-13', 42)]);
+      ticketStates['ENG-13'] = 'done';
+      return [tab(1, { topicRole: 'pilot' }), tab(2), tab(3)];
+    };
+
+    test('an unticked session stays open on Confirm, and is not proposed again in that state', async () => {
+      setup({ tabs: both() });
+      await Crew.evaluate();
+      const { requestId } = Crew.proposalForTopic('tp1');
+      expect(Crew.toggleSession(requestId, 3)).toBe(true);
+      // The words follow what is ticked.
+      expect(Crew.proposalForTopic('tp1').proposal).toMatchObject({ sessions: ['Tab 2'], worktrees: 1 });
+      expect(await Crew.confirm(requestId)).toBe(true);
+      expect(calls.filter((c) => c.startsWith('close') || c.startsWith('remove'))).toEqual(['close 2', 'remove /code/acme-eng-12']);
+      const answer = api.autopilot.crewRecord.mock.calls.at(-1)[0];
+      expect(answer).toMatchObject({ outcome: 'changed', key: requestId, entry: expect.objectContaining({ proposal: expect.objectContaining({ sessions: ['Tab 2'] }) }) });
+      expect(answer.seenKeys).toHaveLength(1);
+      expect(Toast.showToast.mock.calls[0][0].message).toContain('Left open: Tab 3');
+
+      // Session 2 gone, 3 kept: nothing to propose.
+      terminalsState.set({ terminals: new Map([tab(1, { topicRole: 'pilot' }), tab(3)]) });
+      await Crew.evaluate();
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+
+      // Its state moved on (another pull request landed): proposed again.
+      overviews.s3 = session([ws('/code/acme-eng-13', 42), ws('/code/acme-eng-13b', 43)]);
+      await Crew.evaluate();
+      expect(Crew.proposalForTopic('tp1').proposal.sessions).toEqual(['Tab 3']);
+    });
+
+    test('ticked again, it closes with the rest; everything unticked, Confirm does nothing', async () => {
+      setup({ tabs: both() });
+      await Crew.evaluate();
+      const { requestId } = Crew.proposalForTopic('tp1');
+      Crew.toggleSession(requestId, 2);
+      Crew.toggleSession(requestId, 3);
+      expect(Crew.proposalForTopic('tp1').proposal.sessions).toEqual([]);
+      expect(await Crew.confirm(requestId)).toBe(false);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      Crew.toggleSession(requestId, 2);
+      Crew.toggleSession(requestId, 3);
+      await Crew.confirm(requestId);
+      expect(calls.filter((c) => c.startsWith('close'))).toEqual(['close 2', 'close 3']);
+      expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'unchanged', seenKeys: [] }));
+    });
+
+    test('not on the pilot, nor a session outside the proposal', async () => {
+      setup({ tabs: both() });
+      await Crew.evaluate();
+      const { requestId } = Crew.proposalForTopic('tp1');
+      expect(Crew.toggleSession(requestId, 1)).toBe(false);
+      expect(Crew.toggleSession('nope', 2)).toBe(false);
+    });
+
+    test('AUTO: what the user unticked while it was held stays open when it goes', async () => {
+      setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot' }), tab(2, { unseenResultAt: Date.now() }), tab(3)], active: 1 });
+      overviews.s3 = session([ws('/code/acme-eng-13', 42)]);
+      ticketStates['ENG-13'] = 'done';
+      await Crew.evaluate();
+      const { requestId } = Crew.proposalForTopic('tp1');
+      Crew.toggleSession(requestId, 3);
+      // Held again for another reason: the untick holds.
+      terminalsState.set({ terminals: new Map([tab(1, { topicRole: 'pilot' }), tab(2), tab(3)]), activeTerminal: 2 });
+      await Crew.evaluate();
+      expect(Crew.proposalForTopic('tp1')).toMatchObject({ held: { reason: 'active' }, excluded: ['3'] });
+      // The hold clears: only the ticked one goes.
+      terminalsState.set({ activeTerminal: 1 });
+      await Crew.evaluate();
+      expect(calls.filter((c) => c.startsWith('close'))).toEqual(['close 2']);
+      expect(api.autopilot.crewHandled).toHaveBeenCalledWith(expect.objectContaining({ kind: 'landed', proposal: expect.objectContaining({ sessions: ['Tab 2'] }), seenKeys: [expect.any(String)] }));
+    });
+  });
+
   describe('on its own report of work done', () => {
     const { heldText } = require('../../src/renderer/ui/components/chat/autopilotSuggestion');
     const { updateTerminal } = require('../../src/renderer/state/terminals.state');
@@ -429,6 +505,40 @@ describe('on the board', () => {
     // The two ways to settle it, named on the buttons.
     expect(box.querySelector('.autopilot-confirm').textContent).toBe('Mark ENG-12 Done and close');
     expect(box.querySelector('.autopilot-dismiss').textContent).toBe('Keep the session open');
+  });
+
+  test('two finished sessions: a box each, ticked; a click on one unticks it and stays in the card', async () => {
+    const { handleSuggestionClick } = require('../../src/renderer/ui/components/chat/autopilotSuggestion');
+    overviews.s3 = session([ws('/code/acme-eng-13', 42)]);
+    ticketStates['ENG-13'] = 'done';
+    setup({ tabs: [tab(1, { topicRole: 'pilot' }), tab(2, { name: 'ENG-12 Address form' }), tab(3, { name: 'ENG-13 Coupon field' })] });
+    await Crew.evaluate();
+    const draw = () => {
+      const cards = require('../../src/renderer/services/dashboard/moves').buildCards(terminalsState.get().terminals, Board.overviewOf);
+      document.body.innerHTML = RealBoard.boardHtml(cards);
+      return document.querySelector('.move-autopilot .autopilot-suggestion');
+    };
+    let box = draw();
+    const boxes = () => [...box.querySelectorAll('.autopilot-pick')].map((l) => [l.textContent, l.querySelector('input').checked]);
+    expect(boxes()).toEqual([['ENG-12 Address form', true], ['ENG-13 Coupon field', true]]);
+    // The names are the boxes now, not a line of the steps.
+    expect([...box.querySelectorAll('.autopilot-steps li')].map((li) => li.textContent)[0]).toBe('Worktrees to remove: 2');
+
+    const outer = jest.fn();
+    document.body.addEventListener('click', outer);
+    document.body.addEventListener('click', (e) => handleSuggestionClick(e), true);
+    // On the name: the label hands the click to the box, which unticks once.
+    box.querySelectorAll('.autopilot-pick span')[1].click();
+    expect(Crew.proposalForTopic('tp1').excluded).toEqual(['3']);
+    expect(outer).not.toHaveBeenCalled();
+    box = draw();
+    expect(boxes()).toEqual([['ENG-12 Address form', true], ['ENG-13 Coupon field', false]]);
+    expect(box.querySelector('.autopilot-steps li').textContent).toBe('Worktrees to remove: 1');
+
+    // Nothing ticked: Confirm is off.
+    box.querySelectorAll('.autopilot-pick-box')[0].click();
+    box = draw();
+    expect(box.querySelector('.autopilot-confirm').disabled).toBe(true);
   });
 
   test('a pass reads only the sessions it watches', async () => {

@@ -5005,6 +5005,8 @@
       "removed": "Worktree dihapus: {count}",
       "keptDirs": "Dipertahankan: {dirs}",
       "sessionNames": "Sesi: {names}",
+      "pickSessions": "Sesi yang akan ditutup (hapus centang untuk membiarkannya terbuka):",
+      "leftOpen": "Sesi yang tetap terbuka: {names}",
       "cleanup": "Proses, stack Docker, dan branch yang sudah di-merge ikut dibersihkan",
       "pilotWhyTickets": "Semua tiketnya selesai",
       "pilotWhyPrs": "Tidak punya tiket, dan pull request-nya sudah di-merge",

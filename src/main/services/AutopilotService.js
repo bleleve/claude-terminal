@@ -420,14 +420,15 @@ class AutopilotService {
   /**
    * A crew proposal made, or how the user took it ('unchanged' on Confirm,
    * 'rejected' on Dismiss). An answer settles the state: `key` is not
-   * proposed again.
+   * proposed again, nor are `seenKeys` (the sessions the user unticked to
+   * keep open).
    */
-  crewRecord({ projectId, agentId, outcome, key = null, entry = null }) {
+  crewRecord({ projectId, agentId, outcome, key = null, seenKeys = [], entry = null }) {
     if (!['proposed', 'unchanged', 'changed', 'rejected'].includes(outcome)) return { success: false, error: 'Unknown outcome' };
     const agent = this._crewAgent(projectId, agentId);
     if (!agent) return { success: false, error: 'No crew agent here' };
     A.recordStat(this.store.stats, A.statsKey(projectId, agentId), outcome);
-    if (outcome !== 'proposed' && key) A.markSeen(this.store, key);
+    if (outcome !== 'proposed') for (const k of [key, ...(Array.isArray(seenKeys) ? seenKeys : [])]) if (k) A.markSeen(this.store, k);
     this._crewJournal(agent, projectId, outcome === 'proposed' && entry?.held ? 'held' : outcome, entry);
     this._changed();
     return { success: true };
@@ -459,11 +460,11 @@ class AutopilotService {
   }
 
   /** Something the crew did alone, in AUTO: the day's log and the hourly cap count it. */
-  crewHandled({ projectId, agentId, kind, proposal = null, key = null, entry = null }) {
+  crewHandled({ projectId, agentId, kind, proposal = null, key = null, seenKeys = [], entry = null }) {
     const agent = this._crewAgent(projectId, agentId);
     if (!agent || !A.CREW_KINDS.includes(kind)) return { success: false, error: 'No crew agent here' };
     A.logHandled(this.store, { projectId, agentId, template: agent.template, agentName: agent.name || null, kind, proposal });
-    if (key) A.markSeen(this.store, key);
+    for (const k of [key, ...(Array.isArray(seenKeys) ? seenKeys : [])]) if (k) A.markSeen(this.store, k);
     this._crewJournal(agent, projectId, 'handled', { ...(entry || {}), kind, proposal });
     this._changed();
     return { success: true };

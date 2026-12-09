@@ -310,6 +310,16 @@ describe('the crew reports', () => {
     expect(service.crewHandled({ projectId: 'p1', agentId: 'ground-crew', kind: 'plan' }).success).toBe(false);
     expect(sent.some(([c]) => c === 'autopilot-changed')).toBe(true);
   });
+
+  test('the sessions the user unticked to keep open are settled with the answer, never with the proposal', () => {
+    service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'proposed', key: 'finished:tp1:a', seenKeys: ['keep:tp1:x'] });
+    expect(service.store.seen['keep:tp1:x']).toBeUndefined();
+    service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'changed', key: 'finished:tp1:a', seenKeys: ['keep:tp1:x', 'keep:tp1:y'] });
+    expect(Object.keys(service.store.seen)).toEqual(expect.arrayContaining(['finished:tp1:a', 'keep:tp1:x', 'keep:tp1:y']));
+    expect(service.store.stats['p1:ground-crew']).toMatchObject({ changed: 1, streak: 0 });
+    service.crewHandled({ projectId: 'p1', agentId: 'ground-crew', kind: 'landed', proposal: { decision: 'finish', topic: 'Checkout' }, key: 'finished:tp1:b', seenKeys: ['keep:tp1:z'] });
+    expect(service.store.seen['keep:tp1:z']).toEqual(expect.any(Number));
+  });
 });
 
 describe('the journal (Cockpit)', () => {
