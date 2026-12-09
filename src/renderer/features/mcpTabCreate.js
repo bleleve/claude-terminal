@@ -22,22 +22,37 @@ const KEY_AT_START = /^\s*([A-Z][A-Z0-9]{0,9}-\d{1,7})\b/;
  * The ticket a new session works on, linked to it at once as the Tickets
  * tab would: the key the caller passed, else the one its name starts with.
  * Looked up in the caller's own tracker first, then in every one connected.
+ *
+ * When a key the caller passed cannot be linked, the note says why, because
+ * the model reads it and relays it: "no tracker is connected" and "this
+ * ticket does not exist" call for different next steps.
  * @returns {Promise<{ link: { ref: string, connectionId: string, title: string }|null, key: string|null, note: string|null }>}
  */
 async function ticketFor(data, caller, issueTrackers) {
   const given = typeof data.ticket === 'string' ? data.ticket.trim().toUpperCase() : '';
   const key = given || (typeof data.name === 'string' ? (data.name.match(KEY_AT_START)?.[1] || '') : '');
-  if (!key || !issueTrackers?.getIssue) return { link: null, key: null, note: null };
-  let connections = [];
-  try { connections = (await issueTrackers.connections())?.connections || []; } catch (e) { /* none readable */ }
-  const ids = [...new Set([caller?.ticketConnectionId, ...connections.map((c) => c.id)].filter(Boolean))];
-  for (const connectionId of ids) {
-    const res = await issueTrackers.getIssue(connectionId, key).catch(() => null);
-    if (res?.ok && res.issue) return { link: { ref: res.issue.ref, connectionId, title: res.issue.title || '' }, key, note: null };
+  if (!key) return { link: null, key: null, note: null };
+  const bridge = issueTrackers?.getIssue ? issueTrackers : null;
+  // Null when the list could not be read: then nothing says none is connected.
+  let connections = bridge ? null : [];
+  if (bridge) {
+    try {
+      const res = await bridge.connections();
+      if (res?.ok && Array.isArray(res.connections)) connections = res.connections.filter((c) => c.available);
+    } catch (e) { /* none readable */ }
+    const ids = [...new Set([caller?.ticketConnectionId, ...(connections || []).map((c) => c.id)].filter(Boolean))];
+    for (const connectionId of ids) {
+      const res = await bridge.getIssue(connectionId, key).catch(() => null);
+      if (res?.ok && res.issue) return { link: { ref: res.issue.ref, connectionId, title: res.issue.title || '' }, key, note: null };
+    }
   }
   // A key it was told to link and could not find is worth saying; one read
   // off a name that only looks like a key is not.
-  return { link: null, key, note: given ? `Ticket ${key} was not found in any connected tracker: the session was opened without it.` : null };
+  if (!given) return { link: null, key, note: null };
+  const note = connections && connections.length === 0
+    ? `No ticket tracker is connected in Claude Terminal (Settings > Tickets), so ticket ${key} could not be linked: the session was opened without it.`
+    : `Ticket ${key} was not found in any connected tracker: the session was opened without it.`;
+  return { link: null, key, note };
 }
 
 /**
@@ -61,8 +76,11 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
   const topic = topicForSpawn(data, getTerminals());
   const existingTabIds = new Set(Array.from(getTerminals().values()).map(t => t.tabId).filter(Boolean));
   const caller = data.callerTabId ? Array.from(getTerminals().values()).find(td => td.tabId === data.callerTabId) || null : null;
-  // Only a Claude session works on a ticket.
-  const ticket = mode === 'chat' ? await ticketFor(data, caller, issueTrackers) : { link: null, key: null, note: null };
+  // Only a Claude session works on a ticket. A plain terminal told to link
+  // one says it did not, rather than drop the key without a word.
+  const given = typeof data.ticket === 'string' ? data.ticket.trim().toUpperCase() : '';
+  const ticket = mode === 'chat' ? await ticketFor(data, caller, issueTrackers)
+    : { link: null, key: null, note: given ? `A ticket is only linked to a Claude session (mode "chat"): this terminal tab was opened without ${given}.` : null };
 
   // In the background: an agent's tab never takes the user off theirs, nor
   // off the project on screen, nor out of the field they type in.

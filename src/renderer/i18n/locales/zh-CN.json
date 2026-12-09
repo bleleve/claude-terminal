@@ -2715,7 +2715,8 @@
       "openFailed": "无法为 {keys} 打开会话"
     },
     "tabTickets": "工单",
-    "mentionTickets": "工单"
+    "mentionTickets": "工单",
+    "mentionTicketsNoTracker": "尚未连接工单追踪器。请在“设置”中的“工单”里连接。"
   },
   "hooks": {
     "consent": {
