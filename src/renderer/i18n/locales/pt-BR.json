@@ -5719,7 +5719,12 @@
     "failed": "Não foi possível: {error}",
     "gone": "Este relato não existe mais",
     "noTracker": "A sessão que relatou não tem conexão com um rastreador de tickets",
-    "createFailed": "O rastreador não criou o ticket"
+    "createFailed": "O rastreador não criou o ticket",
+    "step": {
+      "ticket": "Criando o ticket…",
+      "worktree": "Criando o worktree…",
+      "session": "Iniciando a sessão…"
+    }
   },
   "ambience": {
     "galleryTitle": "Ambiente",

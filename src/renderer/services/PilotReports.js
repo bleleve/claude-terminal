@@ -160,6 +160,7 @@ function deliver({ tabId, report } = {}) {
   }
   updateTerminal(targetId, { pilotReports: [...(target?.pilotReports || []), entry].slice(-MAX_REPORTS) });
   save();
+  prefetchTeam(entry);
   raise(targetId, entry);
   try {
     require('../ui/components/Toast').showToast({
@@ -208,6 +209,7 @@ function remove(id, reportId, decision = 'ignore') {
 function drop(id, reportId) {
   const list = reportsOf(id);
   if (!list.some((r) => r.id === reportId)) return false;
+  _teams.delete(reportId);
   terminals().updateTerminal(id, { pilotReports: list.filter((r) => r.id !== reportId) });
   save();
   return true;
@@ -252,8 +254,13 @@ async function applyDecision({ tabId, reportId, decision, by = null, agent = nul
     if (decision === 'pilot') return sendToPilot(found.id, reportId);
     if (decision === 'ignore') return remove(found.id, reportId, 'ignore');
     if (decision === 'ticket') {
-      await openSession(found.id, reportId);
-      return true;
+      const res = await openSession(found.id, reportId);
+      // Confirmed: the card goes and the tab opens in the background, so say
+      // which ticket it was. Alone, the toast above already said it.
+      if (res && by !== 'auto') {
+        try { require('../ui/components/Toast').showToast({ type: 'success', message: t('pilotReports.opened', { key: res.issue?.key || '' }) }); } catch (e) { /* no toast host */ }
+      }
+      return !!res;
     }
   } catch (err) {
     try { require('../ui/components/Toast').showToast({ type: 'error', message: t('pilotReports.failed', { error: err.message }) }); } catch (e) { /* no toast host */ }
@@ -355,36 +362,91 @@ async function containerOf(entry) {
   return res.issue?.container?.id || null;
 }
 
+// The team of each card's reporting ticket, asked for as the card lands: the
+// Navigator thinks for a while before it proposes, so by the user's click the
+// answer is in, and the click no longer waits on that round trip first.
+const _teams = new Map(); // report id -> Promise<containerId|null>
+
+function prefetchTeam(entry) {
+  if (!entry.from.connectionId || !entry.from.ticket) return;
+  const early = containerOf(entry);
+  early.catch(() => { /* asked again on the click */ });
+  _teams.set(entry.id, early);
+}
+
+/** The team read as the card landed, or read now when that failed or never ran (a card restored from a saved tab). */
+async function teamFor(entry) {
+  const early = _teams.get(entry.id);
+  if (early) {
+    try { return await early; } catch (e) { /* asked again below */ }
+  }
+  return containerOf(entry);
+}
+
+// Reports being turned into a ticket and a session, and the step each is at:
+// what the card shows meanwhile, since the whole run takes seconds (the
+// tracker twice, then `git worktree add`, which checks out every file).
+const _busy = new Map(); // report id -> 'ticket' | 'worktree' | 'session'
+const _busyListeners = new Set();
+
+function setStep(reportId, step) {
+  if (step) _busy.set(reportId, step);
+  else _busy.delete(reportId);
+  for (const fn of _busyListeners) {
+    try { fn(); } catch (e) { console.error('[PilotReports] busy listener failed:', e); }
+  }
+}
+
+/** The step a report's ticket and session are at, or null when nothing runs for it. */
+function stepOf(reportId) {
+  return _busy.get(reportId) || null;
+}
+
+/** Called whenever a report starts, moves on or stops being worked on. Returns the unsubscribe. */
+function onBusyChange(fn) {
+  _busyListeners.add(fn);
+  return () => _busyListeners.delete(fn);
+}
+
 /**
  * A ticket for the report, in the reporting session's tracker and its
  * ticket's team, and a session on it in the topic, sent its brief at once.
+ * Null when one is already being made for it: a second click, from the card
+ * or the Navigator's Confirm, would make a second ticket.
  */
 async function openSession(id, reportId) {
+  if (_busy.has(reportId)) return null;
   const entry = find(id, reportId);
   const td = terminals().getTerminal(id);
   if (!entry || !td) throw new Error(t('pilotReports.gone'));
   if (!entry.from.connectionId) throw new Error(t('pilotReports.noTracker'));
-  const containerId = await containerOf(entry);
-  const title = entry.title || entry.details.split('\n')[0].slice(0, 120) || `Follow-up of ${entry.from.ticket}`;
-  const description = [
-    entry.details,
-    entry.head ? `Changes may already be on the branch \`${entry.head}\`.` : '',
-    entry.from.ticket ? `Found by the session working on ${entry.from.ticket}.` : '',
-  ].filter(Boolean).join('\n\n');
-  const created = await api().issueTrackers.createIssue(entry.from.connectionId, { title, description, containerId });
-  if (!created?.ok) throw new Error(created?.error || t('pilotReports.createFailed'));
-  const project = require('../state/projects.state').getProject(entry.from.projectId)
-    || require('../state/projects.state').getProject(td.parentProjectId || td.project?.id)
-    || td.project;
-  const launched = await require('./TicketSessions').launch({
-    project,
-    topic: td.topic || null,
-    connectionId: entry.from.connectionId,
-    ref: created.issue.ref,
-    issue: created.issue,
-  });
-  remove(id, reportId, 'ticket');
-  return { issue: created.issue, ...launched };
+  setStep(reportId, 'ticket');
+  try {
+    const containerId = await teamFor(entry);
+    const title = entry.title || entry.details.split('\n')[0].slice(0, 120) || `Follow-up of ${entry.from.ticket}`;
+    const description = [
+      entry.details,
+      entry.head ? `Changes may already be on the branch \`${entry.head}\`.` : '',
+      entry.from.ticket ? `Found by the session working on ${entry.from.ticket}.` : '',
+    ].filter(Boolean).join('\n\n');
+    const created = await api().issueTrackers.createIssue(entry.from.connectionId, { title, description, containerId });
+    if (!created?.ok) throw new Error(created?.error || t('pilotReports.createFailed'));
+    const project = require('../state/projects.state').getProject(entry.from.projectId)
+      || require('../state/projects.state').getProject(td.parentProjectId || td.project?.id)
+      || td.project;
+    const launched = await require('./TicketSessions').launch({
+      project,
+      topic: td.topic || null,
+      connectionId: entry.from.connectionId,
+      ref: created.issue.ref,
+      issue: created.issue,
+      onStep: (step) => setStep(reportId, step),
+    });
+    remove(id, reportId, 'ticket');
+    return { issue: created.issue, ...launched };
+  } finally {
+    setStep(reportId, null);
+  }
 }
 
 let _wired = false;
@@ -411,8 +473,13 @@ function init() {
 
 function _reset() {
   _wired = false;
+  _teams.clear();
+  _busy.clear();
   _unsubscribe?.();
   _unsubscribe = null;
 }
 
-module.exports = { init, childOf, answerFor, deliver, show, reportsOf, remove, raise, applyDecision, messageFor, sendToPilot, releaseHeld, openSession, _reset };
+module.exports = {
+  init, childOf, answerFor, deliver, show, reportsOf, remove, raise, applyDecision, messageFor, sendToPilot, releaseHeld, openSession, stepOf, onBusyChange,
+  _reset,
+};

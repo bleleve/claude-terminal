@@ -164,7 +164,7 @@ describe('a report', () => {
     expect(api.issueTrackers.createIssue).toHaveBeenCalledWith('c1', { title: REPORT.title, description: 'src/date.js:40\n\nFound by the session working on ENG-12.', containerId: 'team-ops' });
     // Nothing to choose from: the workspace's teams are never read.
     expect(api.issueTrackers.metadata).not.toHaveBeenCalled();
-    expect(TicketSessions.launch).toHaveBeenCalledWith({ project, topic, connectionId: 'c1', ref: 'linear:ENG-20', issue: expect.objectContaining({ key: 'ENG-20' }) });
+    expect(TicketSessions.launch).toHaveBeenCalledWith({ project, topic, connectionId: 'c1', ref: 'linear:ENG-20', issue: expect.objectContaining({ key: 'ENG-20' }), onStep: expect.any(Function) });
     expect(res).toMatchObject({ issue: { key: 'ENG-20' }, id: 300 });
     expect(getTerminal(1).pilotReports).toEqual([]);
   });
@@ -178,11 +178,108 @@ describe('a report', () => {
   });
 
   test('when its ticket cannot be read, no ticket lands in a team picked by default', async () => {
-    api.issueTrackers.getIssue.mockResolvedValueOnce({ ok: false, error: 'Network error' });
+    api.issueTrackers.getIssue.mockResolvedValue({ ok: false, error: 'Network error' });
     const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
     await expect(Reports.openSession(1, entry.id)).rejects.toThrow('Ticket ENG-12 could not be read');
     expect(api.issueTrackers.createIssue).not.toHaveBeenCalled();
     expect(getTerminal(1).pilotReports).toHaveLength(1);
+  });
+});
+
+describe('the wait between the click and the session', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
+
+  test('the team is read as the card lands, so the click does not wait on it', async () => {
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    expect(api.issueTrackers.getIssue).toHaveBeenCalledTimes(1);
+    expect(api.issueTrackers.getIssue).toHaveBeenCalledWith('c1', 'ENG-12');
+    await Reports.openSession(1, entry.id);
+    expect(api.issueTrackers.getIssue).toHaveBeenCalledTimes(1);
+    expect(api.issueTrackers.createIssue.mock.calls[0][1].containerId).toBe('team-ops');
+  });
+
+  test('an early read that failed is asked again on the click, not taken for "no team"', async () => {
+    api.issueTrackers.getIssue.mockResolvedValueOnce({ ok: false, error: 'Network error' });
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    await Reports.openSession(1, entry.id);
+    expect(api.issueTrackers.getIssue).toHaveBeenCalledTimes(2);
+    expect(api.issueTrackers.createIssue.mock.calls[0][1].containerId).toBe('team-ops');
+  });
+
+  test('the card says which step it is at, in place of the Navigator\'s Confirm, and a second click makes no second ticket', async () => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+    const created = deferred();
+    api.issueTrackers.createIssue.mockImplementationOnce(() => created.promise);
+    let step;
+    const launched = deferred();
+    TicketSessions.launch.mockImplementationOnce(async ({ onStep }) => { step = onStep; return launched.promise; });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const cards = createPilotReports({ hostEl: host, getTerminalId: () => 1 });
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    await flush();
+
+    host.querySelector('[data-act="session"]').click();
+    await flush();
+    const progress = () => host.querySelector('.pilot-report-progress')?.textContent;
+    expect(progress()).toBe('Creating the ticket…');
+    expect([...host.querySelectorAll('.pilot-report-btn')].every((b) => b.disabled)).toBe(true);
+
+    // The Navigator's Confirm arriving meanwhile, or a second click: nothing more is made.
+    expect(await Reports.applyDecision({ tabId: 't-pilot', reportId: entry.id, decision: 'ticket' })).toBe(false);
+    expect(await Reports.openSession(1, entry.id)).toBeNull();
+
+    created.resolve({ ok: true, issue: { key: 'ENG-20', ref: 'linear:ENG-20', title: REPORT.title } });
+    await flush();
+    step('worktree');
+    await flush();
+    expect(progress()).toBe('Creating the worktree…');
+    step('session');
+    await flush();
+    expect(progress()).toBe('Starting the session…');
+
+    launched.resolve({ id: 300, dir: '/code/acme-eng-20', branch: 'eng-20' });
+    await flush();
+    await flush();
+    expect(api.issueTrackers.createIssue).toHaveBeenCalledTimes(1);
+    expect(TicketSessions.launch).toHaveBeenCalledTimes(1);
+    expect(host.hidden).toBe(true);
+    expect(Reports.stepOf(entry.id)).toBeNull();
+    cards.destroy();
+    host.remove();
+  });
+
+  test('a run that fails gives the card back, ready to try again', async () => {
+    api.issueTrackers.createIssue.mockResolvedValueOnce({ ok: false, error: 'A ticket needs a title' });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const cards = createPilotReports({ hostEl: host, getTerminalId: () => 1 });
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    await flush();
+    host.querySelector('[data-act="session"]').click();
+    await flush();
+    await flush();
+    expect(showToast).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }));
+    expect(Reports.stepOf(entry.id)).toBeNull();
+    expect(host.querySelector('.pilot-report-progress')).toBeNull();
+    expect(host.querySelector('[data-act="session"]').disabled).toBe(false);
+    cards.destroy();
+    host.remove();
+  });
+
+  test('confirmed from the Navigator, it says which ticket it made; done alone, the toast it already showed is enough', async () => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+    const a = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
+    expect(await Reports.applyDecision({ tabId: 't-pilot', reportId: a.id, decision: 'ticket', by: 'confirm' })).toBe(true);
+    expect(showToast).toHaveBeenLastCalledWith({ type: 'success', message: 'ENG-20 created, its session is starting' });
+
+    showToast.mockClear();
+    const b = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
+    showToast.mockClear();
+    expect(await Reports.applyDecision({ tabId: 't-pilot', reportId: b.id, decision: 'ticket', by: 'auto' })).toBe(true);
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(showToast.mock.calls[0][0].type).toBe('info');
   });
 });
 

@@ -5719,7 +5719,12 @@
     "failed": "无法完成：{error}",
     "gone": "此报告已不存在",
     "noTracker": "报告的会话没有连接工单系统",
-    "createFailed": "工单系统未创建该工单"
+    "createFailed": "工单系统未创建该工单",
+    "step": {
+      "ticket": "正在创建工单…",
+      "worktree": "正在创建工作树…",
+      "session": "正在启动会话…"
+    }
   },
   "ambience": {
     "galleryTitle": "氛围",

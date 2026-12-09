@@ -23,7 +23,6 @@ const { suggestionHtml, handleSuggestionClick } = require('./autopilotSuggestion
 function createPilotReports({ hostEl, getTerminalId }) {
   const { terminalsState } = require('../../../state/terminals.state');
   const Reports = require('../../../services/PilotReports');
-  const busy = new Set(); // reports whose action is running
   let lastKey = null;
   let destroyed = false;
 
@@ -47,7 +46,11 @@ function createPilotReports({ hostEl, getTerminalId }) {
   function cardHtml(r) {
     const from = r.from?.ticket || r.from?.name || '';
     const kind = KIND[r.kind] || KIND.report;
-    const disabled = busy.has(r.id) ? ' disabled' : '';
+    // A ticket and a session being made for it, from its button or the
+    // Navigator's Confirm: the step it is at takes the Navigator's line, so
+    // a Confirm cannot be clicked twice, and the run says what it waits on.
+    const step = Reports.stepOf(r.id);
+    const disabled = step ? ' disabled' : '';
     // Held: already handed to Claude here, it goes once the open prompt is
     // answered (services/PilotReports.js). Nothing left to decide but to drop it.
     const held = !!r.held;
@@ -56,7 +59,9 @@ function createPilotReports({ hostEl, getTerminalId }) {
     const proposal = held ? null : proposalFor(`report:${r.id}`);
     const ready = proposal?.status === 'ready';
     const primary = ready ? null : r.from?.connectionId ? 'session' : 'send';
-    const suggestion = suggestionHtml(proposal);
+    const suggestion = step
+      ? `<div class="pilot-report-progress" role="status"><span class="pilot-report-spinner" aria-hidden="true"></span>${escapeHtml(t(`pilotReports.step.${step}`))}</div>`
+      : suggestionHtml(proposal);
     // The Navigator's proposal spans the card, and the user's own way out of
     // it sits below it, beside the report: never squeezed in alongside it.
     return `<div class="pilot-report" data-kind="${r.kind === 'pr' || r.kind === 'done' ? r.kind : 'report'}" data-id="${escapeHtml(r.id)}"${held ? ' data-held="true"' : ''}>
@@ -100,7 +105,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
       list.map((r) => r.id + (r.held ? ':held' : '')),
       // The Navigator's line on each card follows its proposal.
       list.map((r) => { const p = proposalFor(`report:${r.id}`); return p ? [p.status, p.proposal?.decision || null, p.held?.reason || null] : null; }),
-      [...busy],
+      list.map((r) => Reports.stepOf(r.id)),
     ]);
     if (key === lastKey) return;
     lastKey = key;
@@ -121,7 +126,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
     }
     const reportId = card?.dataset.id;
     const id = getTerminalId();
-    if (!reportId || id == null || busy.has(reportId)) return;
+    if (!reportId || id == null || Reports.stepOf(reportId)) return;
     const act = btn.dataset.act;
     if (act === 'dismiss') {
       Reports.remove(id, reportId);
@@ -136,17 +141,12 @@ function createPilotReports({ hostEl, getTerminalId }) {
       return;
     }
     if (act === 'session') {
-      busy.add(reportId);
-      draw();
       try {
         // The ticket goes in the reporting session's own ticket's team.
         const res = await Reports.openSession(id, reportId);
-        toast({ type: 'success', message: t('pilotReports.opened', { key: res.issue?.key || '' }) });
+        if (res) toast({ type: 'success', message: t('pilotReports.opened', { key: res.issue?.key || '' }) });
       } catch (err) {
         toast({ type: 'error', message: t('pilotReports.failed', { error: err.message }) });
-      } finally {
-        busy.delete(reportId);
-        draw();
       }
     }
   }
@@ -154,6 +154,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
   hostEl.addEventListener('click', onClick);
   const unsubscribe = terminalsState.subscribe(draw);
   const unsubscribeAutopilot = autopilotState.subscribe(draw);
+  const unsubscribeBusy = Reports.onBusyChange(draw);
   draw();
 
   return {
@@ -161,6 +162,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
       destroyed = true;
       unsubscribe();
       unsubscribeAutopilot();
+      unsubscribeBusy();
       hostEl.removeEventListener('click', onClick);
     },
   };

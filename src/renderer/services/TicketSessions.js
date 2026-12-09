@@ -103,11 +103,12 @@ function sessionFor(topicId, ref) {
 /**
  * Open a session on a ticket.
  * @param {{ project: Object, topic: Object|null, connectionId: string, ref: string, issue?: Object,
- *           worktree?: boolean, send?: boolean, background?: boolean }} p
+ *           worktree?: boolean, send?: boolean, background?: boolean, onStep?: (step: string) => void }} p
  *   `send`: the brief is sent at once; otherwise it waits in the composer.
+ *   `onStep`: told 'worktree' and then 'session' as each starts, for a caller that shows progress.
  * @returns {Promise<{ id: string|number|null, dir: string|null, branch: string|null }>}
  */
-async function launch({ project, topic = null, connectionId, ref, issue = null, worktree = true, send = true, background = true }) {
+async function launch({ project, topic = null, connectionId, ref, issue = null, worktree = true, send = true, background = true, onStep = null }) {
   let ticket = issue;
   if (!ticket) {
     const res = await api().issueTrackers.getIssue(connectionId, keyOf(ref)).catch(() => null);
@@ -115,7 +116,9 @@ async function launch({ project, topic = null, connectionId, ref, issue = null, 
     ticket = res.issue;
   }
   const branch = worktree ? branchFor(ticket) : null;
+  if (worktree) onStep?.('worktree');
   const dir = worktree ? await ensureWorktree(project, branch) : null;
+  onStep?.('session');
   const pilot = !!topic && TM().pilotOf?.(topic.id) != null;
   const brief = briefFor(ticket, { topicName: topic?.name || '', dir, branch, pilot });
   const { getSetting } = require('../state/settings.state');
