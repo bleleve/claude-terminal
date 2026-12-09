@@ -45,6 +45,40 @@
     "name": "简体中文",
     "code": "zh-CN"
   },
+  "sessionWait": {
+    "until": "等待至 {date}",
+    "due": "日期已到（{date}）",
+    "untitled": "一个对话",
+    "setBySession": "由会话设置",
+    "menuSet": "暂停至…",
+    "menuEdit": "修改等待…",
+    "menuResume": "立即继续",
+    "menuClear": "取消等待",
+    "dialogTitle": "暂停此对话",
+    "dialogEditTitle": "修改等待",
+    "dialogDate": "直到",
+    "dialogReason": "在等什么",
+    "dialogReasonPlaceholder": "例如：测量窗口结束",
+    "dialogPrompt": "继续时发送的消息",
+    "dialogPromptPlaceholder": "留空：“日期已到，从上次停下的地方继续。”",
+    "dialogAuto": "到期时自动继续",
+    "dialogAutoHint": "自动发送这条消息。否则，对话和仪表板中会有一张卡片等你处理。",
+    "save": "暂停",
+    "error": {
+      "invalid": "请选择日期和时间。",
+      "past": "该日期已过。",
+      "tooFar": "请选择一年以内的日期。",
+      "generic": "无法保存等待。"
+    },
+    "autoToggle": "自动继续",
+    "edit": "修改",
+    "clear": "取消",
+    "resume": "继续",
+    "notifDueTitle": "{name}：日期已到",
+    "notifResumedTitle": "{name} 已自动继续",
+    "notifNoProject": "它的项目已不在 Claude Terminal 中：请从会话列表重新打开。",
+    "late": "在应用关闭期间到期"
+  },
   "common": {
     "nothingMatches": "没有匹配项",
     "close": "关闭",
@@ -529,6 +563,7 @@
       "working": "工作中：{count}",
       "sessions": "会话：{count}",
       "allMerged": "已全部合并",
+      "until": "{date} 继续",
       "col": {
         "you": "轮到你",
         "working": "代理工作中",
@@ -547,7 +582,9 @@
         "actionTitled": "待办：{title}",
         "permission": "权限：{tool}",
         "input": "等待你的回复",
-        "result": "待查看的结果"
+        "result": "待查看的结果",
+        "due": "日期已到",
+        "dueTitled": "日期已到：{title}"
       }
     },
     "nestedRepos": {

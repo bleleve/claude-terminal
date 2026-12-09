@@ -597,7 +597,8 @@ async function evaluate(now = Date.now()) {
     const finished = [];
     let untracked = 0;
     for (const [id, td] of tabs) {
-      if (td === pilot?.[1] || isBusy(td)) continue;
+      // A session on hold until a date has its next step ahead of it, whatever its tickets say.
+      if (td === pilot?.[1] || isBusy(td) || td.wait) continue;
       const done = await finishedBy(td, overviewOf, now);
       if (!done) continue;
       finished.push([id, td]);
@@ -640,7 +641,7 @@ async function evaluate(now = Date.now()) {
     }
 
     // The pilot, once it is the only session left and its work is over: only ever proposed.
-    if (pilot && tabs.length === 1 && !isBusy(pilot[1])) {
+    if (pilot && tabs.length === 1 && !isBusy(pilot[1]) && !pilot[1].wait) {
       const [pid, ptd] = pilot;
       const done = await finishedBy(ptd, overviewOf, now);
       if (done) {

@@ -15,6 +15,7 @@ const chromeBridgeService = require('./ChromeBridgeService');
 const remoteControlService = require('./RemoteControlService');
 const { createPilotGuard } = require('./PilotGuard');
 const { createUserWaitGuard, mergeHooks, PROMPT: USER_WAIT_PROMPT } = require('./UserWaitGuard');
+const { createSessionWaitGuard } = require('./SessionWaitGuard');
 const { isUserActionTool } = require('../../shared/user-action');
 const { getSdkCliPath, getSdkCliVersion } = require('../utils/sdkCli');
 const { isCliFailureText } = require('../../shared/cli-failure-text');
@@ -404,6 +405,8 @@ class ChatService {
     this.pendingElicitations = new Map();
     // A tab's session waits on the user through a tool, never in prose.
     this._userWaitGuard = createUserWaitGuard();
+    // A session whose next step is on a date puts itself on hold until then.
+    this._sessionWaitGuard = createSessionWaitGuard({ waits: require('./SessionWaitService') });
     /** @type {Map<string, { abortController: AbortController, type: string }>} */
     this.backgroundGenerations = new Map();
     /** Questions to the renderer about a tab's topic, keyed by request id (see _askChild). */
@@ -853,6 +856,12 @@ class ChatService {
           hooks: mergeHooks(
             this._pilotGuard.hooksFor(() => ({ tabId: session.tabId, cwd: session.cwd || cwd })),
             this._userWaitGuard.hooks(),
+            this._sessionWaitGuard.hooksFor(() => ({
+              tabId: session.tabId,
+              cwd: session.cwd || cwd,
+              projectId: session.projectId || null,
+              cliSessionId: session.sdkSessionId || session.resumedCliSessionId || null,
+            })),
           ),
           systemPrompt: this._appendSystemPrompt(systemPrompt || { type: 'preset', preset: 'claude_code' }, USER_WAIT_PROMPT),
         } : {}),

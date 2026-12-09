@@ -10,7 +10,8 @@
  *            while they were elsewhere), or
  *            one of its pull requests needs them or is ready to merge
  *   working  a session is running
- *   others   its pull requests wait on someone else (review, CI, a base)
+ *   others   its pull requests wait on someone else (review, CI, a base), or
+ *            a session is on hold until a date (services/SessionWaits.js)
  *   resting  nothing is going on
  *
  * The user's move comes first even while another session of the topic works:
@@ -31,11 +32,12 @@
 const { listTopics, isClaudeSession, normalizeTopic } = require('../../ui/components/terminal/topics');
 const { rowsOf } = require('../../ui/components/chat/sessionPrs');
 const { isUserActionTool } = require('../../../shared/user-action');
+const { isDue: isWaitDue } = require('../../../shared/session-wait');
 
 const COLUMNS = ['you', 'working', 'others', 'resting'];
 
 /** Why a session waits on the user, most pressing first. */
-const SESSION_REASONS = ['error', 'plan', 'question', 'report', 'action', 'permission', 'input', 'result'];
+const SESSION_REASONS = ['error', 'plan', 'question', 'report', 'action', 'permission', 'input', 'due', 'result'];
 
 /** Why a pull request needs the user, most pressing first; `ready` is a merge. */
 const PR_REASONS = ['conflicts', 'ciFailed', 'changesRequested', 'behind', 'unpushed', 'unpublished', 'noPr', 'ready'];
@@ -85,6 +87,13 @@ function sessionMove(td) {
   // background agent): the session wakes when that work ends, so it is at
   // work, not at rest, and what it said meanwhile is a status, not a move.
   if (td.backgroundTasks > 0) return { column: 'working', background: true };
+  // On hold until a date: the calendar's move until then, the user's once it
+  // has come. Before an unread result: the last turn of a session that set a
+  // wait says it waits, and the date is what the user needs to see.
+  if (td.wait) {
+    if (isWaitDue(td.wait)) return { column: 'you', reason: 'due', title: td.wait.reason || null, since: Date.parse(td.wait.at) || null };
+    return { column: 'resting', until: td.wait.at, waitReason: td.wait.reason || '' };
+  }
   if (td.unseenResultAt) return { column: 'you', reason: 'result', since: td.unseenResultAt };
   return { column: 'resting' };
 }
@@ -179,8 +188,16 @@ function card({ key, topic, title, sessions }, overviewOf) {
   }
   reasons.sort((a, b) => rank(a) - rank(b) || (a.since || Infinity) - (b.since || Infinity));
 
-  const waiting = prRows.filter((r) => r.verdict.group === 'waiting')
-    .map((r) => ({ kind: 'pr', verdict: r.verdict, pr: r.pr ? { number: r.pr.number, url: r.pr.url || null, title: r.pr.title || '' } : null, tabId: r.tabId, key: r.key }));
+  // Sessions on hold until a date wait on the calendar, soonest first, after
+  // the pull requests that wait on someone.
+  const onHold = sessions.filter((s) => s.move.until)
+    .map(({ tabId, td, move }) => ({ kind: 'until', at: move.until, reason: move.waitReason || '', tabId, tabName: td.name || '' }))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const waiting = [
+    ...prRows.filter((r) => r.verdict.group === 'waiting')
+      .map((r) => ({ kind: 'pr', verdict: r.verdict, pr: r.pr ? { number: r.pr.number, url: r.pr.url || null, title: r.pr.title || '' } : null, tabId: r.tabId, key: r.key })),
+    ...onHold,
+  ];
   const waitingOnOthers = waiting.length;
   const prs = prRows.filter((r) => r.kind === 'pr');
   const column = reasons.length ? 'you' : working ? 'working' : waitingOnOthers ? 'others' : 'resting';
@@ -202,6 +219,8 @@ function card({ key, topic, title, sessions }, overviewOf) {
     // Every pull request merged or closed: what is left is closing the topic.
     allMerged: prs.length > 0 && prs.every((r) => r.verdict.group === 'done'),
     since: waitedSince.length ? Math.min(...waitedSince) : null,
+    // The soonest date a session of the card waits for, if any.
+    until: onHold.length ? onHold[0].at : null,
     lastActivityAt: Math.max(0, ...sessions.map((s) => Date.parse(s.td.lastActivityAt || '') || 0)),
   };
 }
@@ -217,7 +236,10 @@ function sortCards(cards) {
     if (col) return col;
     const first = a.column === 'you'
       ? rank(a.reasons[0]) - rank(b.reasons[0]) || (a.since || Infinity) - (b.since || Infinity)
-      : (a.column === 'resting' && a.allMerged !== b.allMerged ? (a.allMerged ? -1 : 1) : b.lastActivityAt - a.lastActivityAt);
+      : a.column === 'others' && (a.until || b.until)
+        // A dated wait comes back soonest first; one waiting on someone, before.
+        ? (Date.parse(a.until || '') || 0) - (Date.parse(b.until || '') || 0)
+        : (a.column === 'resting' && a.allMerged !== b.allMerged ? (a.allMerged ? -1 : 1) : b.lastActivityAt - a.lastActivityAt);
     // Ties: a topic (a grouping the user made) before a lone session, then by name.
     return first || (a.topic ? 0 : 1) - (b.topic ? 0 : 1) || a.title.localeCompare(b.title);
   });

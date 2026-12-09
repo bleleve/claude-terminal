@@ -60,6 +60,9 @@ const projectFs = require('../../utils/projectFs');
 const { showContextMenu } = require('./ContextMenu');
 const { showConfirm, showPrompt } = require('./Modal');
 const tabTopics = require('./terminal/topics');
+const sessionWait = require('./terminal/sessionWait');
+const { isDue: isWaitDue } = require('../../../shared/session-wait');
+const { waitTitle } = sessionWait;
 /** The group of the sessions outside any topic, on the topics bar. */
 const NO_TOPIC = '__no-topic__';
 /** How many conversations keep the topic they were in (session-topics.json). */
@@ -1947,7 +1950,50 @@ class TerminalManager extends BaseComponent {
       if (tab.classList.contains('unseen-result') !== unseen) tab.classList.toggle('unseen-result', unseen);
       const reports = Array.isArray(td?.pilotReports) && td.pilotReports.length > 0;
       if (tab.classList.contains('has-reports') !== reports) tab.classList.toggle('has-reports', reports);
+      this._markWait(tab, td);
     }
+  }
+
+  /**
+   * A conversation on hold until a date (services/SessionWaits.js): a clock
+   * instead of the dot while it waits, the "waits on you" ring once the date
+   * has come, and the date and reason on the dot's tooltip.
+   */
+  _markWait(tab, td) {
+    const wait = td?.wait || null;
+    const due = !!wait && isWaitDue(wait);
+    const waiting = !!wait && !due;
+    if (tab.classList.contains('waits-until') !== waiting) tab.classList.toggle('waits-until', waiting);
+    if (tab.classList.contains('wait-due') !== due) tab.classList.toggle('wait-due', due);
+    const dot = tab.querySelector('.status-dot');
+    if (!dot) return;
+    // A question or an error says more than the date: its tooltip stays
+    // (setTerminalAttention), and only a tooltip of ours is ever removed.
+    const blocked = tab.classList.contains('attention-input') || tab.classList.contains('attention-error');
+    if (wait && !blocked) {
+      const title = waitTitle(wait, due);
+      if (dot.title !== title) dot.title = title;
+      dot.dataset.waitTitle = '1';
+    } else if (dot.dataset.waitTitle) {
+      delete dot.dataset.waitTitle;
+      if (!blocked) dot.removeAttribute('title');
+    }
+  }
+
+  /** The tab menu's rows for a dated wait (terminal/sessionWait.js), behind a separator. */
+  _waitMenuItems(id) {
+    const termData = getTerminal(id);
+    const waits = () => require('../../services/SessionWaits');
+    const items = sessionWait.waitMenuItems(termData, {
+      onSet: () => {
+        const td = getTerminal(id);
+        if (!td || !window.electron_api?.sessionWait) return;
+        sessionWait.openWaitDialog(td, { api: window.electron_api.sessionWait, modal: require('./Modal') });
+      },
+      onResume: () => waits().resumeNow(id),
+      onClear: () => waits().clearFor(id),
+    });
+    return items.length ? [{ separator: true }, ...items] : [];
   }
 
   /** Repaint every group label from the tabs, on any change to them. */
@@ -2424,6 +2470,7 @@ class TerminalManager extends BaseComponent {
           onClick: () => self._startRenameTab(id)
         },
         ...(topicItems.length ? [{ separator: true }, ...topicItems] : []),
+        ...self._waitMenuItems(id),
         { separator: true },
         ...self._splitMenuItems(id),
         { separator: true },
@@ -4494,17 +4541,19 @@ class TerminalManager extends BaseComponent {
   }
 
   async _resumeSessionTab(project, sessionId, options = {}) {
-    const { skipPermissions = false, name: sessionName = null, nameCustom = false, cwd: overrideCwd = null } = options;
+    const { skipPermissions = false, name: sessionName = null, nameCustom = false, cwd: overrideCwd = null, mode: forcedMode = null, background = false } = options;
     // A worktree session keeps running where it ran; anything else is the project.
     const resumeCwd = overrideCwd && overrideCwd !== project.path ? overrideCwd : null;
 
-    const mode = getSetting('defaultTerminalMode') || 'terminal';
+    // `mode` overrides the setting: a dated wait brings its conversation back
+    // as a chat, the only kind a prompt can be sent into.
+    const mode = forcedMode || getSetting('defaultTerminalMode') || 'terminal';
     if (mode === 'chat') {
       console.log(`[TerminalManager] Resuming in chat mode — sessionId: ${sessionId}`);
       const chatProject = resumeCwd ? { ...project, path: resumeCwd } : project;
       return this._createChatTerminal(chatProject, {
         skipPermissions, resumeSessionId: sessionId, name: sessionName, nameCustom,
-        parentProjectId: resumeCwd ? project.id : null
+        parentProjectId: resumeCwd ? project.id : null, background
       });
     }
 

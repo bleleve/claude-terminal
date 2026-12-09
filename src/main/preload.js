@@ -878,6 +878,18 @@ contextBridge.exposeInMainWorld('electron_api', {
     onProposalCleared: createListener('autopilot-proposal-cleared'),
   },
 
+  // ==================== SESSION WAITS ====================
+  // Conversations on hold until a date (shared/session-wait.js).
+  sessionWait: {
+    list: () => ipcRenderer.invoke('session-wait:list'),
+    set: (args) => ipcRenderer.invoke('session-wait:set', args),
+    update: (cliSessionId, patch) => ipcRenderer.invoke('session-wait:update', { cliSessionId, patch }),
+    clear: (cliSessionId) => ipcRenderer.invoke('session-wait:clear', { cliSessionId }),
+    rekey: (from, to) => ipcRenderer.invoke('session-wait:rekey', { from, to }),
+    onChanged: createListener('session-waits-changed'),
+    onDue: createListener('session-wait-due'),
+  },
+
   // ==================== WORKFLOW AUTOMATION ====================
   workflow: {
     getTriggerStatuses: () => ipcRenderer.invoke('workflow-trigger-status'),
