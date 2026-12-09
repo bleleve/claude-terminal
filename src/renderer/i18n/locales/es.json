@@ -2712,7 +2712,8 @@
       "openFailed": "No se pudo abrir una sesión para {keys}"
     },
     "tabTickets": "Tickets",
-    "mentionTickets": "Tickets"
+    "mentionTickets": "Tickets",
+    "mentionTicketsNoTracker": "No hay ningún gestor de tickets conectado. Conecta uno en Ajustes, Tickets."
   },
   "hooks": {
     "consent": {

@@ -2715,7 +2715,8 @@
       "openFailed": "Não foi possível abrir uma sessão para {keys}"
     },
     "tabTickets": "Tickets",
-    "mentionTickets": "Tickets"
+    "mentionTickets": "Tickets",
+    "mentionTicketsNoTracker": "Nenhum gerenciador de tickets conectado. Conecte um em Configurações, Tickets."
   },
   "hooks": {
     "consent": {
