@@ -5121,6 +5121,9 @@
       "confirm": "Confirm",
       "dismiss": "Dismiss",
       "dismissTitle": "Not what I would answer: the prompt stays mine",
+      "prefill": "Pre-fill",
+      "prefillTitle": "Selects these answers in the question; I answer the rest",
+      "leftToYou": "Questions left to you: {count}",
       "approve": "Approve the plan",
       "report": {
         "ticket": "New ticket and session",
@@ -5713,7 +5716,6 @@
     "nextStep": "Start the next step",
     "doneAlone": "{agent}: {action}",
     "dismiss": "Ignore",
-    "container": "Where the ticket goes",
     "opened": "{key} created, its session is starting",
     "failed": "Could not do it: {error}",
     "gone": "This report is no longer there",

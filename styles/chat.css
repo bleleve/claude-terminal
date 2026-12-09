@@ -7430,8 +7430,7 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   gap: 6px;
 }
 
-.pilot-report-btn,
-.pilot-report-container {
+.pilot-report-btn {
   font-size: var(--font-xs);
   padding: 4px 12px;
   border-radius: var(--radius-sm);

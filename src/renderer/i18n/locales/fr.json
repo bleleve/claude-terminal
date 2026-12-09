@@ -5121,6 +5121,9 @@
       "confirm": "Confirmer",
       "dismiss": "Écarter",
       "dismissTitle": "Pas ce que je répondrais : la demande reste à moi",
+      "prefill": "Pré-remplir",
+      "prefillTitle": "Sélectionne ces réponses dans la question ; je réponds au reste",
+      "leftToYou": "Questions qui t’attendent : {count}",
       "approve": "Valider le plan",
       "report": {
         "ticket": "Nouveau ticket et session",
@@ -5713,7 +5716,6 @@
     "nextStep": "Lancer la suite",
     "doneAlone": "{agent} : {action}",
     "dismiss": "Ignorer",
-    "container": "Où va le ticket",
     "opened": "{key} créé, sa session démarre",
     "failed": "Impossible : {error}",
     "gone": "Cette remontée n'existe plus",

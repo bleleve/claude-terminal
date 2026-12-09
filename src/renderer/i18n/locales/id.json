@@ -5121,6 +5121,9 @@
       "confirm": "Konfirmasi",
       "dismiss": "Abaikan",
       "dismissTitle": "Bukan jawabanku: permintaan tetap milikku",
+      "prefill": "Isi otomatis",
+      "prefillTitle": "Memilih jawaban ini di pertanyaan; sisanya aku yang jawab",
+      "leftToYou": "Pertanyaan yang menunggumu: {count}",
       "approve": "Setujui rencana",
       "report": {
         "ticket": "Tiket dan sesi baru",
@@ -5713,7 +5716,6 @@
     "nextStep": "Mulai langkah berikutnya",
     "doneAlone": "{agent}: {action}",
     "dismiss": "Abaikan",
-    "container": "Tujuan tiket",
     "opened": "{key} dibuat, sesinya sedang dimulai",
     "failed": "Tidak bisa dilakukan: {error}",
     "gone": "Laporan ini sudah tidak ada",

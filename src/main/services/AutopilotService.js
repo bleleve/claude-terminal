@@ -202,35 +202,45 @@ class AutopilotService {
   }
 
   async _propose(p, agent, session) {
-    let history = [];
-    try {
-      if (session.cwd && session.cliSessionId) {
-        history = (await this.loadHistory(session.cwd, session.cliSessionId, { limit: HISTORY_LIMIT }))?.messages || [];
-      }
-    } catch (e) { /* no context is still a question to answer */ }
+    const lessons = A.lessonsFor(this.store, p.projectId, agent.id);
+    // A question the session marks "(Recommended)" takes that answer while the
+    // agent has no rule: the model runs only for the others, or not at all.
+    const followRecommended = p.kind === 'question' && !lessons.length;
+    const asked = p.kind === 'question' ? A.questionsToAsk(p.input, followRecommended) : null;
 
     let raw = null;
-    try {
-      const { instructions, model } = this.resolveAgent(agent);
-      raw = await this.chat.runSinglePrompt({
-        cwd: session.cwd,
-        prompt: A.buildPrompt({ agent: { ...agent, instructions }, kind: p.kind, input: p.input, history, lessons: A.lessonsFor(this.store, p.projectId, agent.id) }),
-        ...(model ? { model } : {}),
-        maxTurns: MAX_TURNS,
-        accountId: session.accountId || null,
-        disallowedTools: MUTATING_TOOLS,
-        outputFormat: { type: 'json_schema', schema: A.PROPOSAL_SCHEMA },
-      });
-    } catch (e) {
-      p.status = 'failed';
-      p.error = e.message;
+    if (!asked || asked.length) {
+      let history = [];
+      try {
+        if (session.cwd && session.cliSessionId) {
+          history = (await this.loadHistory(session.cwd, session.cliSessionId, { limit: HISTORY_LIMIT }))?.messages || [];
+        }
+      } catch (e) { /* no context is still a question to answer */ }
+
+      try {
+        const { instructions, model } = this.resolveAgent(agent);
+        raw = await this.chat.runSinglePrompt({
+          cwd: session.cwd,
+          prompt: A.buildPrompt({ agent: { ...agent, instructions }, kind: p.kind, input: asked ? { ...p.input, questions: asked } : p.input, history, lessons }),
+          ...(model ? { model } : {}),
+          maxTurns: MAX_TURNS,
+          accountId: session.accountId || null,
+          disallowedTools: MUTATING_TOOLS,
+          outputFormat: { type: 'json_schema', schema: A.PROPOSAL_SCHEMA },
+        });
+      } catch (e) {
+        p.status = 'failed';
+        p.error = e.message;
+      }
     }
     // Answered (or gone) while the agent thought: nothing left to propose.
     if (this.proposals.get(p.requestId) !== p) return;
     if (p.status !== 'failed') {
-      const proposal = A.normalizeProposal(p.kind, p.input, raw);
+      const proposal = A.normalizeProposal(p.kind, p.input, raw, { followRecommended });
       if (!proposal) {
         p.status = 'abstained';
+        // Why, for the card: "no answer" alone reads like a fault.
+        if (typeof raw?.reason === 'string' && raw.reason.trim()) p.reason = raw.reason.trim().slice(0, 600);
       } else {
         p.proposal = proposal;
         p.status = 'ready';
@@ -256,6 +266,8 @@ class AutopilotService {
     if (!this.store.onShift || !agent?.enabled || agent.mode !== 'auto') return false;
     const gate = A.gateOf(p.kind, p.input, p.proposal);
     if (gate) { p.held = { reason: 'gate', gate }; return false; }
+    // Some questions are left to the user: the session cannot have half an answer.
+    if (p.proposal.missing?.length) { p.held = { reason: 'partial' }; return false; }
     // A ticket is a write in the tracker others read: only ever proposed.
     if (p.kind === A.REPORT_KIND && p.proposal.decision === 'ticket') { p.held = { reason: 'ticket' }; return false; }
     if (A.handledSince(this.store.log, p.agentId, Date.now() - HOUR_MS) >= A.AUTO_CAP_PER_HOUR) {
@@ -347,6 +359,8 @@ class AutopilotService {
   confirm(requestId) {
     const p = this.proposals.get(requestId);
     if (!p || p.status !== 'ready') return { success: false, error: 'No proposal ready for this request' };
+    // Answered in part: the question card is pre-filled instead, and the user completes it.
+    if (p.proposal?.missing?.length) return { success: false, error: 'This proposal leaves questions to the user' };
     p.appliedBy = 'confirm';
     const ok = p.kind === A.REPORT_KIND
       ? this._applyReport(p)
@@ -568,6 +582,7 @@ function publicProposal(p) {
     held: p.held || null,
     appliedBy: p.appliedBy || null,
     error: p.error || null,
+    reason: p.reason || null,
     at: p.at,
   };
 }
