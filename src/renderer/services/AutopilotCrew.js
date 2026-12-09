@@ -609,12 +609,18 @@ function crewProposals() {
 
 /**
  * The crew's proposals about one session, by its terminal id: the Mechanic's
- * for its pull requests, the Ground crew's that close it.
+ * for its pull requests, the Ground crew's that close it. A topic's pilot
+ * also gets the Ground crew's close of its topic's sessions: it is where the
+ * user follows the topic, and the sessions closed may not be looked at again.
  */
 function proposalsForTab(id) {
   if (id == null) return [];
   const same = (x) => x != null && String(x) === String(id);
-  return crewProposals().filter((p) => same(p.plan?.tabId) || (p.plan?.sessions || []).some((s) => same(s.tabId)));
+  const td = terminalsState().get().terminals?.get?.(id);
+  const piloted = td?.topicRole === 'pilot' ? td.topic?.id : null;
+  return crewProposals().filter((p) => same(p.plan?.tabId)
+    || (p.plan?.sessions || []).some((s) => same(s.tabId))
+    || (piloted && p.kind === 'landed' && p.plan?.topicId === piloted));
 }
 
 function setProposal(p) {

@@ -154,7 +154,9 @@ own pull requests merged), closing it is proposed, and only ever proposed, in
 AUTO too.
 
 In ASK each is a proposal on the topic's card on the board, whatever its
-column, since other sessions of the topic may still work or wait; in AUTO the
+column, since other sessions of the topic may still work or wait, and above
+the composer of each session it would close and of the topic's pilot, where
+the user follows the topic; in AUTO the
 finished sessions close by themselves within the hourly cap, but not over a
 result the user has not read, nor the tab on screen: then it proposes and says
 why it waits. Each state is keyed by the sessions and their pull requests,
