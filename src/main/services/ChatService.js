@@ -370,6 +370,22 @@ function _sameDeltaTarget(a, b, field) {
 const PERMISSION_TIMEOUT_MS = 5 * 60 * 1000;
 const PERMISSION_TIMEOUT_MESSAGE = 'No answer from the user within 5 minutes. Ask again if the action is still needed.';
 
+/**
+ * An AskUserQuestion's answers as the renderer shows them: question text to
+ * the answer, a string or a list of strings. Anything else is dropped.
+ * @param {unknown} answers
+ * @returns {Object<string, string|string[]>|null}
+ */
+function plainAnswers(answers) {
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return null;
+  const out = {};
+  for (const [question, answer] of Object.entries(answers)) {
+    if (typeof answer === 'string') out[question] = answer;
+    else if (Array.isArray(answer) && answer.every((a) => typeof a === 'string')) out[question] = answer;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 class ChatService {
   constructor() {
     /** @type {Map<string, Object>} */
@@ -1268,7 +1284,13 @@ class ChatService {
    * that has nothing left to resolve. `reason` is 'answered' | 'timeout' | 'aborted'.
    */
   _notifyPermissionResolved(sessionId, requestId, toolName, reason, result = null) {
-    this._send('chat-permission-resolved', { sessionId, requestId, toolName, reason });
+    // A question answered somewhere else (the Autopilot, Control Tower, the
+    // remote) carries its answers, so the session's card closes onto them as
+    // it does when the user answers it there, instead of freezing open.
+    const answers = reason === 'answered' && toolName === 'AskUserQuestion' && result?.behavior === 'allow'
+      ? plainAnswers(result.updatedInput?.answers)
+      : null;
+    this._send('chat-permission-resolved', { sessionId, requestId, toolName, reason, ...(answers ? { answers } : {}) });
     try { this._permissionObserver?.onResolved(requestId, result, reason); } catch (e) { /* observer's own failure */ }
   }
 

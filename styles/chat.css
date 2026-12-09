@@ -7162,7 +7162,7 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 }
 
 .chat-autopilot {
-  margin: 8px 12px 0;
+  margin: 8px 12px;
 }
 
 .autopilot-suggestion {
@@ -7270,23 +7270,52 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 }
 
 .pilot-report {
+  /* What it is says its colour: a report or a refused pull request asks
+     something of the user, a finished session hands over the next step. */
+  --report-color: var(--warning);
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-dim);
-  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--report-color);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
   font-size: var(--font-sm);
 }
 
-.pilot-report.refused-pr {
-  border-color: rgba(var(--accent-rgb), 0.55);
+.pilot-report[data-kind="done"] {
+  --report-color: var(--success);
+}
+
+.pilot-report-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--report-color) 14%, transparent);
+  color: var(--report-color);
+}
+
+.pilot-report-body {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
 .pilot-report-head {
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-size: var(--font-xs);
+}
+
+.pilot-report-head strong {
+  color: var(--text-secondary);
+  font-weight: 600;
 }
 
 .pilot-report-title {
@@ -7294,11 +7323,43 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   font-weight: 600;
 }
 
+/* Two lines, then "Show more": the whole of it scrolls once unfolded. */
 .pilot-report-details {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--text-secondary);
+  font-size: var(--font-xs);
+  line-height: 1.5;
   white-space: pre-wrap;
-  max-height: 7.5em;
+}
+
+.pilot-report.expanded .pilot-report-details {
+  display: block;
+  max-height: 14em;
   overflow-y: auto;
+  -webkit-line-clamp: unset;
+}
+
+.pilot-report-more {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pilot-report-more:hover {
+  color: var(--text-primary);
+}
+
+.pilot-report-more[hidden] {
+  display: none;
 }
 
 .pilot-report-branch {
@@ -7309,19 +7370,19 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 
 .pilot-report-actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 2px;
 }
 
 .pilot-report-btn,
 .pilot-report-container {
   font-size: var(--font-xs);
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
-  background: var(--bg-tertiary);
+  background: transparent;
   color: var(--text-primary);
   cursor: pointer;
 }

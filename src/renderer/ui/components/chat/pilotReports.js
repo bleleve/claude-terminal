@@ -41,20 +41,45 @@ function createPilotReports({ hostEl, getTerminalId }) {
     }</select>`;
   }
 
+  // What a report is, at a glance: the icon on its left and the few words
+  // after the session's name. The full sentence stays as the line's tooltip.
+  const KIND = {
+    report: { icon: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>', from: 'pilotReports.fromOutside', head: 'pilotReports.head' },
+    pr: { icon: '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9"/>', from: 'pilotReports.fromPr', head: 'pilotReports.headPr' },
+    done: { icon: '<path d="m5 12 5 5 9-10"/>', from: 'pilotReports.fromDone', head: 'pilotReports.headDone' },
+  };
+
   function cardHtml(r) {
     const from = r.from?.ticket || r.from?.name || '';
+    const kind = KIND[r.kind] || KIND.report;
     const disabled = busy.has(r.id) ? ' disabled' : '';
-    return `<div class="pilot-report${r.kind === 'pr' ? ' refused-pr' : ''}" data-id="${escapeHtml(r.id)}">
-      <div class="pilot-report-head">${escapeHtml(t(r.kind === 'pr' ? 'pilotReports.headPr' : r.kind === 'done' ? 'pilotReports.headDone' : 'pilotReports.head', { session: from }))}</div>
-      ${r.title ? `<div class="pilot-report-title">${escapeHtml(r.title)}</div>` : ''}
-      ${r.details ? `<div class="pilot-report-details">${escapeHtml(r.details)}</div>` : ''}
-      ${r.head ? `<div class="pilot-report-branch">${escapeHtml(t('pilotReports.branch', { branch: r.head }))}</div>` : ''}
+    // The first action that takes the report further is the filled one.
+    const primary = r.from?.connectionId ? 'session' : 'send';
+    return `<div class="pilot-report" data-kind="${r.kind === 'pr' || r.kind === 'done' ? r.kind : 'report'}" data-id="${escapeHtml(r.id)}">
+      <span class="pilot-report-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${kind.icon}</svg></span>
+      <div class="pilot-report-body">
+        <div class="pilot-report-head" title="${escapeHtml(t(kind.head, { session: from }))}"><strong>${escapeHtml(from)}</strong> · ${escapeHtml(t(kind.from))}</div>
+        ${r.title ? `<div class="pilot-report-title">${escapeHtml(r.title)}</div>` : ''}
+        ${r.details ? `<div class="pilot-report-details">${escapeHtml(r.details)}</div><button type="button" class="pilot-report-more" data-act="more" hidden>${escapeHtml(t('pilotReports.more'))}</button>` : ''}
+        ${r.head ? `<div class="pilot-report-branch">${escapeHtml(t('pilotReports.branch', { branch: r.head }))}</div>` : ''}
+      </div>
       <div class="pilot-report-actions">
-        ${r.from?.connectionId ? `${containerSelect(r)}<button type="button" class="pilot-report-btn primary" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
-        <button type="button" class="pilot-report-btn" data-act="send"${disabled}>${escapeHtml(t('pilotReports.sendToPilot'))}</button>
+        ${r.from?.connectionId ? `${containerSelect(r)}<button type="button" class="pilot-report-btn${primary === 'session' ? ' primary' : ''}" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
+        <button type="button" class="pilot-report-btn${primary === 'send' ? ' primary' : ''}" data-act="send"${disabled}>${escapeHtml(t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot'))}</button>
         <button type="button" class="pilot-report-btn" data-act="dismiss"${disabled}>${escapeHtml(t('pilotReports.dismiss'))}</button>
       </div>
     </div>`;
+  }
+
+  /** "Show more" only under a paragraph its two lines cut, read once laid out. */
+  function markLongDetails() {
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+    raf(() => {
+      for (const details of hostEl.querySelectorAll('.pilot-report-details')) {
+        const more = details.nextElementSibling;
+        if (more?.classList.contains('pilot-report-more')) more.hidden = details.scrollHeight <= details.clientHeight + 1;
+      }
+    });
   }
 
   function loadContainers(connectionId) {
@@ -79,12 +104,18 @@ function createPilotReports({ hostEl, getTerminalId }) {
     lastKey = key;
     hostEl.hidden = !list.length;
     hostEl.innerHTML = list.map(cardHtml).join('');
+    markLongDetails();
     for (const r of list) loadContainers(r.from?.connectionId);
   }
 
   async function onClick(e) {
     const btn = e.target.closest('[data-act]');
     const card = btn?.closest('.pilot-report');
+    if (btn?.dataset.act === 'more' && card) {
+      const open = card.classList.toggle('expanded');
+      btn.textContent = t(open ? 'pilotReports.less' : 'pilotReports.more');
+      return;
+    }
     const reportId = card?.dataset.id;
     const id = getTerminalId();
     if (!reportId || id == null || busy.has(reportId)) return;
