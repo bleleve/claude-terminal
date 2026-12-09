@@ -4972,8 +4972,9 @@
     "session": {
       "onDuty": "Autopilot · {count}",
       "offShift": "Autopilot off shift",
-      "chipTitle": "The Autopilot agents watching this session, and what they did for it",
-      "watching": "On duty for this project",
+      "noneOn": "Autopilot off",
+      "chipTitle": "The Autopilot agents of this project: switch them on or off, and see what they did for this session",
+      "agents": "This project's agents",
       "offShiftLong": "Off shift: the agents do nothing for you until the shift starts again",
       "forThisSession": "For this session",
       "nothingYet": "Nothing yet for this session: an agent writes here what it looks at, proposes or does.",

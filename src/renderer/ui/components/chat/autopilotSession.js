@@ -8,8 +8,10 @@
  * things here, all read from the same state the board and the Cockpit use:
  *
  *   - a chip in the footer: the agents on duty for this project, and on a
- *     click, what they looked at and did for this session (the journal's
- *     lines for its tab) and what they wait for;
+ *     click, the project's whole pack with a switch and the ASK/AUTO chip
+ *     for each agent (the Cockpit's, so a pack is set from the session it
+ *     drives), then what they looked at and did for this session (the
+ *     journal's lines for its tab) and what they wait for;
  *   - above the composer, the crew's proposals about this session, with
  *     Confirm and Set aside, like the board's;
  *   - a line in the conversation when an agent acted on it, alone or on the
@@ -31,6 +33,8 @@ const { suggestionHtml, handleSuggestionClick, agentLabel, proposalSummary } = r
 
 /** Events of the journal said in the conversation: the agent did something to this session. */
 const NOTICED = ['handled', 'unchanged', 'changed'];
+
+const api = () => window.electron_api?.autopilot;
 
 /**
  * @param {Object} deps
@@ -55,10 +59,11 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
   };
   const projectIdOf = (data) => data?.parentProjectId || data?.project?.id || null;
 
-  /** The project's agents switched on, and whether the pack is on shift. */
-  function onDuty(store, projectId) {
-    if (!store || !projectId) return { agents: [], onShift: false };
-    return { agents: A.packFor(store, projectId).filter((a) => a.enabled), onShift: store.onShift !== false };
+  /** The project's whole pack, the agents of it switched on, and whether the pack is on shift. */
+  function packOf(store, projectId) {
+    if (!store || !projectId) return { pack: [], agents: [], onShift: false };
+    const pack = A.packFor(store, projectId);
+    return { pack, agents: pack.filter((a) => a.enabled), onShift: store.onShift !== false };
   }
 
   function drawDock() {
@@ -74,34 +79,76 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
   function drawChip() {
     const data = td();
     const { store } = autopilotState.get();
-    const { agents, onShift } = onDuty(store, projectIdOf(data));
+    const { pack, agents, onShift } = packOf(store, projectIdOf(data));
     const lines = data?.tabId ? A.journalFor(store, { tabId: data.tabId, limit: 20 }) : [];
-    const key = `${onShift}|${agents.map((a) => a.id + a.mode).join(',')}|${lines.length}|${lines[0]?.at || 0}`;
+    const key = `${onShift}|${pack.map((a) => `${a.id}:${a.enabled ? 1 : 0}:${a.mode}`).join(',')}|${lines.length}|${lines[0]?.at || 0}`;
     if (key === lastChip) return;
     lastChip = key;
-    if (!agents.length) { chipEl.hidden = true; chipEl.innerHTML = ''; return; }
+    // With every agent off the chip stays: it is where they are switched back on.
+    if (!pack.length) { chipEl.hidden = true; chipEl.innerHTML = ''; closePopover(); return; }
     chipEl.hidden = false;
     chipEl.dataset.offShift = String(!onShift);
-    const faces = agents.slice(0, 3).map((a) => companionSvg({ template: a.template, id: a.id, state: onShift ? 'awake' : 'asleep', size: 14 })).join('');
-    chipEl.innerHTML = `${faces}<span class="chat-autopilot-chip-label">${escapeHtml(onShift ? t('autopilot.session.onDuty', { count: agents.length }) : t('autopilot.session.offShift'))}</span>${lines.length ? `<span class="chat-autopilot-chip-count">${lines.length}</span>` : ''}`;
+    chipEl.dataset.off = String(!agents.length);
+    const awake = onShift && agents.length > 0;
+    const faces = (agents.length ? agents : pack).slice(0, 3).map((a) => companionSvg({ template: a.template, id: a.id, state: awake ? 'awake' : 'asleep', size: 14 })).join('');
+    const label = !onShift ? t('autopilot.session.offShift') : agents.length ? t('autopilot.session.onDuty', { count: agents.length }) : t('autopilot.session.noneOn');
+    chipEl.innerHTML = `${faces}<span class="chat-autopilot-chip-label">${escapeHtml(label)}</span>${lines.length ? `<span class="chat-autopilot-chip-count">${lines.length}</span>` : ''}`;
     chipEl.title = t('autopilot.session.chipTitle');
     if (popover) renderPopover();
   }
 
-  /** What the agents did for this session, and who is on duty. */
+  /** One agent of the pack: who, what it answers, its mode and its switch, as on the Cockpit. */
+  function agentRowHtml(a, onShift) {
+    const name = agentLabel({ template: a.template, agentName: a.name });
+    const other = a.mode === 'auto' ? 'ask' : 'auto';
+    return `<li data-agent-id="${escapeHtml(a.id)}"${a.enabled ? '' : ' class="off"'}>
+      ${companionSvg({ template: a.template, id: a.id, state: onShift && a.enabled ? 'awake' : 'asleep', size: 18 })}
+      <div class="chat-autopilot-pop-who"><b>${escapeHtml(name)}</b><span>${escapeHtml(a.kinds.map((k) => t(`autopilot.kind.${k}`)).join(' · '))}</span></div>
+      <button type="button" class="autopilot-mode" data-mode="${escapeHtml(a.mode)}" data-next="${other}" title="${escapeHtml(t(`autopilot.modeTitle.${a.mode}`))}">${escapeHtml(t(`autopilot.mode.${a.mode}`))}</button>
+      <label class="autopilot-switch" title="${escapeHtml(t(a.enabled ? 'autopilot.turnOff' : 'autopilot.turnOn'))}">
+        <input type="checkbox" class="autopilot-toggle" ${a.enabled ? 'checked' : ''} aria-label="${escapeHtml(name)}">
+        <span class="autopilot-switch-track"></span>
+      </label>
+    </li>`;
+  }
+
+  /** The project's pack, switchable, and what the agents did for this session. */
   function renderPopover() {
     const data = td();
     const { store } = autopilotState.get();
-    const { agents, onShift } = onDuty(store, projectIdOf(data));
+    const { pack, onShift } = packOf(store, projectIdOf(data));
     const lines = data?.tabId ? A.journalFor(store, { tabId: data.tabId, limit: 20 }) : [];
     const Journal = require('../AutopilotJournal');
+    // A redraw follows every switch: keep the keyboard where it was.
+    const focused = popover.contains(document.activeElement) ? document.activeElement : null;
+    const refocus = focused && { agentId: focused.closest('[data-agent-id]')?.dataset.agentId, cls: focused.classList[0] };
     popover.innerHTML = `
-      <div class="chat-autopilot-pop-head">${escapeHtml(onShift ? t('autopilot.session.watching') : t('autopilot.session.offShiftLong'))}</div>
-      <ul class="chat-autopilot-pop-agents">${agents.map((a) => `<li>${companionSvg({ template: a.template, id: a.id, state: onShift ? 'awake' : 'asleep', size: 18 })}<b>${escapeHtml(agentLabel({ template: a.template, agentName: a.name }))}</b><span>${escapeHtml(a.kinds.map((k) => t(`autopilot.kind.${k}`)).join(' · '))}</span><span class="chat-autopilot-pop-mode">${escapeHtml(a.mode.toUpperCase())}</span></li>`).join('')}</ul>
+      ${onShift ? '' : `<div class="chat-autopilot-pop-off"><span>${escapeHtml(t('autopilot.session.offShiftLong'))}</span><button type="button" class="chat-autopilot-pop-shift">${escapeHtml(t('autopilot.startShift'))}</button></div>`}
+      <div class="chat-autopilot-pop-head">${escapeHtml(t('autopilot.session.agents'))}</div>
+      <ul class="chat-autopilot-pop-agents">${pack.map((a) => agentRowHtml(a, onShift)).join('')}</ul>
       <div class="chat-autopilot-pop-head">${escapeHtml(t('autopilot.session.forThisSession'))}</div>
       ${lines.length
         ? `<ol class="ap-journal-list">${lines.map((e) => `<li class="ap-journal-row" data-event="${escapeHtml(e.event)}"><span class="ap-journal-who">${companionSvg({ template: e.template, id: e.agentId, size: 16, state: e.event === 'waiting' ? 'asleep' : 'awake' })}</span><span class="ap-journal-body"><span class="ap-journal-line"><b>${escapeHtml(agentLabel(e))}</b> ${escapeHtml(t(`autopilot.journal.event.${e.event}`))}<span class="ap-journal-what">${escapeHtml(Journal.whatText(e))}</span></span>${e.subject ? `<span class="ap-journal-subject">${escapeHtml(e.subject)}</span>` : ''}</span><span></span><time class="ap-journal-when">${escapeHtml(new Date(e.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))}</time></li>`).join('')}</ol>`
         : `<div class="ap-journal-empty">${escapeHtml(t('autopilot.session.nothingYet'))}</div>`}`;
+    if (refocus?.cls) {
+      const row = refocus.agentId ? [...popover.querySelectorAll('[data-agent-id]')].find((el) => el.dataset.agentId === refocus.agentId) : popover;
+      row?.getElementsByClassName(refocus.cls)[0]?.focus();
+    }
+  }
+
+  /** The pack is the project's: a switch here is the Cockpit's switch for that project. */
+  function onPopClick(e) {
+    if (e.target.closest('.chat-autopilot-pop-shift')) { api()?.setShift(true); return; }
+    const mode = e.target.closest('.autopilot-mode');
+    const agentId = mode?.closest('[data-agent-id]')?.dataset.agentId;
+    const projectId = projectIdOf(td());
+    if (agentId && projectId) api()?.setMode({ projectId, agentId, mode: mode.dataset.next });
+  }
+  function onPopChange(e) {
+    const toggle = e.target.closest('.autopilot-toggle');
+    const agentId = toggle?.closest('[data-agent-id]')?.dataset.agentId;
+    const projectId = projectIdOf(td());
+    if (agentId && projectId) api()?.setAgentEnabled({ projectId, agentId, enabled: toggle.checked });
   }
 
   function closePopover() {
@@ -117,6 +164,8 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
     if (popover) { closePopover(); return; }
     popover = document.createElement('div');
     popover.className = 'chat-autopilot-pop';
+    popover.addEventListener('click', onPopClick);
+    popover.addEventListener('change', onPopChange);
     renderPopover();
     document.body.appendChild(popover);
     const r = chipEl.getBoundingClientRect();

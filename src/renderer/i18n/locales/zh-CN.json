@@ -4972,8 +4972,9 @@
     "session": {
       "onDuty": "Autopilot · {count}",
       "offShift": "Autopilot 已下班",
-      "chipTitle": "正在关注此会话的 Autopilot 代理，以及它们为此会话做了什么",
-      "watching": "本项目值班中",
+      "noneOn": "Autopilot 已关闭",
+      "chipTitle": "本项目的 Autopilot 代理：开启或关闭它们，并查看它们为此会话做了什么",
+      "agents": "本项目的代理",
       "offShiftLong": "已下班：在重新上班前，代理不会代你做任何事",
       "forThisSession": "此会话",
       "nothingYet": "此会话暂无记录：代理会在这里记录它查看、建议或执行的事。",

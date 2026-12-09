@@ -4972,8 +4972,9 @@
     "session": {
       "onDuty": "Autopilot · {count}",
       "offShift": "Autopilot fora de serviço",
-      "chipTitle": "Os agentes do Autopilot que observam esta sessão, e o que fizeram por ela",
-      "watching": "Em serviço para este projeto",
+      "noneOn": "Autopilot desligado",
+      "chipTitle": "Os agentes do Autopilot deste projeto: ative ou desative, e veja o que fizeram por esta sessão",
+      "agents": "Agentes deste projeto",
       "offShiftLong": "Fora de serviço: os agentes não fazem nada por você até o serviço voltar",
       "forThisSession": "Para esta sessão",
       "nothingYet": "Nada para esta sessão por enquanto: um agente anota aqui o que olha, propõe ou faz.",

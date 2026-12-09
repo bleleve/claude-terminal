@@ -7652,7 +7652,8 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   color: var(--text-primary);
 }
 
-.chat-autopilot-chip[data-off-shift="true"] {
+.chat-autopilot-chip[data-off-shift="true"],
+.chat-autopilot-chip[data-off="true"] {
   opacity: 0.7;
 }
 
@@ -7706,13 +7707,50 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   font-size: var(--font-sm);
 }
 
-.chat-autopilot-pop-agents li span {
+.chat-autopilot-pop-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chat-autopilot-pop-who span {
   color: var(--text-muted);
   font-size: var(--font-xs);
 }
 
-.chat-autopilot-pop-mode {
-  margin-left: auto;
-  color: var(--warning) !important;
-  font-weight: 700;
+/* Switched off for this project: still listed, so it can be switched back on. */
+.chat-autopilot-pop-agents li.off .chat-autopilot-pop-who {
+  opacity: 0.6;
+}
+
+.chat-autopilot-pop-agents .autopilot-mode {
+  font-size: var(--font-xs);
+}
+
+.chat-autopilot-pop-off {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+
+.chat-autopilot-pop-shift {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chat-autopilot-pop-shift:hover {
+  border-color: var(--accent);
 }
