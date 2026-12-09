@@ -104,3 +104,30 @@ describe('a session opening another (terminal_create)', () => {
   });
 });
 
+
+describe('a ticket a topic\'s session files', () => {
+  const LINEAR = 'mcp__claude_ai_Linear__save_issue';
+
+  test('is the pilot\'s call: refused, and sent to the pilot as a report', async () => {
+    const { pre, emitted, askChild } = setup();
+    const res = await pre(LINEAR, { title: 'Intake gate judges automated prompts', description: 'Seen while proving #8845.', team: 'XCP' });
+    expect(askChild).toHaveBeenCalledWith('t-12');
+    expect(res.hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' });
+    expect(res.hookSpecificOutput.permissionDecisionReason).toMatch(/pilot's decision \(Checkout plan\)/);
+    expect(res.hookSpecificOutput.permissionDecisionReason).toMatch(/do not file it again/);
+    expect(emitted).toEqual([{ tabId: 't-12', report: { kind: 'report', title: 'Intake gate judges automated prompts', details: 'Seen while proving #8845.' } }]);
+  });
+
+  test('any tracker\'s "create an issue" tool; an update, or a session without a pilot, goes through', async () => {
+    const { pre, emitted } = setup();
+    for (const tool of ['mcp__github__create_issue', 'mcp__jira__jira_create_issue', 'mcp__atlassian__createIssue']) {
+      expect((await pre(tool, { title: 'x', body: 'y' })).hookSpecificOutput?.permissionDecision).toBe('deny');
+    }
+    expect(await pre(LINEAR, { id: 'XCP-7263', state: 'Done' })).toEqual({});
+    expect(await pre('mcp__claude_ai_Linear__list_issues', { query: 'gate' })).toEqual({});
+    expect(emitted).toHaveLength(3);
+    const loose = setup({ child: null });
+    expect(await loose.pre(LINEAR, { title: 'x' })).toEqual({});
+    expect(loose.emitted).toEqual([]);
+  });
+});

@@ -1747,6 +1747,8 @@ if (api.mcpTab) {
         TerminalManager,
         getTerminals: () => terminalsState.get().terminals,
         skipPermissionsSetting: () => settingsState.get().skipPermissions,
+        issueTrackers: api.issueTrackers,
+        updateTerminal: (id, patch) => require('./src/renderer/state/terminals.state').updateTerminal(id, patch),
       });
       // The tab tools read tabs.json: the new tab is in it before the caller
       // learns its id, or its first tab_send finds nothing.

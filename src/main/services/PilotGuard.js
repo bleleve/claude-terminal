@@ -24,6 +24,12 @@
  * the server cannot tell that either. The stamp changes the input only; the
  * call still goes through the session's permissions.
  *
+ * A topic's session does not create tickets either: whether found work
+ * becomes a ticket, and a session on it, is the pilot's call. A tracker's
+ * "create an issue" tool called by a session with a pilot (the pilot aside)
+ * is refused, and what it would have filed goes to the pilot as a report,
+ * where the user (or the Navigator) decides.
+ *
  * Whether a tab has a pilot is asked of the renderer when it matters, not
  * fixed at start: a topic can get its pilot after its sessions started. A
  * failure here never blocks a session: the hook then lets the call through,
@@ -34,6 +40,18 @@
 const MATCHER = 'mcp__.*';
 const REPORT_TOOL = /^mcp__.+__pilot_report$/;
 const CREATE_TOOL = /^mcp__.+__terminal_create$/;
+/**
+ * A tracker's tool that files a new ticket: `create_issue` and its kin
+ * (GitHub, Jira, …), and Linear's `save_issue` without an `id` (with one, it
+ * updates).
+ */
+const NEW_TICKET_TOOL = /^mcp__.+__(?:(?:jira_)?create[_-]?(?:issue|ticket)|new[_-]?(?:issue|ticket))$/i;
+const SAVE_ISSUE_TOOL = /^mcp__.+__save[_-]?issue$/i;
+function filesTicket(toolName, toolInput) {
+  if (typeof toolName !== 'string') return false;
+  if (NEW_TICKET_TOOL.test(toolName)) return true;
+  return SAVE_ISSUE_TOOL.test(toolName) && !toolInput?.id;
+}
 const MAX_TEXT = 4000;
 
 const clip = (s, n = MAX_TEXT) => {
@@ -44,6 +62,7 @@ const clip = (s, n = MAX_TEXT) => {
 const isReportTool = (toolName) => typeof toolName === 'string' && REPORT_TOOL.test(toolName);
 
 const allow = (updatedInput) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput } });
+const deny = (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
 // The input changed and nothing decided: the call goes through the session's
 // permissions as it would have (the CLI applies an `updatedInput` that comes
 // without a `permissionDecision` and runs its usual checks).
@@ -77,6 +96,16 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
           return stamp({ ...toolInput, callerTabId: ctx.tabId });
         }
 
+        // A ticket filed by a topic's session: the pilot's call, sent to it.
+        if (filesTicket(toolName, toolInput)) {
+          const child = await askChild(ctx.tabId);
+          if (!child) return {};
+          const title = clip(String(toolInput.title || toolInput.summary || ''), 200);
+          const details = clip(String(toolInput.description || toolInput.body || ''));
+          emit({ tabId: ctx.tabId, report: { kind: 'report', title, details } });
+          return deny(`Not created: in this topic, whether work becomes a ticket, and a session on it, is the pilot's decision${child.pilot ? ` (${child.pilot})` : ''}. What you were filing${title ? ` ("${title}")` : ''} was sent to the pilot as a report, so do not file it again: carry on with your own work.`);
+        }
+
         if (!isReportTool(toolName)) return {};
 
         // A session outside any topic may name the one it works for.
@@ -101,4 +130,4 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
   return { hooksFor };
 }
 
-module.exports = { createPilotGuard, isReportTool, MATCHER };
+module.exports = { createPilotGuard, isReportTool, filesTicket, MATCHER };

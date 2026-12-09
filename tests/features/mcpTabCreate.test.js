@@ -122,16 +122,16 @@ describe('the MCP tool (resources/mcp-servers/tools/terminal.js)', () => {
 
   test('it offers name, prompt and topic, and never asks the model for the caller', () => {
     const props = terminal.tools.find(t => t.name === 'terminal_create').inputSchema.properties;
-    expect(Object.keys(props)).toEqual(expect.arrayContaining(['name', 'prompt', 'topic']));
+    expect(Object.keys(props)).toEqual(expect.arrayContaining(['name', 'prompt', 'topic', 'ticket']));
     expect(props).not.toHaveProperty('callerTabId');
   });
 
   test('it forwards them with the stamped caller, and says which topic the tab joined', async () => {
-    const call = terminal.handle('terminal_create', { project: 'acme-web', mode: 'chat', name: 'Relaunch', prompt: 'Go', topic: 'inherit', callerTabId: 'tab-pilot' });
-    const trigger = await answerNextTrigger({ ok: true, tabId: 'tab-9', mode: 'chat', topic: 'Evals' });
-    expect(trigger).toMatchObject({ action: 'create', projectId: 'p1', mode: 'chat', name: 'Relaunch', prompt: 'Go', topic: 'inherit', callerTabId: 'tab-pilot' });
+    const call = terminal.handle('terminal_create', { project: 'acme-web', mode: 'chat', name: 'Relaunch', prompt: 'Go', topic: 'inherit', ticket: 'ENG-312', callerTabId: 'tab-pilot' });
+    const trigger = await answerNextTrigger({ ok: true, tabId: 'tab-9', mode: 'chat', topic: 'Evals', ticket: 'ENG-312' });
+    expect(trigger).toMatchObject({ action: 'create', projectId: 'p1', mode: 'chat', name: 'Relaunch', prompt: 'Go', topic: 'inherit', ticket: 'ENG-312', callerTabId: 'tab-pilot' });
     const res = await call;
-    expect(JSON.parse(res.content[0].text)).toMatchObject({ tabId: 'tab-9', topic: 'Evals' });
+    expect(JSON.parse(res.content[0].text)).toMatchObject({ tabId: 'tab-9', topic: 'Evals', ticket: 'ENG-312' });
   });
 });
 
@@ -187,5 +187,44 @@ describe('the first message to a tab just opened (tabs.js tab_send)', () => {
     const res = await tabs.handle('tab_send', { tabId: 'tab-gone', content: 'x' });
     expect(res.isError).toBe(true);
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('a session a pilot opens for a ticket has the ticket linked', () => {
+  const issue = { ref: 'linear:ENG-312', key: 'ENG-312', title: 'Canary pin' };
+  const trackers = (found = { 'conn-b': issue }) => ({
+    connections: jest.fn(async () => ({ ok: true, connections: [{ id: 'conn-a' }, { id: 'conn-b' }] })),
+    getIssue: jest.fn(async (connectionId, key) => (found[connectionId] && found[connectionId].key === key ? { ok: true, issue: found[connectionId] } : { ok: false })),
+  });
+
+  test('the key passed: looked up in the trackers, linked at creation, the tab a ticket session', async () => {
+    const { deps, TerminalManager } = fakeTerminals([pilot()]);
+    const issueTrackers = trackers();
+    const updateTerminal = jest.fn();
+    const res = await createTabForMcp({ projectId: 'p1', mode: 'chat', name: 'Canary pin', ticket: 'eng-312', callerTabId: 'tab-pilot' }, { ...deps, issueTrackers, updateTerminal });
+    expect(TerminalManager.createTerminal).toHaveBeenCalledWith(project, expect.objectContaining({ initialTickets: [{ ref: 'linear:ENG-312', connectionId: 'conn-b', title: 'Canary pin' }] }));
+    expect(updateTerminal).toHaveBeenCalledWith(100, { ticketRef: 'linear:ENG-312', ticketConnectionId: 'conn-b' });
+    expect(res).toMatchObject({ ok: true, ticket: 'ENG-312', topic: 'Evals' });
+  });
+
+  test("without a key, the one the tab's name starts with; the caller's own tracker first", async () => {
+    const { deps, TerminalManager } = fakeTerminals([[1, { ...pilot()[1], ticketConnectionId: 'conn-b' }]]);
+    const issueTrackers = trackers();
+    await createTabForMcp({ projectId: 'p1', mode: 'chat', name: 'ENG-312 Canary pin', callerTabId: 'tab-pilot' }, { ...deps, issueTrackers, updateTerminal: jest.fn() });
+    expect(issueTrackers.getIssue.mock.calls[0]).toEqual(['conn-b', 'ENG-312']);
+    expect(TerminalManager.createTerminal.mock.calls[0][1].initialTickets[0].ref).toBe('linear:ENG-312');
+  });
+
+  test('a key not found: opened all the same, and said; a name with no key, or a plain terminal: nothing to link', async () => {
+    const { deps, TerminalManager } = fakeTerminals([pilot()]);
+    const issueTrackers = trackers({});
+    const res = await createTabForMcp({ projectId: 'p1', mode: 'chat', ticket: 'ENG-999', callerTabId: 'tab-pilot' }, { ...deps, issueTrackers, updateTerminal: jest.fn() });
+    expect(res.ok).toBe(true);
+    expect(res.ticket).toBeUndefined();
+    expect(res.ticketNote).toMatch(/ENG-999 was not found/);
+    expect(TerminalManager.createTerminal.mock.calls[0][1].initialTickets).toBeUndefined();
+    await createTabForMcp({ projectId: 'p1', mode: 'chat', name: 'Release notes' }, { ...deps, issueTrackers });
+    await createTabForMcp({ projectId: 'p1', mode: 'terminal', name: 'ENG-312 server' }, { ...deps, issueTrackers });
+    expect(issueTrackers.getIssue).toHaveBeenCalledTimes(2); // only for ENG-999, in both trackers
   });
 });
