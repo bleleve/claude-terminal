@@ -5714,7 +5714,6 @@
     "nextStep": "Start the next step",
     "doneAlone": "{agent}: {action}",
     "dismiss": "Ignore",
-    "container": "Where the ticket goes",
     "opened": "{key} created, its session is starting",
     "failed": "Could not do it: {error}",
     "gone": "This report is no longer there",

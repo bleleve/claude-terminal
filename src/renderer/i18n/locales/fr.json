@@ -5714,7 +5714,6 @@
     "nextStep": "Lancer la suite",
     "doneAlone": "{agent} : {action}",
     "dismiss": "Ignorer",
-    "container": "Où va le ticket",
     "opened": "{key} créé, sa session démarre",
     "failed": "Impossible : {error}",
     "gone": "Cette remontée n'existe plus",

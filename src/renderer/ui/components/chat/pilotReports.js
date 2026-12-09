@@ -21,7 +21,6 @@ const { suggestionHtml, handleSuggestionClick } = require('./autopilotSuggestion
 function createPilotReports({ hostEl, getTerminalId }) {
   const { terminalsState } = require('../../../state/terminals.state');
   const Reports = require('../../../services/PilotReports');
-  const containers = new Map(); // connectionId → [{ id, name }] once read, 'loading' meanwhile
   const busy = new Set(); // reports whose action is running
   let lastKey = null;
   let destroyed = false;
@@ -34,14 +33,6 @@ function createPilotReports({ hostEl, getTerminalId }) {
   const toast = (opts) => {
     try { require('../Toast').showToast(opts); } catch (e) { /* no toast host */ }
   };
-
-  function containerSelect(r) {
-    const list = containers.get(r.from?.connectionId);
-    if (!Array.isArray(list) || list.length < 2) return '';
-    return `<select class="pilot-report-container" aria-label="${escapeHtml(t('pilotReports.container'))}">${
-      list.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')
-    }</select>`;
-  }
 
   // What a report is, at a glance: the icon on its left and the few words
   // after the session's name. The full sentence stays as the line's tooltip.
@@ -75,7 +66,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
             ${r.head ? `<div class="pilot-report-branch">${escapeHtml(t('pilotReports.branch', { branch: r.head }))}</div>` : ''}
           </div>
           <div class="pilot-report-actions">
-            ${r.from?.connectionId ? `${containerSelect(r)}<button type="button" class="pilot-report-btn${primary === 'session' ? ' primary' : ''}" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
+            ${r.from?.connectionId ? `<button type="button" class="pilot-report-btn${primary === 'session' ? ' primary' : ''}" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
             <button type="button" class="pilot-report-btn${primary === 'send' ? ' primary' : ''}" data-act="send"${disabled}>${escapeHtml(t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot'))}</button>
             <button type="button" class="pilot-report-btn" data-act="dismiss"${disabled}>${escapeHtml(t('pilotReports.dismiss'))}</button>
           </div>
@@ -95,15 +86,6 @@ function createPilotReports({ hostEl, getTerminalId }) {
     });
   }
 
-  function loadContainers(connectionId) {
-    if (!connectionId || containers.has(connectionId)) return;
-    containers.set(connectionId, 'loading');
-    Reports.containersFor(connectionId).then((list) => {
-      containers.set(connectionId, list);
-      draw();
-    });
-  }
-
   function draw() {
     if (destroyed) return;
     const list = reports();
@@ -113,14 +95,12 @@ function createPilotReports({ hostEl, getTerminalId }) {
       // The Navigator's line on each card follows its proposal.
       list.map((r) => { const p = proposalFor(`report:${r.id}`); return p ? [p.status, p.proposal?.decision || null, p.held?.reason || null] : null; }),
       [...busy],
-      list.map((r) => { const c = containers.get(r.from?.connectionId); return Array.isArray(c) ? c.length : 0; }),
     ]);
     if (key === lastKey) return;
     lastKey = key;
     hostEl.hidden = !list.length;
     hostEl.innerHTML = list.map(cardHtml).join('');
     markLongDetails();
-    for (const r of list) loadContainers(r.from?.connectionId);
   }
 
   async function onClick(e) {
@@ -150,14 +130,11 @@ function createPilotReports({ hostEl, getTerminalId }) {
       return;
     }
     if (act === 'session') {
-      const report = Reports.reportsOf(id).find((r) => r.id === reportId);
-      const list = containers.get(report?.from?.connectionId);
-      const containerId = card.querySelector('.pilot-report-container')?.value
-        || (Array.isArray(list) && list.length === 1 ? list[0].id : null);
       busy.add(reportId);
       draw();
       try {
-        const res = await Reports.openSession(id, reportId, { containerId });
+        // The ticket goes in the reporting session's own ticket's team.
+        const res = await Reports.openSession(id, reportId);
         toast({ type: 'success', message: t('pilotReports.opened', { key: res.issue?.key || '' }) });
       } catch (err) {
         toast({ type: 'error', message: t('pilotReports.failed', { error: err.message }) });

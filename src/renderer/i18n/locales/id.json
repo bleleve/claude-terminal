@@ -5714,7 +5714,6 @@
     "nextStep": "Mulai langkah berikutnya",
     "doneAlone": "{agent}: {action}",
     "dismiss": "Abaikan",
-    "container": "Tujuan tiket",
     "opened": "{key} dibuat, sesinya sedang dimulai",
     "failed": "Tidak bisa dilakukan: {error}",
     "gone": "Laporan ini sudah tidak ada",
