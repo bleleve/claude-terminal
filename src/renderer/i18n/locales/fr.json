@@ -1782,7 +1782,7 @@
       "restore": "Rétablir l’original",
       "restoreConfirm": "Abandonner tes modifications du Navigateur et revenir à ses instructions d’origine et au modèle de la session ?",
       "how": {
-        "navigator": "Répond à ce qu’une session attend de toi, une question ou un plan, comme tu le ferais : il lit la conversation pour retrouver le cap que tu as fixé et propose la réponse, que tu confirmes (ASK) ou qu’il donne seul (AUTO, jamais sur la sécurité, les secrets, les migrations, la facturation ou les données personnelles). Il s’abstient quand la conversation ne dit pas ce que tu choisirais.",
+        "navigator": "Répond à ce qu’une session attend de toi, une question ou un plan, comme tu le ferais : il lit la conversation pour retrouver le cap que tu as fixé et propose la réponse, que tu confirmes (ASK) ou qu’il donne seul (AUTO, jamais sur la sécurité, les secrets, les migrations, la facturation ou les données personnelles). Il s’abstient quand la conversation ne dit pas ce que tu choisirais. Il décide aussi de ce que devient une remontée qu’une session d’un topic envoie à son pilote : un ticket et une session à elle (toujours proposé, jamais fait seul), la conversation du pilote, ou rien.",
         "mechanic": "Surveille les pull requests de chaque session chat du projet, sans modèle. Quand l’une a besoin de sa session (conflits, check rouge que main ne rate pas aussi, changements demandés, base à intégrer), il envoie à cette session le prompt que prépare son onglet Git, avec la fin du log du job en échec ou les commentaires des reviewers : sur ton accord (ASK) ou seul (AUTO). Un prompt à la fois par session, une fois par état, et seulement à une session au repos.",
         "ground-crew": "Surveille les sessions de chaque topic, sans modèle. Une session dont les tickets sont tous terminés, sans pull request encore ouverte (sans ticket : dont les pull requests sont mergées), est terminée : elle ferme l’onglet, puis arrête les processus qui tournent encore dans son worktree, arrête ses stacks Docker Compose (jamais leurs volumes), supprime le worktree s’il ne reste rien de non poussé et supprime sa branche mergée. Elle ne change jamais un ticket, et ne ferme jamais un pilote seule."
       }
@@ -4992,6 +4992,7 @@
       "cap": "T’attend : {agent} a déjà répondu seul {count} fois cette heure-ci",
       "unread": "T’attend : un résultat n’est pas encore lu",
       "noTicket": "Attend ton accord : sans ticket, rien ne dit qu’aucune autre pull request n’arrive",
+      "ticket": "T’attend : créer un ticket se confirme toujours",
       "active": "T’attend : c’est l’onglet à l’écran",
       "pilot": "Fermer une pilote se confirme toujours"
     },
@@ -5037,13 +5038,14 @@
     "kind": {
       "question": "Questions",
       "plan": "Plans",
+      "report": "Remontées",
       "landed": "Topics terminés",
       "pr": "Pull requests"
     },
     "template": {
       "navigator": {
         "name": "Navigateur",
-        "description": "Tient le cap que tu as fixé : répond aux questions et aux plans d’une session comme tu le ferais, pour que tu confirmes."
+        "description": "Tient le cap que tu as fixé : répond aux questions, plans et remontées des sessions comme tu le ferais, pour que tu confirmes."
       },
       "ground-crew": {
         "name": "Équipe au sol",
@@ -5063,6 +5065,11 @@
       "dismiss": "Écarter",
       "dismissTitle": "Pas ce que je répondrais : la demande reste à moi",
       "approve": "Valider le plan",
+      "report": {
+        "ticket": "Nouveau ticket et session",
+        "pilot": "La confier au pilote",
+        "ignore": "L’ignorer"
+      },
       "revise": "Revoir le plan : {feedback}",
       "land": "Faire atterrir {topic}",
       "finish": "Fermer les sessions terminées de {topic}",
@@ -5647,6 +5654,7 @@
     "openSession": "Nouveau ticket et session",
     "sendToPilot": "Demander à Claude ici",
     "nextStep": "Lancer la suite",
+    "doneAlone": "{agent} : {action}",
     "dismiss": "Ignorer",
     "container": "Où va le ticket",
     "opened": "{key} créé, sa session démarre",

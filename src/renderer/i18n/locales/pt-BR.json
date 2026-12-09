@@ -1687,7 +1687,7 @@
       "restore": "Restaurar o original",
       "restoreConfirm": "Descartar suas edições do Navegador e voltar às instruções originais e ao modelo da sessão?",
       "how": {
-        "navigator": "Responde o que uma sessão espera de você, uma pergunta ou um plano, como você faria: lê a conversa para seguir o rumo que você definiu e propõe a resposta, que você confirma (ASK) ou que ele dá sozinho (AUTO, nunca sobre segurança, segredos, migrações, cobrança ou dados pessoais). Ele se abstém quando a conversa não diz o que você escolheria.",
+        "navigator": "Responde o que uma sessão espera de você, uma pergunta ou um plano, como você faria: lê a conversa para seguir o rumo que você definiu e propõe a resposta, que você confirma (ASK) ou que ele dá sozinho (AUTO, nunca sobre segurança, segredos, migrações, cobrança ou dados pessoais). Ele se abstém quando a conversa não diz o que você escolheria. Também decide o destino de um relato que uma sessão de um tópico envia ao piloto: um ticket e uma sessão própria (sempre proposto, nunca feito sozinho), a conversa do piloto, ou nada.",
         "mechanic": "Vigia as pull requests de cada sessão de chat do projeto, sem modelo. Quando uma precisa da sua sessão (conflitos, um check vermelho que a main não falha também, mudanças pedidas, uma base a trazer), envia à sessão o prompt que a aba Git prepara, com o fim do log do job com falha ou os comentários dos revisores: com sua confirmação (ASK) ou sozinho (AUTO). Um prompt por vez por sessão, uma vez por estado, e só para uma sessão em repouso.",
         "ground-crew": "Vigia as sessões de cada tópico, sem modelo. Uma sessão cujos tickets estão todos concluídos, sem pull request ainda aberta (sem ticket: cujas pull requests foram mescladas), está concluída: fecha a aba, para os processos que ainda rodam no worktree, derruba os stacks Docker Compose (nunca os volumes), remove o worktree se nada ficou sem push e apaga a branch mesclada. Nunca muda um ticket, e nunca fecha um piloto sozinha."
       }
@@ -4992,6 +4992,7 @@
       "cap": "Espera por você: {agent} já respondeu sozinho {count} vezes nesta hora",
       "unread": "Espera por você: há um resultado ainda não lido",
       "noTicket": "Aguarda você: sem ticket, nada garante que outra pull request não virá",
+      "ticket": "Aguarda você: criar um ticket é sempre você quem confirma",
       "active": "Espera por você: é a aba na tela",
       "pilot": "Fechar uma piloto sempre se confirma"
     },
@@ -5037,13 +5038,14 @@
     "kind": {
       "question": "Perguntas",
       "plan": "Planos",
+      "report": "Relatos",
       "landed": "Tópicos concluídos",
       "pr": "Pull requests"
     },
     "template": {
       "navigator": {
         "name": "Navegador",
-        "description": "Mantém o rumo que você definiu: responde às perguntas e planos de uma sessão como você faria, para você confirmar."
+        "description": "Mantém o rumo que você definiu: responde perguntas, planos e relatos das sessões como você faria, para você confirmar."
       },
       "ground-crew": {
         "name": "Equipe de solo",
@@ -5063,6 +5065,11 @@
       "dismiss": "Descartar",
       "dismissTitle": "Não é o que eu responderia: a solicitação continua minha",
       "approve": "Aprovar o plano",
+      "report": {
+        "ticket": "Novo ticket e sessão",
+        "pilot": "Passar ao piloto",
+        "ignore": "Ignorar"
+      },
       "revise": "Revisar o plano: {feedback}",
       "land": "Pousar {topic}",
       "finish": "Fechar as sessões concluídas de {topic}",
@@ -5647,6 +5654,7 @@
     "openSession": "Novo ticket e sessão",
     "sendToPilot": "Perguntar ao Claude aqui",
     "nextStep": "Iniciar o próximo passo",
+    "doneAlone": "{agent}: {action}",
     "dismiss": "Ignorar",
     "container": "Onde o ticket vai",
     "opened": "{key} criado, sua sessão está começando",

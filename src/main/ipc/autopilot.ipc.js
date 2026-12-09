@@ -39,6 +39,10 @@ function registerAutopilotHandlers() {
   ipcMain.handle('autopilot:crew-waiting', guard((args) => autopilot.crewWaiting(args)));
   ipcMain.handle('autopilot:confirm', guard(({ requestId }) => autopilot.confirm(requestId)));
   ipcMain.handle('autopilot:dismiss', guard(({ requestId }) => autopilot.dismiss(requestId)));
+  // A topic's report to its pilot (renderer PilotReports): the Navigator
+  // proposes on it, and hears back what became of it.
+  ipcMain.handle('autopilot:report-raised', guard((args) => autopilot.onReport(args)));
+  ipcMain.handle('autopilot:report-settled', guard((args) => autopilot.reportSettled(args)));
 }
 
 module.exports = { registerAutopilotHandlers };

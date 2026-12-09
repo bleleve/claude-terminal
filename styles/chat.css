@@ -7308,6 +7308,11 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   min-width: 0;
 }
 
+/* The Navigator's proposal for the report, on top of it (chat/autopilotSuggestion). */
+.pilot-report-autopilot {
+  margin-bottom: 4px;
+}
+
 .pilot-report-head {
   color: var(--text-muted);
   font-size: var(--font-xs);

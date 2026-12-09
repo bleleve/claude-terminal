@@ -134,6 +134,7 @@ function deliver({ tabId, report } = {}) {
   }
   updateTerminal(targetId, { pilotReports: [...(target?.pilotReports || []), entry].slice(-MAX_REPORTS) });
   save();
+  raise(targetId, entry);
   try {
     require('../ui/components/Toast').showToast({
       type: 'info',
@@ -165,13 +166,66 @@ function find(id, reportId) {
   return reportsOf(id).find((r) => r.id === reportId) || null;
 }
 
-/** Drop a report from a tab, dealt with or dismissed. */
-function remove(id, reportId) {
+/**
+ * Drop a report from a tab, dealt with or dismissed, and tell the Autopilot
+ * what became of it: its Navigator may have proposed something else, and
+ * that is how its accuracy is counted.
+ * @param {'ticket'|'pilot'|'ignore'} [decision] what the user (or the agent) did with it
+ */
+function remove(id, reportId, decision = 'ignore') {
   const list = reportsOf(id);
   if (!list.some((r) => r.id === reportId)) return false;
   terminals().updateTerminal(id, { pilotReports: list.filter((r) => r.id !== reportId) });
   save();
+  try { api()?.autopilot?.reportSettled?.({ requestId: `report:${reportId}`, decision }); } catch (e) { /* no Autopilot */ }
   return true;
+}
+
+/**
+ * Hand a new report to the Autopilot: the Navigator, if it takes reports in
+ * the pilot's project, proposes what becomes of it (or does it, in AUTO).
+ */
+function raise(id, entry) {
+  const td = terminals().getTerminal(id);
+  const projectId = td?.parentProjectId || td?.project?.id || null;
+  if (!projectId || !td?.tabId) return;
+  try {
+    api()?.autopilot?.reportRaised?.({
+      projectId,
+      tabId: td.tabId,
+      cwd: td.cwd || td.project?.path || null,
+      canTicket: !!entry.from.connectionId,
+      report: { id: entry.id, kind: entry.kind, title: entry.title, details: entry.details, head: entry.head, from: { name: entry.from.name, ticket: entry.from.ticket } },
+    });
+  } catch (e) { /* no Autopilot */ }
+}
+
+/** Do with a report what the Navigator decided, on Confirm or alone. */
+async function applyDecision({ tabId, reportId, decision, by = null, agent = null, template = null } = {}) {
+  const found = terminals().getTerminalByTabId(tabId);
+  const entry = found ? find(found.id, reportId) : null;
+  if (!entry) return false;
+  // Done alone: the card goes, so say who did what with it.
+  if (by === 'auto') {
+    try {
+      const name = agent || (template ? t(`autopilot.template.${template}.name`) : t('autopilot.agent'));
+      require('../ui/components/Toast').showToast({ type: 'info', title: t('pilotReports.doneAlone', { agent: name, action: t(`autopilot.proposal.report.${decision}`) }), message: entry.title || entry.details.split('\n')[0].slice(0, 120) });
+    } catch (e) { /* no toast host */ }
+  }
+  try {
+    if (decision === 'pilot') return sendToPilot(found.id, reportId);
+    if (decision === 'ignore') return remove(found.id, reportId, 'ignore');
+    if (decision === 'ticket') {
+      // The container picked on the card, else the tracker's first.
+      const picked = document.querySelector(`.pilot-report[data-id="${String(reportId).replace(/["\\]/g, '\\$&')}"] .pilot-report-container`)?.value;
+      const containerId = picked || (await containersFor(entry.from.connectionId))[0]?.id || null;
+      await openSession(found.id, reportId, { containerId });
+      return true;
+    }
+  } catch (err) {
+    try { require('../ui/components/Toast').showToast({ type: 'error', message: t('pilotReports.failed', { error: err.message }) }); } catch (e) { /* no toast host */ }
+  }
+  return false;
 }
 
 /** What the pilot is told when the user hands it a report. In English, like every prompt the app writes. */
@@ -206,7 +260,7 @@ function sendToPilot(id, reportId) {
   if (!entry || !td?.tabId) throw new Error(t('pilotReports.gone'));
   const res = TM().sendToTab(td.tabId, messageFor(entry));
   if (!res?.ok) throw new Error(res?.error || t('pilotReports.gone'));
-  remove(id, reportId);
+  remove(id, reportId, 'pilot');
   return true;
 }
 
@@ -244,7 +298,7 @@ async function openSession(id, reportId, { containerId = null } = {}) {
     ref: created.issue.ref,
     issue: created.issue,
   });
-  remove(id, reportId);
+  remove(id, reportId, 'ticket');
   return { issue: created.issue, ...launched };
 }
 
@@ -263,6 +317,8 @@ function init() {
   chat.onPilotReport((data) => {
     try { deliver(data); } catch (e) { console.error('[PilotReports] delivery failed:', e); }
   });
+  // What the Navigator decided for a report, on the user's Confirm or alone.
+  api()?.autopilot?.onApplyReport?.((data) => { applyDecision(data); });
 }
 
-module.exports = { init, childOf, answerFor, deliver, show, reportsOf, remove, messageFor, sendToPilot, containersFor, openSession, _reset: () => { _wired = false; } };
+module.exports = { init, childOf, answerFor, deliver, show, reportsOf, remove, raise, applyDecision, messageFor, sendToPilot, containersFor, openSession, _reset: () => { _wired = false; } };

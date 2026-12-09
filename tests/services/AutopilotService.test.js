@@ -418,3 +418,67 @@ describe('real agents: instructions and model read from a file', () => {
     expect(A.packFor(service.store, 'p1')).toHaveLength(before);
   });
 });
+
+describe("a topic's report to its pilot", () => {
+  const report = { id: 'rep-1', kind: 'report', title: 'Stable moved by hand', details: 'Seen while checking #482.', from: { name: 'ENG-312', ticket: 'ENG-312' } };
+  const raise = (s, extra = {}) => s.onReport({ projectId: 'p1', tabId: 'tab-pilot', cwd: '/repo', report, canTicket: true, ...extra });
+  const applied = () => sent.filter(([c]) => c === 'autopilot-apply-report').map(([, p]) => p);
+  const withAnswer = (answer) => { service.destroy(); service = makeService({ answer }); service.setAgentEnabled({ agentId: 'navigator', enabled: true }); };
+
+  test('nothing without a Navigator on; with one, it reads the pilot\'s conversation and proposes', async () => {
+    expect(raise(service)).toEqual({ success: true, requestId: null });
+    withAnswer({ decision: 'pilot', gate: 'none', reason: 'The pilot owns the release plan' });
+    chat.sessions = new Map([['chat-9', { tabId: 'tab-pilot', cwd: '/repo', accountId: 'acc-2', sdkSessionId: 'cli-9' }]]);
+    expect(raise(service)).toEqual({ success: true, requestId: 'report:rep-1' });
+    await flush();
+    const call = chat.runSinglePrompt.mock.calls[0][0];
+    expect(call.prompt).toMatch(/Stable moved by hand/);
+    expect(call.accountId).toBe('acc-2');
+    const p = service.state().proposals.find((x) => x.requestId === 'report:rep-1');
+    expect(p).toMatchObject({ kind: 'report', status: 'ready', proposal: { decision: 'pilot' }, tabId: 'tab-pilot', reportId: 'rep-1' });
+  });
+
+  test('ASK: Confirm has the renderer apply it, which reports back; that counts as taken as proposed', async () => {
+    withAnswer({ decision: 'pilot', gate: 'none', reason: 'r' });
+    raise(service);
+    await flush();
+    expect(service.confirm('report:rep-1')).toEqual({ success: true });
+    expect(applied()).toEqual([expect.objectContaining({ requestId: 'report:rep-1', tabId: 'tab-pilot', reportId: 'rep-1', decision: 'pilot', by: 'confirm' })]);
+    service.reportSettled({ requestId: 'report:rep-1', decision: 'pilot' });
+    expect(service.store.stats['p1:navigator']).toMatchObject({ proposed: 1, acceptedUnchanged: 1 });
+    expect(service.state().proposals).toEqual([]);
+  });
+
+  test('the user doing something else with it counts against the agent', async () => {
+    withAnswer({ decision: 'ignore', gate: 'none', reason: 'r' });
+    raise(service);
+    await flush();
+    service.reportSettled({ requestId: 'report:rep-1', decision: 'ticket' });
+    expect(service.store.stats['p1:navigator']).toMatchObject({ proposed: 1, rejected: 1 });
+  });
+
+  test('AUTO: handed to the pilot or set aside alone; a ticket is only ever proposed', async () => {
+    withAnswer({ decision: 'pilot', gate: 'none', reason: 'r' });
+    service.setAgentMode({ agentId: 'navigator', mode: 'auto' });
+    raise(service);
+    await flush();
+    expect(applied()).toEqual([expect.objectContaining({ decision: 'pilot', by: 'auto' })]);
+    expect(service.store.log.at(-1)).toMatchObject({ kind: 'report', agentId: 'navigator' });
+
+    withAnswer({ decision: 'ticket', gate: 'none', reason: 'r' });
+    service.setAgentMode({ agentId: 'navigator', mode: 'auto' });
+    raise(service, { report: { ...report, id: 'rep-2' } });
+    await flush();
+    expect(applied()).toEqual([]);
+    expect(service.state().proposals.find((x) => x.requestId === 'report:rep-2')).toMatchObject({ status: 'ready', held: { reason: 'ticket' } });
+  });
+
+  test('a report dealt with while the agent thought gets no proposal', async () => {
+    withAnswer({ decision: 'pilot', gate: 'none', reason: 'r' });
+    raise(service);
+    service.reportSettled({ requestId: 'report:rep-1', decision: 'ignore' });
+    await flush();
+    expect(service.state().proposals).toEqual([]);
+    expect(applied()).toEqual([]);
+  });
+});

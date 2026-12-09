@@ -215,3 +215,25 @@ describe('a pilot holding reports waits on the user', () => {
     expect(sessionMove({ ...pilot, pilotReports: [] }).column).toBe('resting');
   });
 });
+
+describe('the Navigator and the reports', () => {
+  test('a new report is raised to it; whatever becomes of a report is said back, with what was done', () => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    expect(api.autopilot.reportRaised).toHaveBeenCalledWith(expect.objectContaining({ tabId: expect.any(String), report: expect.objectContaining({ id: entry.id, title: REPORT.title }) }));
+    Reports.remove(1, entry.id);
+    expect(api.autopilot.reportSettled).toHaveBeenCalledWith({ requestId: `report:${entry.id}`, decision: 'ignore' });
+  });
+
+  test('its decision is applied: handed to the pilot, or set aside', async () => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+    const a = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
+    const b = Reports.deliver({ tabId: 't-12', report: { ...REPORT, title: 'Other' } }).entry;
+    const pilotTab = getTerminal(1).tabId;
+    expect(await Reports.applyDecision({ tabId: pilotTab, reportId: a.id, decision: 'pilot' })).toBe(true);
+    expect(TM.sendToTab).toHaveBeenCalled();
+    expect(api.autopilot.reportSettled).toHaveBeenLastCalledWith({ requestId: `report:${a.id}`, decision: 'pilot' });
+    expect(await Reports.applyDecision({ tabId: pilotTab, reportId: b.id, decision: 'ignore' })).toBe(true);
+    expect(Reports.reportsOf(1)).toEqual([]);
+  });
+});
