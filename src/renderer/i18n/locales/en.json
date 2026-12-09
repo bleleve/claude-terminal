@@ -5714,6 +5714,7 @@
     "headPr": "{session} tried a second pull request, refused. What should the pilot do with it?",
     "headDone": "{session} says its work landed. What should the pilot do next?",
     "branch": "Its changes may be on {branch}",
+    "held": "Goes to Claude here once you have answered the open prompt",
     "openSession": "New ticket and session",
     "sendToPilot": "Ask Claude here",
     "nextStep": "Start the next step",

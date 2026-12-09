@@ -536,3 +536,133 @@ describe('the Navigator and the reports', () => {
     expect(api.autopilot.reportSettled).toHaveBeenLastCalledWith({ requestId: `report:${entry.id}`, decision: 'ticket' });
   });
 });
+
+describe('a pilot waiting on the user gets nothing in its conversation until it has its answer', () => {
+  const { updateTerminal } = require('../../src/renderer/state/terminals.state');
+  const { sessionMove } = require('../../src/renderer/services/dashboard/moves');
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const ACTION = { requestId: 'perm-1', tool: 'mcp__claude-terminal__request_user_action', since: Date.now() };
+
+  beforeEach(() => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+  });
+
+  test('a report handed over is held on its card, the decision said at once; it goes once the prompt is settled', () => {
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    updateTerminal(1, { pendingPermission: ACTION });
+
+    expect(Reports.sendToPilot(1, entry.id)).toBe(true);
+    expect(TM.sendToTab).not.toHaveBeenCalled();
+    expect(getTerminal(1).pilotReports).toEqual([{ ...entry, held: true }]);
+    expect(api.autopilot.reportSettled).toHaveBeenCalledWith({ requestId: `report:${entry.id}`, decision: 'pilot' });
+    // Decided: it asks nothing more of the user, on the board or anywhere.
+    expect(sessionMove({ ...getTerminal(1), pendingPermission: null }).column).toBe('resting');
+
+    // Still waiting: still held.
+    Reports.releaseHeld();
+    expect(TM.sendToTab).not.toHaveBeenCalled();
+
+    updateTerminal(1, { pendingPermission: null });
+    Reports.releaseHeld();
+    expect(TM.sendToTab).toHaveBeenCalledTimes(1);
+    const [tabId, text, opts] = TM.sendToTab.mock.calls[0];
+    expect(tabId).toBe('t-pilot');
+    expect(text).toContain('found work outside its own');
+    expect(opts).toEqual({ background: true });
+    expect(getTerminal(1).pilotReports).toEqual([]);
+    // Said once, when it was decided, not again when it went.
+    expect(api.autopilot.reportSettled).toHaveBeenCalledTimes(1);
+  });
+
+  test('the Navigator\'s decision waits the same way', async () => {
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    updateTerminal(1, { pendingPermission: { ...ACTION, tool: 'AskUserQuestion' } });
+    expect(await Reports.applyDecision({ tabId: 't-pilot', reportId: entry.id, decision: 'pilot', by: 'auto' })).toBe(true);
+    expect(TM.sendToTab).not.toHaveBeenCalled();
+    expect(Reports.reportsOf(1)[0].held).toBe(true);
+  });
+
+  test('once wired, the prompt settling is what sends it', async () => {
+    Reports.init();
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    updateTerminal(1, { pendingPermission: ACTION });
+    Reports.sendToPilot(1, entry.id);
+    await flush();
+    expect(TM.sendToTab).not.toHaveBeenCalled();
+
+    updateTerminal(1, { pendingPermission: null });
+    await flush();
+    expect(TM.sendToTab).toHaveBeenCalledTimes(1);
+    expect(Reports.reportsOf(1)).toEqual([]);
+  });
+
+  test('done: held for the pilot rather than sent, never put to the Navigator, then sent', () => {
+    updateTerminal(1, { pendingPermission: ACTION });
+    const res = Reports.deliver({ tabId: 't-relaunched', report: { kind: 'done', title: 'Export is live', details: 'PR merged, release green' } });
+    expect(res).toMatchObject({ targetId: 1, held: true });
+    expect(res.sent).toBeUndefined();
+    expect(TM.sendToTab).not.toHaveBeenCalled();
+    expect(getTerminal(1).pilotReports).toEqual([{ ...res.entry, held: true }]);
+    // The decision was never the Navigator's to take: the handoff is automatic.
+    expect(api.autopilot.reportRaised).not.toHaveBeenCalled();
+    expect(showToast.mock.calls[0][0].title).toBe('ENG-6765 landed: Checkout plan takes the next step');
+
+    updateTerminal(1, { pendingPermission: null });
+    Reports.releaseHeld();
+    expect(TM.sendToTab.mock.calls[0][1]).toContain('reports that its work landed');
+    expect(getTerminal(1).pilotReports).toEqual([]);
+  });
+
+  test('several go as one message, in the order they came; a send that fails keeps them all held', () => {
+    const a = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
+    const b = Reports.deliver({ tabId: 't-12', report: { ...REPORT, title: 'Second finding' } }).entry;
+    updateTerminal(1, { pendingPermission: ACTION });
+    Reports.sendToPilot(1, a.id);
+    Reports.sendToPilot(1, b.id);
+    updateTerminal(1, { pendingPermission: null });
+
+    TM.sendToTab.mockReturnValueOnce({ ok: false, error: 'Chat view not ready yet' });
+    Reports.releaseHeld();
+    expect(TM.sendToTab).toHaveBeenCalledTimes(1);
+    expect(Reports.reportsOf(1).map((r) => [r.id, r.held])).toEqual([[a.id, true], [b.id, true]]);
+
+    // One send: a second one into a chat tab still busy with the first is lost.
+    Reports.releaseHeld();
+    expect(TM.sendToTab).toHaveBeenCalledTimes(2);
+    const text = TM.sendToTab.mock.calls[1][1];
+    expect(text.indexOf(`**${REPORT.title}**`)).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('**Second finding**')).toBeGreaterThan(text.indexOf(`**${REPORT.title}**`));
+    expect(Reports.reportsOf(1)).toEqual([]);
+  });
+
+  test('its card says it waits and offers only to drop it, which sends nothing', async () => {
+    const { autopilotState } = require('../../src/renderer/state/autopilot.state');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const cards = createPilotReports({ hostEl: host, getTerminalId: () => 1 });
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    autopilotState.set({ proposals: { [`report:${entry.id}`]: {
+      requestId: `report:${entry.id}`, agentId: 'navigator', template: 'navigator', kind: 'report', status: 'ready', proposal: { decision: 'pilot' },
+    } } });
+    updateTerminal(1, { pendingPermission: ACTION });
+    Reports.sendToPilot(1, entry.id);
+    await flush();
+
+    const card = host.querySelector(`[data-id="${entry.id}"]`);
+    expect(card.dataset.held).toBe('true');
+    expect(card.querySelector('.pilot-report-held').textContent).toBe('Goes to Claude here once you have answered the open prompt');
+    expect(card.querySelector('[data-act="send"]')).toBeNull();
+    expect(card.querySelector('[data-act="session"]')).toBeNull();
+    expect(card.querySelector('.pilot-report-autopilot')).toBeNull();
+
+    card.querySelector('[data-act="dismiss"]').click();
+    await flush();
+    expect(host.hidden).toBe(true);
+    updateTerminal(1, { pendingPermission: null });
+    Reports.releaseHeld();
+    expect(TM.sendToTab).not.toHaveBeenCalled();
+
+    autopilotState.set({ proposals: {} });
+    cards.destroy();
+  });
+});

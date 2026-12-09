@@ -2017,7 +2017,8 @@ class TerminalManager extends BaseComponent {
       const td = terminals.get(this._resolveTabId(tab.dataset.id));
       const unseen = !!td?.unseenResultAt;
       if (tab.classList.contains('unseen-result') !== unseen) tab.classList.toggle('unseen-result', unseen);
-      const reports = Array.isArray(td?.pilotReports) && td.pilotReports.length > 0;
+      // A held report (decided, waiting for the pilot to be free) asks nothing of the user.
+      const reports = Array.isArray(td?.pilotReports) && td.pilotReports.some((r) => !r?.held);
       if (tab.classList.contains('has-reports') !== reports) tab.classList.toggle('has-reports', reports);
       this._markWait(tab, td);
     }

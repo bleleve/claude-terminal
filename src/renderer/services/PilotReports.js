@@ -24,6 +24,15 @@
  *
  * A report whose pilot left meanwhile stays on the session that made it, as a
  * card, where the user still meets it.
+ *
+ * Nothing goes into a pilot's conversation while it waits on the user (a
+ * question, a plan, an action, a permission: `pendingPermission`). A message
+ * sent then sat queued under the open prompt and reached Claude together with
+ * the user's answer, so the session took up a report it had not asked for in
+ * the middle of what it had asked. The message is held on its card instead
+ * (`held`), and goes once the prompt is settled, as the Mechanic already waits
+ * (AutopilotCrew `isBusy`). Held on the card, it is saved with the tab and
+ * survives a restart.
  */
 
 'use strict';
@@ -87,6 +96,9 @@ function save() {
   try { require('./TerminalSessionService').saveTerminalSessions(); } catch (e) { /* saved with the next change */ }
 }
 
+/** A tab whose session waits on the user: an open prompt nobody has answered. */
+const waitsOnUser = (td) => !!td?.pendingPermission;
+
 /**
  * A report from main, filed on the pilot of the session that made it.
  * @returns {{ targetId: any, entry: Object }|null}
@@ -124,10 +136,16 @@ function deliver({ tabId, report } = {}) {
     save();
   }
   // The handoff: a session whose work landed tells its pilot, which carries
-  // on with the topic at once (queued behind its turn if it is working).
+  // on with the topic at once (queued behind its turn if it is working), or
+  // once the user has answered it (held on its card until then).
   if (entry.kind === 'done' && child && target?.tabId) {
-    const res = TM().sendToTab(target.tabId, messageFor(entry), { background: true });
-    if (res?.ok) {
+    const held = waitsOnUser(target);
+    const res = held ? null : TM().sendToTab(target.tabId, messageFor(entry), { background: true });
+    if (held) {
+      updateTerminal(targetId, { pilotReports: [...(target.pilotReports || []), { ...entry, held: true }].slice(-MAX_REPORTS) });
+      save();
+    }
+    if (held || res?.ok) {
       try {
         require('../ui/components/Toast').showToast({
           type: 'info',
@@ -137,7 +155,7 @@ function deliver({ tabId, report } = {}) {
           onAction: () => show(targetId),
         });
       } catch (e) { /* the pilot has the message all the same */ }
-      return { targetId, entry, sent: true };
+      return held ? { targetId, entry, held: true } : { targetId, entry, sent: true };
     }
   }
   updateTerminal(targetId, { pilotReports: [...(target?.pilotReports || []), entry].slice(-MAX_REPORTS) });
@@ -182,13 +200,23 @@ function find(id, reportId) {
  * @param {'ticket'|'pilot'|'ignore'} [decision] what the user (or the agent) did with it
  */
 function remove(id, reportId, decision = 'ignore') {
+  if (!drop(id, reportId)) return false;
+  settled(reportId, decision);
+  return true;
+}
+
+/** Drop a report from a tab, saying nothing to the Autopilot. */
+function drop(id, reportId) {
   const list = reportsOf(id);
   if (!list.some((r) => r.id === reportId)) return false;
   _targets.delete(reportId);
   terminals().updateTerminal(id, { pilotReports: list.filter((r) => r.id !== reportId) });
   save();
-  try { api()?.autopilot?.reportSettled?.({ requestId: `report:${reportId}`, decision }); } catch (e) { /* no Autopilot */ }
   return true;
+}
+
+function settled(reportId, decision) {
+  try { api()?.autopilot?.reportSettled?.({ requestId: `report:${reportId}`, decision }); } catch (e) { /* no Autopilot */ }
 }
 
 /**
@@ -279,15 +307,58 @@ function messageFor(entry, { ticket = true } = {}) {
   return lines.join('\n');
 }
 
-/** Hand a report to Claude in the pilot's conversation (queued if it is working), which asks the user what to do. */
+/**
+ * Hand a report to Claude in the pilot's conversation (queued if it is
+ * working), which asks the user what to do. While the pilot waits on the user
+ * the report is held on its card and goes once the prompt is settled
+ * (releaseHeld); the decision is taken all the same, and said so to the
+ * Autopilot at once.
+ */
 function sendToPilot(id, reportId) {
   const entry = find(id, reportId);
   const td = terminals().getTerminal(id);
   if (!entry || !td?.tabId) throw new Error(t('pilotReports.gone'));
+  if (entry.held) return true;
+  if (waitsOnUser(td)) {
+    terminals().updateTerminal(id, { pilotReports: reportsOf(id).map((r) => (r.id === reportId ? { ...r, held: true } : r)) });
+    save();
+    settled(reportId, 'pilot');
+    return true;
+  }
   const res = TM().sendToTab(td.tabId, messageFor(entry, { ticket: offersTicket(entry) }));
   if (!res?.ok) throw new Error(res?.error || t('pilotReports.gone'));
   remove(id, reportId, 'pilot');
   return true;
+}
+
+let releasing = false;
+
+/**
+ * Send the held reports of every pilot that no longer waits on the user, as
+ * one message in the order they came: a second send into a chat tab while
+ * its composer is still busy with the first is dropped without a word
+ * (ChatView `sendLock`), and sendToTab answers ok all the same. In the
+ * background: the user may be anywhere by then. A send that fails (the chat
+ * view not mounted yet, after a restart) leaves them held for the next change
+ * of the tabs.
+ */
+function releaseHeld() {
+  if (releasing) return;
+  releasing = true;
+  try {
+    for (const [id, td] of terminals().terminalsState.get().terminals) {
+      if (!td?.tabId || waitsOnUser(td)) continue;
+      const held = reportsOf(id).filter((r) => r.held);
+      if (!held.length) continue;
+      const res = TM().sendToTab(td.tabId, held.map((entry) => messageFor(entry, { ticket: offersTicket(entry) })).join('\n\n---\n\n'), { background: true });
+      if (!res?.ok) continue;
+      for (const entry of held) drop(id, entry.id);
+    }
+  } catch (e) {
+    console.error('[PilotReports] sending held reports failed:', e);
+  } finally {
+    releasing = false;
+  }
 }
 
 /**
@@ -491,6 +562,7 @@ async function openSession(id, reportId, { containerId: picked = null } = {}) {
 }
 
 let _wired = false;
+let _unsubscribe = null;
 
 /** Answer main's questions and take its reports. */
 function init() {
@@ -507,10 +579,20 @@ function init() {
   });
   // What the Navigator decided for a report, on the user's Confirm or alone.
   api()?.autopilot?.onApplyReport?.((data) => { applyDecision(data); });
+  // A pilot's prompt settled: what was held for it goes.
+  _unsubscribe = terminals().terminalsState.subscribe(releaseHeld);
+}
+
+function _reset() {
+  _wired = false;
+  _targets.clear();
+  _busy.clear();
+  _unsubscribe?.();
+  _unsubscribe = null;
 }
 
 module.exports = {
-  init, childOf, answerFor, deliver, show, reportsOf, remove, raise, applyDecision, messageFor, sendToPilot, openSession,
+  init, childOf, answerFor, deliver, show, reportsOf, remove, raise, applyDecision, messageFor, sendToPilot, releaseHeld, openSession,
   targetFor, offersTicket, stepOf, onChange,
-  _reset: () => { _wired = false; _targets.clear(); _busy.clear(); },
+  _reset,
 };

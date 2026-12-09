@@ -7385,6 +7385,13 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   font-family: var(--font-mono, monospace);
 }
 
+/* Handed to Claude here, waiting for the open prompt to be answered. */
+.pilot-report-held {
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+  font-style: italic;
+}
+
 .pilot-report-actions {
   display: flex;
   flex: none;
