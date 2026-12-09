@@ -180,10 +180,10 @@ describe('the agents journal', () => {
   const Aut = require('../../src/shared/autopilot');
 
   test('one line per thing an agent looked at or did, newest first, leading back to its session', () => {
-    setTabs([[1, tab({ name: 'XCP-6588', tabId: 'tab-88' })]]);
+    setTabs([[1, tab({ name: 'ENG-6588', tabId: 'tab-88' })]]);
     const store = Aut.emptyStore();
     Aut.journalAdd(store, { projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'question', event: 'proposed', proposal: { decision: 'answer', answers: { Shape: 'Tab' } }, subject: 'Which shape?', tabId: 'tab-88' }, 1000);
-    Aut.journalAdd(store, { projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'waiting', proposal: { code: 'conflicts', session: 'XCP-6588', pr: { number: 160 } }, subject: '#160 Crew' }, 2000);
+    Aut.journalAdd(store, { projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'waiting', proposal: { code: 'conflicts', session: 'ENG-6588', pr: { number: 160 } }, subject: '#160 Crew' }, 2000);
     Aut.journalAdd(store, { projectId: 'p2', agentId: 'navigator', template: 'navigator', kind: 'plan', event: 'handled', subject: 'Elsewhere' }, 3000);
     document.body.innerHTML = `<div id="j">${Journal.journalHtml(store, { projectId: 'p1', now: 5000 })}</div>`;
     const rows = [...document.querySelectorAll('.ap-journal-row')];
@@ -192,7 +192,7 @@ describe('the agents journal', () => {
     expect(rows[0].textContent).toContain('once the session rests');
     expect(rows[1].textContent).toContain('proposes');
     expect(rows[1].textContent).toContain('Tab');
-    expect(rows[1].querySelector('.ap-journal-open').textContent).toBe('XCP-6588');
+    expect(rows[1].querySelector('.ap-journal-open').textContent).toBe('ENG-6588');
     // Every project when none is given.
     document.body.innerHTML = Journal.journalHtml(store, { now: 5000 });
     expect(document.querySelectorAll('.ap-journal-row')).toHaveLength(3);

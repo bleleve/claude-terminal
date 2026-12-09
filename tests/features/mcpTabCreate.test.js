@@ -61,10 +61,10 @@ describe('the topic of a spawned session (topics.topicForSpawn)', () => {
 describe('the renderer step (features/mcpTabCreate.js)', () => {
   test("a chat session's spawn joins its topic, named, started, in the background", async () => {
     const { deps, TerminalManager } = fakeTerminals([pilot()]);
-    const res = await createTabForMcp({ projectId: 'p1', mode: 'chat', name: 'XCP-6595 relaunch', prompt: 'Pick up XCP-6595', callerTabId: 'tab-pilot' }, deps);
+    const res = await createTabForMcp({ projectId: 'p1', mode: 'chat', name: 'ENG-6595 relaunch', prompt: 'Pick up ENG-6595', callerTabId: 'tab-pilot' }, deps);
     expect(TerminalManager.createTerminal).toHaveBeenCalledWith(project, {
       mode: 'chat', runClaude: true, skipPermissions: false, background: true,
-      name: 'XCP-6595 relaunch', nameCustom: true, initialPrompt: 'Pick up XCP-6595', topic: EVALS,
+      name: 'ENG-6595 relaunch', nameCustom: true, initialPrompt: 'Pick up ENG-6595', topic: EVALS,
     });
     expect(res).toEqual({ ok: true, tabId: 'tab-100', mode: 'chat', projectId: 'p1', skipPermissions: false, topic: 'Evals' });
   });

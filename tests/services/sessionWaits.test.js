@@ -19,7 +19,7 @@ const projects = require('../../src/renderer/state/projects.state');
 const project = { id: 'p1', name: 'acme', path: '/code/acme' };
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
 const ahead = (ms) => new Date(Date.now() + ms).toISOString();
-const wait = (extra = {}) => ({ cliSessionId: 'conv-1', at: ahead(86400e3), reason: 'window closes', prompt: 'Review v2 by hand.', auto: false, projectId: 'p1', cwd: '/code/acme', title: 'XCP-7226', setBy: 'session', dueAt: null, ...extra });
+const wait = (extra = {}) => ({ cliSessionId: 'conv-1', at: ahead(86400e3), reason: 'window closes', prompt: 'Review v2 by hand.', auto: false, projectId: 'p1', cwd: '/code/acme', title: 'ENG-7226', setBy: 'session', dueAt: null, ...extra });
 
 let bridge;
 let notify;
@@ -29,7 +29,7 @@ beforeEach(() => {
   Waits._resetForTests();
   projects.projectsState.set({ projects: [project], folders: [], rootOrder: [] });
   terminalsState.set({ terminals: new Map([
-    [1, { project, mode: 'chat', name: 'XCP-7226', tabId: 't-1', status: 'ready', claudeSessionId: 'conv-1', chatView: {} }],
+    [1, { project, mode: 'chat', name: 'ENG-7226', tabId: 't-1', status: 'ready', claudeSessionId: 'conv-1', chatView: {} }],
     [2, { project, mode: 'chat', name: 'Other', tabId: 't-2', status: 'ready', claudeSessionId: 'conv-2', chatView: {} }],
     [3, { project, mode: 'terminal', name: 'Shell', tabId: 't-3', status: 'ready', claudeSessionId: 'conv-1' }],
   ]) });
@@ -59,7 +59,7 @@ describe('a wait on the tabs of its conversation', () => {
     Waits.setWaits([wait({ title: '' })]);
     Waits.apply();
     expect(bridge.update).toHaveBeenCalledTimes(1);
-    expect(bridge.update).toHaveBeenCalledWith('conv-1', { title: 'XCP-7226' });
+    expect(bridge.update).toHaveBeenCalledWith('conv-1', { title: 'ENG-7226' });
   });
 
   test('a conversation resumed under a new id takes its wait along', () => {
@@ -112,7 +112,7 @@ describe('bringing a due conversation back', () => {
     expect(TM.sendToTab).toHaveBeenCalledWith('t-1', 'Review v2 by hand.', { background: true });
     expect(TM.resumeSession).not.toHaveBeenCalled();
     expect(bridge.clear).toHaveBeenCalledWith('conv-1');
-    expect(notify).toHaveBeenCalledWith('done', expect.stringContaining('XCP-7226'), 'window closes', 1);
+    expect(notify).toHaveBeenCalledWith('done', expect.stringContaining('ENG-7226'), 'window closes', 1);
   });
 
   test('waiting on the user: a closed conversation is reopened in the background, as a chat, and nothing is sent', async () => {
@@ -121,15 +121,15 @@ describe('bringing a due conversation back', () => {
     terminalsState.set({ terminals: map });
     TM.resumeSession.mockImplementation(async () => {
       const next = new Map(terminalsState.get().terminals);
-      next.set(9, { project, mode: 'chat', name: 'XCP-7226', tabId: 't-9', status: 'ready', claudeSessionId: 'conv-1', chatView: {} });
+      next.set(9, { project, mode: 'chat', name: 'ENG-7226', tabId: 't-9', status: 'ready', claudeSessionId: 'conv-1', chatView: {} });
       terminalsState.set({ terminals: next });
       return 9;
     });
     await Waits.bringBack(wait({ at: ago(1000), dueAt: ago(500) }));
-    expect(TM.resumeSession).toHaveBeenCalledWith(project, 'conv-1', { mode: 'chat', background: true, name: 'XCP-7226', nameCustom: true, cwd: '/code/acme' });
+    expect(TM.resumeSession).toHaveBeenCalledWith(project, 'conv-1', { mode: 'chat', background: true, name: 'ENG-7226', nameCustom: true, cwd: '/code/acme' });
     expect(TM.sendToTab).not.toHaveBeenCalled();
     expect(bridge.clear).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith('done', expect.stringContaining('XCP-7226'), 'window closes', 9);
+    expect(notify).toHaveBeenCalledWith('done', expect.stringContaining('ENG-7226'), 'window closes', 9);
   });
 
   test('once per date in a launch, and said even when its project is gone', async () => {

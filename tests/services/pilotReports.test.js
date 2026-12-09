@@ -35,7 +35,7 @@ beforeEach(() => {
     [2, { project, mode: 'chat', name: 'ENG-12 Fix the export', tabId: 't-12', topic, ticketRef: 'linear:ENG-12', ticketConnectionId: 'c1' }],
     [3, { project, mode: 'chat', name: 'Loose', tabId: 't-loose' }],
     // Relaunched after an update, then filed in the topic by hand: no ticket the pilot gave it.
-    [4, { project, mode: 'chat', name: 'XCP-6765', tabId: 't-relaunched', topic }],
+    [4, { project, mode: 'chat', name: 'ENG-6765', tabId: 't-relaunched', topic }],
   ]) });
   TM.pilotOf.mockImplementation((topicId) => (topicId === 'tp1' ? 1 : null));
   api = {
@@ -107,11 +107,11 @@ describe('a report', () => {
     const [tabId, text, opts] = TM.sendToTab.mock.calls[0];
     expect(tabId).toBe('t-pilot');
     expect(opts).toEqual({ background: true });
-    expect(text).toContain('The session "XCP-6765" of this topic reports that its work landed');
+    expect(text).toContain('The session "ENG-6765" of this topic reports that its work landed');
     expect(text).toContain('**B45 is deployed: B15 can start**');
     expect(text).toContain('start what comes next');
     expect(getTerminal(1).pilotReports || []).toEqual([]);
-    expect(showToast.mock.calls[0][0].title).toBe('XCP-6765 landed: Checkout plan takes the next step');
+    expect(showToast.mock.calls[0][0].title).toBe('ENG-6765 landed: Checkout plan takes the next step');
   });
 
   test('done, when the pilot cannot take the message: a card on the pilot instead', () => {
