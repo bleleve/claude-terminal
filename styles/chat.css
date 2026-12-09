@@ -7274,9 +7274,8 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
      something of the user, a finished session hands over the next step. */
   --report-color: var(--warning);
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px 10px;
+  gap: 10px;
   padding: 9px 12px;
   border: 1px solid var(--border-color);
   border-left: 3px solid var(--report-color);
@@ -7300,17 +7299,30 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   color: var(--report-color);
 }
 
+/* Everything right of the icon: the Navigator's proposal on its own line
+   (chat/autopilotSuggestion), then the report and its buttons below it. */
+.pilot-report-main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+/* The report and the user's buttons, which wrap under it when narrow. */
+.pilot-report-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 10px;
+}
+
 .pilot-report-body {
   display: flex;
   flex: 1 1 320px;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-}
-
-/* The Navigator's proposal for the report, on top of it (chat/autopilotSuggestion). */
-.pilot-report-autopilot {
-  margin-bottom: 4px;
 }
 
 .pilot-report-head {

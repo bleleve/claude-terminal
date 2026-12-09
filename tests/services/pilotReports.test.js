@@ -199,6 +199,31 @@ describe('the cards above the pilot\'s composer', () => {
     expect(TM.sendToTab).not.toHaveBeenCalled();
     cards.destroy();
   });
+
+  test('the Navigator\'s proposal has the top line to itself; the user\'s buttons sit under it, beside the report', async () => {
+    const { autopilotState } = require('../../src/renderer/state/autopilot.state');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const cards = createPilotReports({ hostEl: host, getTerminalId: () => 1 });
+    const r = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
+    autopilotState.set({ proposals: { [`report:${r.id}`]: {
+      requestId: `report:${r.id}`, agentId: 'navigator', template: 'navigator', kind: 'report', status: 'ready', proposal: { decision: 'pilot' },
+    } } });
+    await flush();
+
+    const main = host.querySelector(`[data-id="${r.id}"] .pilot-report-main`);
+    expect([...main.children].map((el) => el.className)).toEqual(['pilot-report-autopilot', 'pilot-report-row']);
+    expect(main.querySelector('.pilot-report-autopilot .autopilot-confirm')).not.toBeNull();
+    const row = main.querySelector('.pilot-report-row');
+    expect([...row.children].map((el) => el.className)).toEqual(['pilot-report-body', 'pilot-report-actions']);
+    expect(row.querySelector('[data-act="send"]')).not.toBeNull();
+    expect(row.querySelector('[data-act="dismiss"]')).not.toBeNull();
+    // While the Navigator proposes, its Confirm is the filled button, not ours.
+    expect(row.querySelector('.pilot-report-btn.primary')).toBeNull();
+
+    autopilotState.set({ proposals: {} });
+    cards.destroy();
+  });
 });
 
 describe('a pilot holding reports waits on the user', () => {
