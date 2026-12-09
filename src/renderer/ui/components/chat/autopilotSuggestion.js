@@ -179,7 +179,14 @@ function attachSuggestion(cardEl, requestId) {
       stop();
       return;
     }
-    if (cardEl.classList.contains('resolved')) { dispose(); return; }
+    // Answered elsewhere: the Autopilot's own answer is about to be said
+    // (handledFor), so keep the line, empty, rather than drop it. Answered
+    // here, there is nothing more to say.
+    if (cardEl.classList.contains('resolved')) {
+      if (cardEl.dataset.settledElsewhere) { host.innerHTML = ''; return; }
+      dispose();
+      return;
+    }
     host.innerHTML = suggestionHtml(proposalFor(requestId));
   };
   const onClick = (e) => handleSuggestionClick(e);

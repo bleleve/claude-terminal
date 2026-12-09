@@ -1933,15 +1933,20 @@ class TerminalManager extends BaseComponent {
   }
 
   /**
-   * A session that finished while the user was elsewhere shows it on its own
-   * tab, the way its topic's chip does: its dot becomes a ring until the tab
-   * is seen (unseenResultAt). Only touches a tab whose mark changed.
+   * What a tab says on its own, the way its topic's chip does: a session that
+   * finished while the user was elsewhere has its dot turned to a ring until
+   * the tab is seen (unseenResultAt), and a pilot holding reports its sessions
+   * sent up blinks like a tab waiting on a question until the user deals with
+   * each (pilotReports). Only touches a tab whose mark changed.
    */
   _markUnseenResults() {
     const { terminals } = terminalsState.get();
     for (const tab of document.querySelectorAll('#terminals-tabs .terminal-tab')) {
-      const unseen = !!terminals.get(this._resolveTabId(tab.dataset.id))?.unseenResultAt;
+      const td = terminals.get(this._resolveTabId(tab.dataset.id));
+      const unseen = !!td?.unseenResultAt;
       if (tab.classList.contains('unseen-result') !== unseen) tab.classList.toggle('unseen-result', unseen);
+      const reports = Array.isArray(td?.pilotReports) && td.pilotReports.length > 0;
+      if (tab.classList.contains('has-reports') !== reports) tab.classList.toggle('has-reports', reports);
     }
   }
 

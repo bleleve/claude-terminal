@@ -172,7 +172,10 @@ describe('the cards above the pilot\'s composer', () => {
     await flush();
     expect(host.hidden).toBe(false);
     expect(host.querySelectorAll('.pilot-report')).toHaveLength(2);
-    expect(host.querySelector(`[data-id="${b.id}"]`).classList.contains('refused-pr')).toBe(true);
+    expect(host.querySelector(`[data-id="${b.id}"]`).dataset.kind).toBe('pr');
+    // Who sent it and how, in a few words; the full sentence on hover.
+    expect(host.querySelector(`[data-id="${b.id}"] .pilot-report-head`).textContent).toContain('tried a second pull request, refused');
+    expect(host.querySelector(`[data-id="${b.id}"] .pilot-report-head`).title).toMatch(/What should the pilot do with it/);
     const select = host.querySelector(`[data-id="${a.id}"] .pilot-report-container`);
     expect([...select.options].map((o) => o.value)).toEqual(['team-eng', 'team-ops']);
 
@@ -183,10 +186,32 @@ describe('the cards above the pilot\'s composer', () => {
     expect(api.issueTrackers.createIssue.mock.calls[0][1].containerId).toBe('team-ops');
     expect(host.querySelectorAll('.pilot-report')).toHaveLength(1);
 
+    // "Show more" unfolds the paragraph and does nothing else.
+    const card = host.querySelector(`[data-id="${b.id}"]`);
+    card.querySelector('[data-act="more"]').click();
+    expect(card.classList.contains('expanded')).toBe(true);
+    expect(card.querySelector('[data-act="more"]').textContent).toBe('Show less');
+    expect(host.querySelectorAll('.pilot-report')).toHaveLength(1);
+
     host.querySelector(`[data-id="${b.id}"] [data-act="dismiss"]`).click();
     await flush();
     expect(host.hidden).toBe(true);
     expect(TM.sendToTab).not.toHaveBeenCalled();
     cards.destroy();
+  });
+});
+
+describe('a pilot holding reports waits on the user', () => {
+  const { sessionMove, topicActivity } = require('../../src/renderer/services/dashboard/moves');
+
+  test('on the board, in its chip, until each is dealt with; its own question comes first', () => {
+    const at = Date.now() - 1000;
+    const pilot = { mode: 'chat', status: 'ready', pilotReports: [{ id: 'r1', at }, { id: 'r2', at: at + 10 }] };
+    expect(sessionMove(pilot)).toEqual({ column: 'you', reason: 'report', count: 2, since: at });
+    expect(topicActivity(new Map([[1, pilot]]), [1]).waiting).toBe(1);
+    // Working on something else does not settle a report.
+    expect(sessionMove({ ...pilot, status: 'working' }).reason).toBe('report');
+    expect(sessionMove({ ...pilot, pendingPermission: { tool: 'AskUserQuestion' } }).reason).toBe('question');
+    expect(sessionMove({ ...pilot, pilotReports: [] }).column).toBe('resting');
   });
 });

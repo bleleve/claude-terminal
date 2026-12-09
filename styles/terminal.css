@@ -1330,6 +1330,22 @@ body.has-topic-bar:not(.ct-layout-focus) .terminals-tabs-row.no-topic-open {
   border: 1.5px solid var(--success);
 }
 
+/* A pilot with reports to deal with: the mark of a tab waiting on a question. */
+.terminal-tab.has-reports .status-dot {
+  position: relative;
+  background: var(--info);
+  animation: none;
+}
+
+.terminal-tab.has-reports .status-dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--info);
+  border-radius: 50%;
+  animation: attention-ring 1.6s ease-out infinite;
+}
+
 .terminal-tab.unseen-result:not(.status-working) .status-dot {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--success);

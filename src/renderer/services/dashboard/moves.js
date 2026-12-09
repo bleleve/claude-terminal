@@ -35,7 +35,7 @@ const { isUserActionTool } = require('../../../shared/user-action');
 const COLUMNS = ['you', 'working', 'others', 'resting'];
 
 /** Why a session waits on the user, most pressing first. */
-const SESSION_REASONS = ['error', 'plan', 'question', 'action', 'permission', 'input', 'result'];
+const SESSION_REASONS = ['error', 'plan', 'question', 'report', 'action', 'permission', 'input', 'result'];
 
 /** Why a pull request needs the user, most pressing first; `ready` is a merge. */
 const PR_REASONS = ['conflicts', 'ciFailed', 'changesRequested', 'behind', 'unpushed', 'unpublished', 'noPr', 'ready'];
@@ -74,6 +74,10 @@ function sessionMove(td) {
           : 'permission';
     return { column: 'you', reason, tool: perm.tool || null, title: perm.title || null, since: perm.since || null, requestId: perm.requestId || null };
   }
+  // A pilot's sessions sent it reports (services/PilotReports.js): each waits
+  // for the user to say what becomes of it, whatever the pilot is doing.
+  const reports = Array.isArray(td.pilotReports) ? td.pilotReports : [];
+  if (reports.length) return { column: 'you', reason: 'report', count: reports.length, since: Math.min(...reports.map((r) => r.at || Date.now())) };
   // A CLI tab says it waits (a permission dialog, a question) without saying which.
   if (td.attention === 'input') return { column: 'you', reason: 'input' };
   if (td.status === 'working' || td.status === 'loading') return { column: 'working' };
@@ -154,7 +158,7 @@ function card({ key, topic, title, sessions }, overviewOf) {
   for (const { tabId, td, move } of sessions) {
     if (move.column === 'working') working++;
     if (move.column === 'you') {
-      reasons.push({ kind: 'session', reason: move.reason, tool: move.tool || null, title: move.title || null, since: move.since || null, requestId: move.requestId || null, tabId, tabName: td.name || '' });
+      reasons.push({ kind: 'session', reason: move.reason, tool: move.tool || null, title: move.title || null, since: move.since || null, requestId: move.requestId || null, ...(move.count ? { count: move.count } : {}), tabId, tabName: td.name || '' });
     }
   }
 

@@ -110,6 +110,7 @@ function age(since, now = Date.now()) {
 function reasonText(reason) {
   if (reason.kind === 'session') {
     if (reason.reason === 'permission') return t('dashboard.moves.reason.permission', { tool: reason.tool || '?' });
+    if (reason.reason === 'report') return t('dashboard.moves.reason.report', { count: reason.count || 1 });
     if (reason.reason === 'action' && reason.title) return t('dashboard.moves.reason.actionTitled', { title: reason.title });
     return t(`dashboard.moves.reason.${reason.reason}`);
   }

@@ -8991,6 +8991,18 @@ class ChatView extends BaseComponent {
       );
     } catch (_) {}
     if (!card || card.classList.contains('resolved')) return;
+    // A question answered elsewhere comes with its answers: close the card onto
+    // them, as when the user answers it here. The Autopilot's line, if it was
+    // its answer, stays on top to say who answered (chat/autopilotSuggestion).
+    if (reason === 'answered' && data.answers && card.classList.contains('chat-question-card')) {
+      const strip = card.querySelector(':scope > .chat-autopilot');
+      card.dataset.settledElsewhere = '1';
+      card.classList.add('resolved');
+      card.innerHTML = resolvedQuestionHtml(data.answers);
+      if (strip) card.insertBefore(strip, card.firstChild);
+      setStatus('thinking', t('chat.thinking'));
+      return;
+    }
     markCardStale(card, reason);
     // The SDK carries on after a timeout or an answer; an interrupted turn ends
     // through chat-done, which sets its own status.
