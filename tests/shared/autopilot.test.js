@@ -327,6 +327,15 @@ describe("the Navigator on a topic's reports", () => {
     expect(A.subjectOf('report', input)).toBe('Stable moved by hand');
   });
 
+  test('a session without a ticket is not said to have gone outside one', () => {
+    const loose = { ...input, report: { ...input.report, from: { name: 'Canary pin' } } };
+    const prompt = A.buildPrompt({ agent: { template: 'navigator' }, kind: 'report', input: loose, history: [] });
+    expect(prompt).toMatch(/Its session Canary pin found work outside its own and reported it/);
+    expect(prompt).not.toMatch(/outside its own ticket/);
+    // It can still become a ticket when the app has where to file it.
+    expect(prompt).toMatch(/"ticket"/);
+  });
+
   test('a decision among ticket, pilot and ignore; a ticket only with a tracker', () => {
     expect(A.normalizeProposal('report', input, { decision: 'pilot', gate: 'none', reason: 'r' })).toEqual({ decision: 'pilot', reason: 'r' });
     expect(A.normalizeProposal('report', input, { decision: 'ticket', gate: 'none', reason: 'r' })).toEqual({ decision: 'ticket', reason: 'r' });

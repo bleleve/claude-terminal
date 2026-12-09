@@ -41,6 +41,9 @@ beforeEach(() => {
   api = {
     chat: { onPilotChildQuery: jest.fn(), onPilotReport: jest.fn(), answerPilotChild: jest.fn() },
     issueTrackers: {
+      // One Linear workspace connected, which can file tickets.
+      connections: jest.fn(async () => ({ ok: true, connections: [{ id: 'c1', provider: 'linear', available: true }] })),
+      providers: jest.fn(async () => ({ ok: true, providers: [{ id: 'linear', capabilities: { write: ['state', 'comment', 'create'] } }] })),
       // The workspace has several teams; ENG-12, the reporting session's
       // ticket, is in Ops, which is not the first of them.
       metadata: jest.fn(async () => ({ ok: true, metadata: { containers: [{ id: 'team-eng', name: 'Engineering' }, { id: 'team-ops', name: 'Ops' }] } })),
@@ -350,6 +353,144 @@ describe('the cards above the pilot\'s composer', () => {
   });
 });
 
+describe('where the ticket goes, whatever the session that reported', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const cardsOn = () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const cards = createPilotReports({ hostEl: host, getTerminalId: () => 1 });
+    return { host, done: () => { cards.destroy(); host.remove(); } };
+  };
+  const oneTeam = () => api.issueTrackers.metadata.mockResolvedValue({ ok: true, metadata: { containers: [{ id: 'team-eng', name: 'Engineering' }] } });
+
+  afterEach(() => { require('../../src/renderer/ui/components/ContextMenu').hideContextMenu(); });
+
+  test('a session opened by hand, in a tracker with one team: the ticket goes there, and the card offers it first', async () => {
+    oneTeam();
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+    const { host, done } = cardsOn();
+    const { entry } = Reports.deliver({ tabId: 't-relaunched', report: REPORT });
+    await flush();
+    const button = host.querySelector('[data-act="session"]');
+    expect(button.classList.contains('primary')).toBe(true);
+    // No ticket of its own: the card does not say it went outside one.
+    expect(host.querySelector('.pilot-report-head').textContent).toContain('outside its own work');
+    expect(host.querySelector('.pilot-report-head').title).toBe('From ENG-6765, outside its own work. What should the pilot do with it?');
+    // The Navigator may propose it: nothing is left to ask.
+    expect(api.autopilot.reportRaised.mock.calls[0][0].canTicket).toBe(true);
+
+    button.click();
+    await flush();
+    await flush();
+    expect(api.issueTrackers.getIssue).not.toHaveBeenCalled();
+    expect(api.issueTrackers.createIssue).toHaveBeenCalledWith('c1', { title: REPORT.title, description: 'src/date.js:40\n\nFound by the session "ENG-6765".', containerId: 'team-eng' });
+    expect(TicketSessions.launch.mock.calls[0][0]).toMatchObject({ connectionId: 'c1', ref: 'linear:ENG-20', topic });
+    expect(Reports.reportsOf(1).some((r) => r.id === entry.id)).toBe(false);
+    done();
+  });
+
+  test('several teams and nothing to say which: the user picks one, never the first by default, and the Navigator cannot propose it', async () => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+    const { host, done } = cardsOn();
+    const { entry } = Reports.deliver({ tabId: 't-relaunched', report: REPORT });
+    await flush();
+    expect(api.autopilot.reportRaised.mock.calls[0][0].canTicket).toBe(false);
+    // Confirmed anyway (a proposal from before): nothing is filed in a team picked for the user.
+    expect(await Reports.applyDecision({ tabId: 't-pilot', reportId: entry.id, decision: 'ticket' })).toBe(false);
+    expect(showToast).toHaveBeenLastCalledWith({ type: 'error', message: 'Could not do it: Choose where the ticket goes from the card\'s button' });
+
+    host.querySelector('[data-act="session"]').click();
+    await flush();
+    expect(api.issueTrackers.createIssue).not.toHaveBeenCalled();
+    const menu = document.querySelector('.context-menu');
+    expect(menu.querySelector('.context-menu-header').textContent).toBe('New ticket in');
+    expect([...menu.querySelectorAll('.context-menu-label')].map((el) => el.textContent)).toEqual(['Engineering', 'Ops']);
+    menu.querySelectorAll('.context-menu-item')[1].click();
+    await flush();
+    await flush();
+    expect(api.issueTrackers.createIssue.mock.calls[0]).toEqual(['c1', expect.objectContaining({ containerId: 'team-ops' })]);
+    expect(Reports.reportsOf(1)).toEqual([]);
+    done();
+  });
+
+  test('no tracker connected: no ticket offered anywhere, and the pilot is not told to offer one', async () => {
+    api.issueTrackers.connections.mockResolvedValue({ ok: true, connections: [] });
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+    const { host, done } = cardsOn();
+    const { entry } = Reports.deliver({ tabId: 't-relaunched', report: REPORT });
+    await flush();
+    expect(host.querySelector('[data-act="session"]')).toBeNull();
+    expect(host.querySelector('[data-act="send"]').classList.contains('primary')).toBe(true);
+    expect(api.autopilot.reportRaised.mock.calls[0][0].canTicket).toBe(false);
+    await expect(Reports.openSession(1, entry.id)).rejects.toThrow('No ticket tracker is connected');
+    expect(api.issueTrackers.metadata).not.toHaveBeenCalled();
+
+    Reports.sendToPilot(1, entry.id);
+    const text = TM.sendToTab.mock.calls[0][1];
+    expect(text).toContain('found work outside its own and reported it here');
+    expect(text).not.toContain('a ticket and a session of its own');
+    expect(text).toContain('The app has no ticket tracker it can file it in');
+    done();
+  });
+
+  test('no bridge to the trackers at all: the card still draws, without a ticket', async () => {
+    delete api.issueTrackers;
+    const { host, done } = cardsOn();
+    Reports.deliver({ tabId: 't-relaunched', report: REPORT });
+    await flush();
+    expect(host.querySelector('.pilot-report')).not.toBeNull();
+    expect(host.querySelector('[data-act="session"]')).toBeNull();
+    done();
+  });
+
+  test('a ticket session whose tracker was disconnected: its card stops offering what can only fail', async () => {
+    api.issueTrackers.connections.mockResolvedValue({ ok: true, connections: [] });
+    const { host, done } = cardsOn();
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    await flush();
+    await flush();
+    expect(host.querySelector('[data-act="session"]')).toBeNull();
+    await expect(Reports.openSession(1, entry.id)).rejects.toThrow('No ticket tracker is connected');
+    expect(api.issueTrackers.createIssue).not.toHaveBeenCalled();
+    done();
+  });
+
+  test('several trackers and a session without a ticket: none is guessed', async () => {
+    api.issueTrackers.connections.mockResolvedValue({ ok: true, connections: [
+      { id: 'c1', provider: 'linear', available: true },
+      { id: 'c2', provider: 'linear', available: true },
+    ] });
+    const { host, done } = cardsOn();
+    const { entry } = Reports.deliver({ tabId: 't-relaunched', report: REPORT });
+    await flush();
+    expect(host.querySelector('[data-act="session"]')).toBeNull();
+    await expect(Reports.openSession(1, entry.id)).rejects.toThrow('Several ticket trackers are connected');
+    // A ticket session among them still files in its own.
+    const own = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
+    await Reports.openSession(1, own.id);
+    expect(api.issueTrackers.createIssue.mock.calls[0]).toEqual(['c1', expect.objectContaining({ containerId: 'team-ops' })]);
+    done();
+  });
+
+  test('a tracker that cannot file tickets, or whose adapter this build lacks, is not one to file in', async () => {
+    api.issueTrackers.providers.mockResolvedValue({ ok: true, providers: [{ id: 'linear', capabilities: { write: ['state'] } }] });
+    const { entry } = Reports.deliver({ tabId: 't-relaunched', report: REPORT });
+    await expect(Reports.openSession(1, entry.id)).rejects.toThrow('No ticket tracker is connected');
+    api.issueTrackers.providers.mockResolvedValue({ ok: true, providers: [{ id: 'linear', capabilities: { write: ['create'] } }] });
+    api.issueTrackers.connections.mockResolvedValue({ ok: true, connections: [{ id: 'c1', provider: 'linear', available: false }] });
+    const other = Reports.deliver({ tabId: 't-relaunched', report: REPORT }).entry;
+    await expect(Reports.openSession(1, other.id)).rejects.toThrow('No ticket tracker is connected');
+  });
+
+  test('a ticket session is raised to the Navigator as one it may file a ticket for', async () => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+    Reports.deliver({ tabId: 't-12', report: REPORT });
+    await flush();
+    expect(api.autopilot.reportRaised.mock.calls[0][0].canTicket).toBe(true);
+    expect(api.issueTrackers.metadata).not.toHaveBeenCalled();
+  });
+});
+
 describe('a pilot holding reports waits on the user', () => {
   const { sessionMove, topicActivity } = require('../../src/renderer/services/dashboard/moves');
 
@@ -366,9 +507,10 @@ describe('a pilot holding reports waits on the user', () => {
 });
 
 describe('the Navigator and the reports', () => {
-  test('a new report is raised to it; whatever becomes of a report is said back, with what was done', () => {
+  test('a new report is raised to it; whatever becomes of a report is said back, with what was done', async () => {
     api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
     const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    await new Promise((r) => setTimeout(r, 0));
     expect(api.autopilot.reportRaised).toHaveBeenCalledWith(expect.objectContaining({ tabId: expect.any(String), report: expect.objectContaining({ id: entry.id, title: REPORT.title }) }));
     Reports.remove(1, entry.id);
     expect(api.autopilot.reportSettled).toHaveBeenCalledWith({ requestId: `report:${entry.id}`, decision: 'ignore' });
