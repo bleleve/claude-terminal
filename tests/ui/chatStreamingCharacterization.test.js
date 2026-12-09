@@ -316,22 +316,22 @@ describe('chat streaming lifecycle (characterization)', () => {
       launchAndEndTurn();
       const replies = wrapper.querySelectorAll('.chat-msg-assistant').length;
 
-      emit({ type: 'assistant', parent_tool_use_id: 'toolu_bg', message: { content: [{ type: 'text', text: 'Now update the PR body while CI runs.' }] } });
+      emit({ type: 'assistant', parent_tool_use_id: 'toolu_bg', message: { content: [{ type: 'text', text: 'Waiting for CI before the next step.' }] } });
 
       expect(wrapper.querySelectorAll('.chat-msg-assistant')).toHaveLength(replies);
-      expect(wrapper.querySelector('.chat-messages').textContent).not.toMatch(/PR body/);
+      expect(wrapper.querySelector('.chat-messages').textContent).not.toMatch(/Waiting for CI/);
     });
 
     it('names it from the background-task records, which survive a restart', () => {
       require('../../src/renderer/state/backgroundTasks.state').taskStarted({
-        taskId: 'task-1', sessionId, toolUseId: 'toolu_restored', subagentType: 'general-purpose', description: 'Implement Step 210 PR 1',
+        taskId: 'task-1', sessionId, toolUseId: 'toolu_restored', subagentType: 'general-purpose', description: 'Implement ENG-101',
       });
 
       subTool('toolu_sub', 'Bash', 'toolu_restored');
 
       const card = cards().pop();
       expect(card.querySelector('.chat-subagent-type').textContent).toBe('general-purpose');
-      expect(card.querySelector('.chat-subagent-desc').textContent).toBe('Implement Step 210 PR 1');
+      expect(card.querySelector('.chat-subagent-desc').textContent).toBe('Implement ENG-101');
     });
 
     it('calls it a background agent when nothing is known of it', () => {
