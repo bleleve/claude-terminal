@@ -47,13 +47,14 @@ function mount() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  window.electron_api.autopilot = { setAgentEnabled: jest.fn(), setMode: jest.fn(), setShift: jest.fn() };
   terminalsState.set({ terminals: new Map([[7, { project, mode: 'chat', name: 'ENG-12', tabId: 'tab-7' }]]), activeTerminal: 7 });
   autopilotState.set({ store: storeWith(), proposals: {}, handled: {} });
 });
 
 afterEach(() => session?.destroy());
 
-test('the chip says who is on duty for the project, and nothing when nobody is', async () => {
+test('the chip says who is on duty for the project, and stays when nobody is', async () => {
   mount();
   const chip = document.querySelector('.chip');
   expect(chip.hidden).toBe(false);
@@ -65,9 +66,64 @@ test('the chip says who is on duty for the project, and nothing when nobody is',
   expect(chip.textContent).toContain('Autopilot off shift');
   expect(chip.dataset.offShift).toBe('true');
 
+  // Every agent off: the chip is where they are switched back on, so it stays.
   autopilotState.set({ store: storeWith({ enabled: [] }) });
   await frame();
+  expect(chip.hidden).toBe(false);
+  expect(chip.textContent).toContain('Autopilot off');
+  expect(chip.dataset.off).toBe('true');
+  expect(chip.querySelectorAll('svg').length).toBeGreaterThan(0);
+
+  autopilotState.set({ store: null });
+  await frame();
   expect(chip.hidden).toBe(true);
+});
+
+test("the chip's pack switches an agent on or off, and its mode, for the session's project", async () => {
+  mount();
+  document.querySelector('.chip').click();
+  const pop = document.querySelector('.chat-autopilot-pop');
+  const row = (id) => pop.querySelector(`[data-agent-id="${id}"]`);
+  // The whole pack is listed, the agents switched off too.
+  const off = A.emptyStore().defaults.agents.map((a) => a.id).find((id) => !['navigator', 'mechanic'].includes(id));
+  expect(row('navigator').querySelector('.autopilot-toggle').checked).toBe(true);
+  expect(row(off).classList.contains('off')).toBe(true);
+  expect(row(off).querySelector('.autopilot-toggle').checked).toBe(false);
+
+  const toggle = row('navigator').querySelector('.autopilot-toggle');
+  toggle.checked = false;
+  toggle.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(window.electron_api.autopilot.setAgentEnabled).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', enabled: false });
+
+  row('mechanic').querySelector('.autopilot-mode').click();
+  expect(window.electron_api.autopilot.setMode).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'mechanic', mode: 'auto' });
+  // Clicks inside keep it open.
+  expect(document.querySelector('.chat-autopilot-pop')).not.toBeNull();
+
+  // Main answers with the new store: the popover follows, and the keyboard stays on the switch.
+  row('navigator').querySelector('.autopilot-toggle').focus();
+  autopilotState.set({ store: storeWith({ enabled: ['mechanic'] }) });
+  await frame();
+  expect(row('navigator').classList.contains('off')).toBe(true);
+  expect(document.activeElement).toBe(row('navigator').querySelector('.autopilot-toggle'));
+});
+
+test('off shift, the popover says so and resumes the shift', async () => {
+  autopilotState.set({ store: storeWith({ onShift: false }) });
+  mount();
+  document.querySelector('.chip').click();
+  const shift = document.querySelector('.chat-autopilot-pop-shift');
+  expect(shift.textContent).toBe('Start shift');
+  shift.click();
+  expect(window.electron_api.autopilot.setShift).toHaveBeenCalledWith(true);
+});
+
+test("a worktree session's switches set its parent project's pack", () => {
+  terminalsState.set({ terminals: new Map([[7, { project: { id: 'wt-1', name: 'acme-wt' }, parentProjectId: 'p1', mode: 'chat', tabId: 'tab-7' }]]), activeTerminal: 7 });
+  mount();
+  document.querySelector('.chip').click();
+  document.querySelector('[data-agent-id="mechanic"] .autopilot-mode').click();
+  expect(window.electron_api.autopilot.setMode).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'mechanic', mode: 'auto' });
 });
 
 test("the crew's proposals about this session sit above the composer, with Confirm", async () => {

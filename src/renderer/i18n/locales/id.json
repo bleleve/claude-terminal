@@ -4972,8 +4972,9 @@
     "session": {
       "onDuty": "Autopilot · {count}",
       "offShift": "Autopilot tidak bertugas",
-      "chipTitle": "Agen Autopilot yang mengawasi sesi ini, dan apa yang mereka lakukan untuknya",
-      "watching": "Bertugas untuk proyek ini",
+      "noneOn": "Autopilot mati",
+      "chipTitle": "Agen Autopilot proyek ini: aktifkan atau nonaktifkan, dan lihat apa yang mereka lakukan untuk sesi ini",
+      "agents": "Agen proyek ini",
       "offShiftLong": "Tidak bertugas: agen tidak melakukan apa pun untuk Anda sampai tugas dimulai lagi",
       "forThisSession": "Untuk sesi ini",
       "nothingYet": "Belum ada untuk sesi ini: agen mencatat di sini apa yang dilihat, diusulkan, atau dikerjakan.",
