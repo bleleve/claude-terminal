@@ -5008,6 +5008,8 @@
       "removed": "Worktrees removed: {count}",
       "keptDirs": "Kept: {dirs}",
       "sessionNames": "Sessions: {names}",
+      "pickSessions": "Sessions to close (untick one to keep it open):",
+      "leftOpen": "Left open: {names}",
       "cleanup": "Their processes, Docker stacks and merged branches go too",
       "pilotWhyTickets": "Its tickets are all done",
       "pilotWhyPrs": "It has no ticket, and its pull requests are merged",

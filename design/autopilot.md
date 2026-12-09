@@ -162,6 +162,14 @@ result the user has not read, nor the tab on screen: then it proposes and says
 why it waits. Each state is keyed by the sessions and their pull requests,
 and once done or turned down it is not proposed again.
 
+With two finished sessions or more, the proposal lists them as boxes, all
+ticked: the user unticks the ones to keep, and Confirm closes only the rest
+(counted as accepted with changes). A session unticked is not proposed again
+in that state, keyed on its own: it comes back once its state moves (another
+pull request, another report of its work done). In AUTO an untick made while
+the proposal is held stays when the hold lifts. Everything unticked leaves
+Confirm off; Dismiss keeps them all.
+
 **The Mechanic** looks at each resting chat session's pull requests, in a
 topic or not. One that needs the session gets the prompt its Git tab
 drafts, sent to the session in the background (the user's focus stays

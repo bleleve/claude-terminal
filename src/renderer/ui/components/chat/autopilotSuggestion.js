@@ -46,6 +46,24 @@ function proposalSummary(p) {
 }
 
 /**
+ * Whether a proposal's sessions are drawn as boxes to tick: the Ground crew's
+ * finished sessions of a topic, from two on. One session alone has Dismiss.
+ */
+function pickable(p) {
+  return p?.kind === 'landed' && p.proposal?.decision === 'finish' && !p.plan?.pilot && (p.plan?.sessions?.length || 0) > 1;
+}
+
+/** The Ground crew's sessions as boxes, ticked unless the user unticked them. */
+function picksHtml(p) {
+  const out = new Set((p.excluded || []).map(String));
+  const rows = p.plan.sessions.map((s) => {
+    const id = String(s.tabId);
+    return `<li><label class="autopilot-pick"><input type="checkbox" class="autopilot-pick-box" data-request-id="${escapeHtml(p.requestId)}" data-tab-id="${escapeHtml(id)}"${out.has(id) ? '' : ' checked'}><span>${escapeHtml(s.name || id)}</span></label></li>`;
+  }).join('');
+  return `<ul class="autopilot-picks" aria-label="${escapeHtml(t('autopilot.land.pickSessions'))}"><li class="autopilot-picks-head">${escapeHtml(t('autopilot.land.pickSessions'))}</li>${rows}</ul>`;
+}
+
+/**
  * What a proposal will do beyond its one line: for the Ground crew's landing,
  * why it can go and what it closes, removes and keeps. Drawn as a
  * quiet list under the line, across the whole card, so the board's narrow
@@ -59,8 +77,9 @@ function proposalSteps(p) {
   const steps = [];
   // Why a pilot can go: its tickets are done, or its own pull requests merged.
   if (prop.why) steps.push(t(prop.why === 'prs' ? 'autopilot.land.pilotWhyPrs' : 'autopilot.land.pilotWhyTickets'));
-  // A finished session is named: they are the tabs about to close.
-  if (Array.isArray(prop.sessions) && prop.decision === 'finish') steps.push(t('autopilot.land.sessionNames', { names: prop.sessions.join(', ') }));
+  // A finished session is named: they are the tabs about to close. From two
+  // on they are boxes to tick instead (picksHtml).
+  if (Array.isArray(prop.sessions) && prop.decision === 'finish' && !pickable(p)) steps.push(t('autopilot.land.sessionNames', { names: prop.sessions.join(', ') }));
   // Closed on its own report while its ticket stays open: the ticket the user
   // is asked to leave as it is.
   if (Array.isArray(prop.ticketsOpen) && prop.ticketsOpen.length) steps.push(t('autopilot.land.ticketsOpen', { tickets: prop.ticketsOpen.join(', ') }));
@@ -134,12 +153,16 @@ function suggestionHtml(p) {
   // question card rather than to the session.
   const missing = p.proposal?.missing?.length || 0;
   const left = missing ? `<span class="autopilot-held">${escapeHtml(t('autopilot.proposal.leftToYou', { count: missing }))}</span>` : '';
+  const picks = pickable(p) ? picksHtml(p) : '';
+  // Every session unticked: nothing left to close, Dismiss says it.
+  const none = picks && (p.proposal?.sessions?.length || 0) === 0;
   const apply = missing
     ? `<button type="button" class="autopilot-btn autopilot-confirm autopilot-prefill" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(t('autopilot.proposal.prefillTitle'))}">${escapeHtml(t('autopilot.proposal.prefill'))}</button>`
-    : `<button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}">${escapeHtml(confirmLabel)}</button>`;
+    : `<button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}"${none ? ' disabled data-empty="true"' : ''}>${escapeHtml(confirmLabel)}</button>`;
   return `<div class="autopilot-suggestion" data-status="ready"${held ? ' data-held="true"' : ''} title="${escapeHtml(p.proposal?.reason || '')}">
     ${face}
     <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${left}${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}</span>
+    ${picks}
     ${steps.length ? `<ul class="autopilot-steps">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
     <span class="autopilot-actions">
       ${apply}
@@ -182,6 +205,16 @@ function prefillQuestionCard(requestId, answers) {
 
 /** Confirm or Dismiss, from wherever the suggestion is drawn. Returns whether it handled the click. */
 function handleSuggestionClick(e) {
+  // A session of the Ground crew's list: the click on its box ticks or
+  // unticks it. One on its name reaches the box through the label; either
+  // way it stays inside the card (a board card's click opens the session).
+  const pick = e.target.closest?.('.autopilot-pick');
+  if (pick) {
+    e.stopPropagation();
+    const box = e.target.matches?.('.autopilot-pick-box') ? e.target : null;
+    if (box) require('../../../services/AutopilotCrew').toggleSession(box.dataset.requestId, box.dataset.tabId);
+    return true;
+  }
   const btn = e.target.closest?.('.autopilot-confirm, .autopilot-dismiss');
   if (!btn) return false;
   e.stopPropagation();
