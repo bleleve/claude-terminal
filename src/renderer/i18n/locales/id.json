@@ -5709,6 +5709,7 @@
     "headPr": "{session} mencoba pull request kedua, ditolak. Apa yang dilakukan pilot dengan ini?",
     "headDone": "{session} melaporkan pekerjaannya sudah mendarat. Apa yang harus dilakukan pilot selanjutnya?",
     "branch": "Perubahannya mungkin ada di {branch}",
+    "held": "Dikirim ke Claude di sini setelah kamu menjawab permintaan yang terbuka",
     "openSession": "Tiket dan sesi baru",
     "sendToPilot": "Tanya Claude di sini",
     "nextStep": "Mulai langkah berikutnya",

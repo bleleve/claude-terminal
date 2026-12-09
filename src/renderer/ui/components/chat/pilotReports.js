@@ -2,6 +2,8 @@
  * The reports a pilot's ticket sessions sent up (services/PilotReports.js),
  * drawn above the pilot's composer until the user deals with each: a ticket
  * and a session of its own in the topic, a message to the pilot, or nothing.
+ * A report handed to the pilot while it waits on the user stays here, held,
+ * until that prompt is answered, and says so.
  *
  * Above the composer rather than in the transcript: a report is something
  * to act on, not part of the conversation, and the transcript's pruner
@@ -46,15 +48,18 @@ function createPilotReports({ hostEl, getTerminalId }) {
     const from = r.from?.ticket || r.from?.name || '';
     const kind = KIND[r.kind] || KIND.report;
     const disabled = busy.has(r.id) ? ' disabled' : '';
+    // Held: already handed to Claude here, it goes once the open prompt is
+    // answered (services/PilotReports.js). Nothing left to decide but to drop it.
+    const held = !!r.held;
     // The first action that takes the report further is the filled one,
     // unless the Navigator proposes: then its Confirm is the one.
-    const proposal = proposalFor(`report:${r.id}`);
+    const proposal = held ? null : proposalFor(`report:${r.id}`);
     const ready = proposal?.status === 'ready';
     const primary = ready ? null : r.from?.connectionId ? 'session' : 'send';
     const suggestion = suggestionHtml(proposal);
     // The Navigator's proposal spans the card, and the user's own way out of
     // it sits below it, beside the report: never squeezed in alongside it.
-    return `<div class="pilot-report" data-kind="${r.kind === 'pr' || r.kind === 'done' ? r.kind : 'report'}" data-id="${escapeHtml(r.id)}">
+    return `<div class="pilot-report" data-kind="${r.kind === 'pr' || r.kind === 'done' ? r.kind : 'report'}" data-id="${escapeHtml(r.id)}"${held ? ' data-held="true"' : ''}>
       <span class="pilot-report-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${kind.icon}</svg></span>
       <div class="pilot-report-main">
         ${suggestion ? `<div class="pilot-report-autopilot">${suggestion}</div>` : ''}
@@ -64,10 +69,11 @@ function createPilotReports({ hostEl, getTerminalId }) {
             ${r.title ? `<div class="pilot-report-title">${escapeHtml(r.title)}</div>` : ''}
             ${r.details ? `<div class="pilot-report-details">${escapeHtml(r.details)}</div><button type="button" class="pilot-report-more" data-act="more" hidden>${escapeHtml(t('pilotReports.more'))}</button>` : ''}
             ${r.head ? `<div class="pilot-report-branch">${escapeHtml(t('pilotReports.branch', { branch: r.head }))}</div>` : ''}
+            ${held ? `<div class="pilot-report-held">${escapeHtml(t('pilotReports.held'))}</div>` : ''}
           </div>
           <div class="pilot-report-actions">
-            ${r.from?.connectionId ? `<button type="button" class="pilot-report-btn${primary === 'session' ? ' primary' : ''}" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
-            <button type="button" class="pilot-report-btn${primary === 'send' ? ' primary' : ''}" data-act="send"${disabled}>${escapeHtml(t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot'))}</button>
+            ${!held && r.from?.connectionId ? `<button type="button" class="pilot-report-btn${primary === 'session' ? ' primary' : ''}" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
+            ${held ? '' : `<button type="button" class="pilot-report-btn${primary === 'send' ? ' primary' : ''}" data-act="send"${disabled}>${escapeHtml(t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot'))}</button>`}
             <button type="button" class="pilot-report-btn" data-act="dismiss"${disabled}>${escapeHtml(t('pilotReports.dismiss'))}</button>
           </div>
         </div>
@@ -91,7 +97,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
     const list = reports();
     // The tabs' state changes all the time; the cards only when this does.
     const key = JSON.stringify([
-      list.map((r) => r.id),
+      list.map((r) => r.id + (r.held ? ':held' : '')),
       // The Navigator's line on each card follows its proposal.
       list.map((r) => { const p = proposalFor(`report:${r.id}`); return p ? [p.status, p.proposal?.decision || null, p.held?.reason || null] : null; }),
       [...busy],

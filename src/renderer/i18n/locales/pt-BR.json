@@ -5709,6 +5709,7 @@
     "headPr": "{session} tentou um segundo pull request, recusado. O que o piloto faz com isso?",
     "headDone": "{session} diz que seu trabalho pousou. O que o piloto deve fazer agora?",
     "branch": "As alterações podem estar em {branch}",
+    "held": "Vai para o Claude aqui assim que você responder ao pedido em aberto",
     "openSession": "Novo ticket e sessão",
     "sendToPilot": "Perguntar ao Claude aqui",
     "nextStep": "Iniciar o próximo passo",

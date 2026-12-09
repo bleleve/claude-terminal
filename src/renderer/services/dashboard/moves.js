@@ -77,8 +77,9 @@ function sessionMove(td) {
     return { column: 'you', reason, tool: perm.tool || null, title: perm.title || null, since: perm.since || null, requestId: perm.requestId || null };
   }
   // A pilot's sessions sent it reports (services/PilotReports.js): each waits
-  // for the user to say what becomes of it, whatever the pilot is doing.
-  const reports = Array.isArray(td.pilotReports) ? td.pilotReports : [];
+  // for the user to say what becomes of it, whatever the pilot is doing. A
+  // held one is decided already and only waits for the pilot to be free.
+  const reports = Array.isArray(td.pilotReports) ? td.pilotReports.filter((r) => !r?.held) : [];
   if (reports.length) return { column: 'you', reason: 'report', count: reports.length, since: Math.min(...reports.map((r) => r.at || Date.now())) };
   // A CLI tab says it waits (a permission dialog, a question) without saying which.
   if (td.attention === 'input') return { column: 'you', reason: 'input' };

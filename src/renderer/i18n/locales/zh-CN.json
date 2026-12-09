@@ -5709,6 +5709,7 @@
     "headPr": "{session} 试图创建第二个拉取请求，已拒绝。领航会话要怎么处理？",
     "headDone": "{session} 报告其工作已落地。领航会话接下来该做什么？",
     "branch": "其改动可能在 {branch} 上",
+    "held": "你回答当前的请求后，会发给这里的 Claude",
     "openSession": "新建工单和会话",
     "sendToPilot": "在这里问 Claude",
     "nextStep": "开始下一步",
