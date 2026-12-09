@@ -477,6 +477,27 @@ describe('the pilot', () => {
   });
 });
 
+describe('in the sessions', () => {
+  test("above the composer of the session it closes and of its topic's pilot, not of a session it leaves", async () => {
+    setup({ tabs: standard() });
+    await Crew.evaluate();
+    const p = Crew.proposalForTopic('tp1');
+    expect(Crew.proposalsForTab(2)).toEqual([p]);
+    expect(Crew.proposalsForTab(1)).toEqual([p]);
+    expect(Crew.proposalsForTab(3)).toEqual([]);
+  });
+
+  test("not on another topic's pilot, nor on a session that pilots nothing", async () => {
+    const other = { id: 'tp2', name: 'Search', color: 'green' };
+    setup({ tabs: [...standard(), tab(4, { topic: other, topicRole: 'pilot', name: 'Search plan' }), tab(5, { topic: null, name: 'Loose' })] });
+    overviews.s4 = session();
+    await Crew.evaluate();
+    expect(Crew.proposalForTopic('tp1')).toBeTruthy();
+    expect(Crew.proposalsForTab(4)).toEqual([]);
+    expect(Crew.proposalsForTab(5)).toEqual([]);
+  });
+});
+
 describe('on the board', () => {
   const RealBoard = jest.requireActual('../../src/renderer/ui/components/MoveBoard');
 
