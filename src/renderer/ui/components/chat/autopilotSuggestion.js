@@ -32,6 +32,8 @@ function proposalSummary(p) {
   const prop = p?.proposal;
   if (!prop) return '';
   if (prop.decision === 'answer') return Object.values(prop.answers || {}).join(' · ');
+  // A report to the pilot: what becomes of it.
+  if (p.kind === A.REPORT_KIND && A.REPORT_DECISIONS.includes(prop.decision)) return t(`autopilot.proposal.report.${prop.decision}`);
   if (prop.decision === 'approve') return t('autopilot.proposal.approve');
   if (prop.decision === 'land') return t('autopilot.proposal.land', { topic: prop.topic || '' });
   if (prop.decision === 'finish') return t('autopilot.proposal.finish', { topic: prop.topic || '' });
@@ -78,6 +80,7 @@ function heldText(p) {
   if (p?.held?.reason === 'pilot') return t('autopilot.held.pilot');
   if (p?.held?.reason === 'unread') return t('autopilot.held.unread');
   if (p?.held?.reason === 'noTicket') return t('autopilot.held.noTicket');
+  if (p?.held?.reason === 'ticket') return t('autopilot.held.ticket');
   return '';
 }
 

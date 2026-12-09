@@ -29,7 +29,16 @@ const PROMPT_KINDS = ['question', 'plan'];
  * that needs it (red CI, conflicts, behind its base, changes requested).
  */
 const CREW_KINDS = ['landed', 'pr'];
-const KINDS = [...PROMPT_KINDS, ...CREW_KINDS];
+/**
+ * A report a topic's session sent its pilot (renderer services/PilotReports.js):
+ * work found outside its ticket, a second pull request refused, or a handoff
+ * that could not be delivered. The Navigator decides what becomes of it, as
+ * the user would on the report's card: a ticket and a session of its own, the
+ * pilot's conversation, or nothing.
+ */
+const REPORT_KIND = 'report';
+const REPORT_DECISIONS = ['ticket', 'pilot', 'ignore'];
+const KINDS = [...PROMPT_KINDS, REPORT_KIND, ...CREW_KINDS];
 const MODES = ['ask', 'auto'];
 /** Proposals accepted unchanged in a row before AUTO is suggested. */
 const TRUST_STREAK = 5;
@@ -76,10 +85,10 @@ const TEMPLATES = {
   // session's questions and plans the way they would.
   navigator: {
     id: 'navigator',
-    kinds: ['question', 'plan'],
+    kinds: ['question', 'plan', REPORT_KIND],
     instructions: [
       'You are the navigator of the developer who owns this session.',
-      'The session is blocked on them: it asked a question or proposed a plan.',
+      'The session is blocked on them: it asked a question, proposed a plan, or one of its topic\'s sessions sent it a report to decide on.',
       'Answer the way they would. Read the conversation for the course they set: what they asked for,',
       'the constraints they stated and the choices they already made, and keep to it.',
       'Prefer the option that keeps the work moving on that course;',
@@ -348,6 +357,7 @@ function subjectOf(kind, input) {
     const line = String(input?.plan || '').split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean);
     return str(line || '', 200) || null;
   }
+  if (kind === REPORT_KIND) return str(input?.report?.title || String(input?.report?.details || '').split('\n')[0], 200) || null;
   return null;
 }
 
@@ -391,7 +401,7 @@ function lessonsFor(store, projectId, agentId) {
 const PROPOSAL_SCHEMA = {
   type: 'object',
   properties: {
-    decision: { type: 'string', enum: ['answer', 'approve', 'revise', 'abstain'] },
+    decision: { type: 'string', enum: ['answer', 'approve', 'revise', ...REPORT_DECISIONS, 'abstain'] },
     answers: {
       type: 'array',
       items: { type: 'object', properties: { question: { type: 'string' }, answer: { type: 'string' } }, required: ['question', 'answer'] },
@@ -436,6 +446,21 @@ function buildPrompt({ agent, kind, input, history, projectName = '', lessons = 
       parts.push(`Q: ${q.question}${q.multiSelect ? ' (several may be chosen, separate them with ", ")' : ''}`, options);
     }
     parts.push('', 'Return decision "answer" with one answer per question, using the option label exactly, or a short free answer when no option fits. Return "abstain" if the conversation does not tell you what the user would choose. Give the reason in one or two sentences.');
+  } else if (kind === REPORT_KIND) {
+    const r = input?.report || {};
+    const what = r.kind === 'pr' ? 'tried to open a second pull request, which a ticket session may not do, and was refused'
+      : r.kind === 'done' ? 'says its work landed, but the handoff to this conversation could not be delivered'
+        : 'found work outside its own ticket and reported it instead of doing it';
+    parts.push(`This conversation is the pilot of a topic. Its session ${r.from?.name || r.from?.ticket || '(unnamed)'}${r.from?.ticket ? ` (${r.from.ticket})` : ''} ${what}. The report, as it wrote it:`);
+    if (r.title) parts.push(`Title: ${String(r.title).slice(0, 200)}`);
+    if (r.details) parts.push(String(r.details).slice(0, 4000));
+    if (r.head) parts.push(`Its changes may be on the branch ${String(r.head).slice(0, 200)}.`);
+    const choices = [
+      ...(input?.canTicket ? ['"ticket" to file it as a new ticket in the tracker, with a session of its own in the topic'] : []),
+      r.kind === 'done' ? '"pilot" to hand it to this conversation, which starts the topic\'s next step' : '"pilot" to hand it to this conversation, which works it out with the developer',
+      '"ignore" if it needs nothing',
+    ];
+    parts.push('', `Decide what the developer would do with it. Return decision ${choices.join(', ')}. Return "abstain" if the conversation does not tell you what they would choose. Give the reason in one or two sentences.`);
   } else {
     parts.push('The session proposes this plan and waits for approval:', String(input?.plan || '').slice(0, 12000), '',
       'Return decision "approve" if the user would approve it as is, or "revise" with feedback saying what to change. Return "abstain" if you cannot tell. Give the reason in one or two sentences.');
@@ -471,6 +496,12 @@ function proposalOf(kind, input, raw) {
     }
     return Object.keys(answers).length ? { decision: 'answer', answers, reason } : null;
   }
+  if (kind === REPORT_KIND) {
+    if (!REPORT_DECISIONS.includes(raw.decision)) return null;
+    // A ticket needs the reporting session's tracker.
+    if (raw.decision === 'ticket' && !input?.canTicket) return null;
+    return { decision: raw.decision, reason };
+  }
   if (raw.decision === 'approve') return { decision: 'approve', reason };
   if (raw.decision === 'revise') {
     const feedback = str(raw.feedback, 2000);
@@ -493,6 +524,8 @@ function toPermissionResult(kind, input, proposal) {
  */
 function outcomeOf(kind, proposal, result) {
   if (!proposal || !result) return 'rejected';
+  // A report: what the user did with it, the agent's choice or another one.
+  if (kind === REPORT_KIND) return result.decision === proposal.decision ? 'unchanged' : 'rejected';
   if (kind === 'question') {
     const given = result.updatedInput?.answers || {};
     const same = Object.entries(proposal.answers).every(([q, a]) => String(given[q] ?? '').trim() === a);
@@ -528,6 +561,8 @@ function textOf(kind, input, proposal) {
       for (const o of q.options || []) parts.push(o.label || '', o.description || '');
     }
     parts.push(...Object.values(proposal?.answers || {}));
+  } else if (kind === REPORT_KIND) {
+    parts.push(String(input?.report?.title || ''), String(input?.report?.details || ''));
   } else {
     parts.push(String(input?.plan || ''), proposal?.feedback || '');
   }
@@ -582,6 +617,8 @@ function handledToday(log, { projectId = null, agentId = null } = {}, now = Date
 module.exports = {
   PROMPT_KINDS,
   CREW_KINDS,
+  REPORT_KIND,
+  REPORT_DECISIONS,
   KINDS,
   MODES,
   TRUST_STREAK,

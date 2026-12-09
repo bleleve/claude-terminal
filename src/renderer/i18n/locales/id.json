@@ -1687,7 +1687,7 @@
       "restore": "Kembalikan yang asli",
       "restoreConfirm": "Buang perubahan Anda pada Navigator dan kembali ke instruksi aslinya serta model sesi?",
       "how": {
-        "navigator": "Menjawab apa yang ditunggu sesi dari Anda, pertanyaan atau rencana, seperti yang Anda lakukan: membaca percakapan untuk arah yang Anda tetapkan dan mengusulkan jawaban, yang Anda konfirmasi (ASK) atau ia berikan sendiri (AUTO, tidak pernah soal keamanan, rahasia, migrasi, tagihan, atau data pribadi). Ia abstain bila percakapan tidak menunjukkan pilihan Anda.",
+        "navigator": "Menjawab apa yang ditunggu sesi dari Anda, pertanyaan atau rencana, seperti yang Anda lakukan: membaca percakapan untuk arah yang Anda tetapkan dan mengusulkan jawaban, yang Anda konfirmasi (ASK) atau ia berikan sendiri (AUTO, tidak pernah soal keamanan, rahasia, migrasi, tagihan, atau data pribadi). Ia abstain bila percakapan tidak menunjukkan pilihan Anda. Ia juga memutuskan nasib laporan yang dikirim sesi sebuah topik ke pilotnya: tiket dan sesi sendiri (selalu diusulkan, tidak pernah dilakukan sendiri), percakapan pilot, atau tidak ada.",
         "mechanic": "Mengawasi pull request setiap sesi chat proyek, tanpa model. Bila satu membutuhkan sesinya (konflik, check merah yang tidak gagal juga di main, perubahan diminta, base yang perlu ditarik), ia mengirim prompt yang disiapkan tab Git sesi itu, dengan akhir log job yang gagal atau komentar reviewer: atas persetujuan Anda (ASK) atau sendiri (AUTO). Satu prompt per sesi, sekali per keadaan, dan hanya ke sesi yang sedang istirahat.",
         "ground-crew": "Mengawasi sesi setiap topik, tanpa model. Sesi yang semua tiketnya selesai, tanpa pull request yang masih terbuka (tanpa tiket: yang pull request-nya sudah di-merge), dianggap selesai: menutup tab, menghentikan proses yang masih berjalan di worktree-nya, menurunkan stack Docker Compose (tidak pernah volume-nya), menghapus worktree bila tidak ada yang belum di-push, dan menghapus branch yang sudah di-merge. Tidak pernah mengubah tiket, dan tidak pernah menutup pilot sendiri."
       }
@@ -4992,6 +4992,7 @@
       "cap": "Menunggumu: {agent} sudah menjawab sendiri {count} kali dalam jam ini",
       "unread": "Menunggumu: ada hasil yang belum dibaca",
       "noTicket": "Menunggu Anda: tanpa tiket, tidak ada yang memastikan tidak ada pull request lain",
+      "ticket": "Menunggu Anda: membuat tiket selalu Anda yang mengonfirmasi",
       "active": "Menunggumu: ini tab yang sedang tampil",
       "pilot": "Menutup pilot selalu perlu konfirmasimu"
     },
@@ -5037,13 +5038,14 @@
     "kind": {
       "question": "Pertanyaan",
       "plan": "Rencana",
+      "report": "Laporan",
       "landed": "Topik selesai",
       "pr": "Pull request"
     },
     "template": {
       "navigator": {
         "name": "Navigator",
-        "description": "Menjaga arah yang kamu tetapkan: menjawab pertanyaan dan rencana sesi seperti yang akan kamu lakukan, untuk kamu konfirmasi."
+        "description": "Menjaga arah yang Anda tetapkan: menjawab pertanyaan, rencana, dan laporan sesi seperti Anda, untuk Anda konfirmasi."
       },
       "ground-crew": {
         "name": "Kru darat",
@@ -5063,6 +5065,11 @@
       "dismiss": "Abaikan",
       "dismissTitle": "Bukan jawabanku: permintaan tetap milikku",
       "approve": "Setujui rencana",
+      "report": {
+        "ticket": "Tiket dan sesi baru",
+        "pilot": "Serahkan ke pilot",
+        "ignore": "Abaikan"
+      },
       "revise": "Revisi rencana: {feedback}",
       "land": "Daratkan {topic}",
       "finish": "Tutup sesi {topic} yang sudah selesai",
@@ -5647,6 +5654,7 @@
     "openSession": "Tiket dan sesi baru",
     "sendToPilot": "Tanya Claude di sini",
     "nextStep": "Mulai langkah berikutnya",
+    "doneAlone": "{agent}: {action}",
     "dismiss": "Abaikan",
     "container": "Tujuan tiket",
     "opened": "{key} dibuat, sesinya sedang dimulai",

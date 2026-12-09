@@ -15,7 +15,7 @@ const plan = { plan: '1. Add the form\n2. Test it' };
 
 describe('agents and packs', () => {
   test('a template agent takes its kinds from the template; a custom one needs all its fields', () => {
-    expect(A.normalizeAgent({ id: 'navigator', template: 'navigator', enabled: true })).toMatchObject({ kinds: ['question', 'plan'], enabled: true, mode: 'ask' });
+    expect(A.normalizeAgent({ id: 'navigator', template: 'navigator', enabled: true })).toMatchObject({ kinds: ['question', 'plan', 'report'], enabled: true, mode: 'ask' });
     expect(A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: 'Refuse plans without tests', kinds: ['plan', 'nope'] })).toMatchObject({ kinds: ['plan'], enabled: false });
     expect(A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: '', kinds: ['plan'] })).toBeNull();
     expect(A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: 'x', kinds: [] })).toBeNull();
@@ -267,5 +267,36 @@ describe('agent files: the same shape Claude Code reads', () => {
   test('a reference is a file name, never a path', () => {
     for (const ok of ['strict', 'code-reviewer', 'a.b_c']) expect(A.AGENT_REF.test(ok)).toBe(true);
     for (const bad of ['../x', 'a/b', '.hidden', '', 'a\\b']) expect(A.AGENT_REF.test(bad)).toBe(false);
+  });
+});
+
+describe("the Navigator on a topic's reports", () => {
+  const input = { report: { id: 'r1', kind: 'report', title: 'Stable moved by hand', details: 'Seen while checking #482.', from: { name: 'ENG-312 Canary pin', ticket: 'ENG-312' } }, canTicket: true };
+
+  test('the prompt carries the report and the choices it has', () => {
+    const prompt = A.buildPrompt({ agent: { template: 'navigator' }, kind: 'report', input, history: [] });
+    expect(prompt).toMatch(/found work outside its own ticket/);
+    expect(prompt).toMatch(/Stable moved by hand/);
+    expect(prompt).toMatch(/"ticket"/);
+    // Without the reporter's tracker, no ticket to offer.
+    expect(A.buildPrompt({ agent: { template: 'navigator' }, kind: 'report', input: { ...input, canTicket: false }, history: [] })).not.toMatch(/"ticket"/);
+    expect(A.subjectOf('report', input)).toBe('Stable moved by hand');
+  });
+
+  test('a decision among ticket, pilot and ignore; a ticket only with a tracker', () => {
+    expect(A.normalizeProposal('report', input, { decision: 'pilot', gate: 'none', reason: 'r' })).toEqual({ decision: 'pilot', reason: 'r' });
+    expect(A.normalizeProposal('report', input, { decision: 'ticket', gate: 'none', reason: 'r' })).toEqual({ decision: 'ticket', reason: 'r' });
+    expect(A.normalizeProposal('report', { ...input, canTicket: false }, { decision: 'ticket', gate: 'none', reason: 'r' })).toBeNull();
+    expect(A.normalizeProposal('report', input, { decision: 'approve', gate: 'none', reason: 'r' })).toBeNull();
+    expect(A.normalizeProposal('report', input, { decision: 'abstain', gate: 'none', reason: 'r' })).toBeNull();
+  });
+
+  test('its accuracy: what the user did with the report, the same or not', () => {
+    expect(A.outcomeOf('report', { decision: 'pilot' }, { decision: 'pilot' })).toBe('unchanged');
+    expect(A.outcomeOf('report', { decision: 'pilot' }, { decision: 'ignore' })).toBe('rejected');
+  });
+
+  test('a report that touches a gate waits for the user', () => {
+    expect(A.gateOf('report', { report: { title: 'Rotate the leaked secrets', details: '' } }, { decision: 'pilot' })).toBe('secrets');
   });
 });

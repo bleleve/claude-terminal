@@ -153,6 +153,54 @@ class AutopilotService {
     this._propose(proposal, agent, session).catch((e) => console.error('[Autopilot] proposal failed:', e.message));
   }
 
+  /**
+   * A report a topic's session sent its pilot (renderer PilotReports.deliver):
+   * the Navigator decides what becomes of it, as it answers a prompt. The
+   * pilot's chat session, if it runs, gives the conversation and the account;
+   * else the agent reads the report alone, in the pilot's folder.
+   * @param {{ projectId: string, tabId: string, cwd?: string, report: Object, canTicket?: boolean }} args
+   */
+  onReport({ projectId, tabId, cwd = null, report, canTicket = false } = {}) {
+    if (!projectId || !tabId || !report?.id) return { success: false, error: 'A report needs its project, its pilot and an id' };
+    const requestId = `report:${report.id}`;
+    if (this.proposals.has(requestId)) return { success: true, requestId };
+    const agent = A.agentFor(this.store, projectId, A.REPORT_KIND);
+    if (!agent) return { success: true, requestId: null };
+    const live = [...(this.chat?.sessions?.values?.() || [])].find((s) => s?.tabId === tabId) || null;
+    // The shape ChatService hands the observer (onRequest's `session`).
+    const session = live
+      ? { cwd: live.cwd || cwd, projectId, accountId: live.accountId || null, tabId, cliSessionId: live.sdkSessionId || live.resumedCliSessionId || null }
+      : { cwd, projectId, accountId: null, tabId, cliSessionId: null };
+    const proposal = {
+      requestId, sessionId: null, kind: A.REPORT_KIND,
+      input: { report, canTicket: !!canTicket },
+      projectId, agentId: agent.id, template: agent.template, agentName: agent.name || null,
+      tabId, reportId: report.id, status: 'thinking', at: Date.now(),
+    };
+    this.proposals.set(requestId, proposal);
+    this._send('autopilot-proposal', publicProposal(proposal));
+    this._propose(proposal, agent, session).catch((e) => console.error('[Autopilot] report proposal failed:', e.message));
+    return { success: true, requestId };
+  }
+
+  /**
+   * What became of a report, from the renderer: the user's own choice on its
+   * card, or the agent's applied there. Its accuracy is counted like a
+   * prompt's answer.
+   */
+  reportSettled({ requestId, decision } = {}) {
+    if (typeof requestId !== 'string' || !requestId.startsWith('report:')) return { success: false, error: 'Not a report' };
+    this.onResolved(requestId, { decision }, 'answered');
+    return { success: true };
+  }
+
+  /** Have the renderer do with a report what the agent decided; it reports back (reportSettled). */
+  _applyReport(p) {
+    if (!this.mainWindow || this.mainWindow.isDestroyed?.()) return false;
+    this._send('autopilot-apply-report', { requestId: p.requestId, tabId: p.tabId, reportId: p.reportId, decision: p.proposal.decision, by: p.appliedBy || null, agent: p.agentName || null, template: p.template || null });
+    return true;
+  }
+
   async _propose(p, agent, session) {
     let history = [];
     try {
@@ -208,14 +256,20 @@ class AutopilotService {
     if (!this.store.onShift || !agent?.enabled || agent.mode !== 'auto') return false;
     const gate = A.gateOf(p.kind, p.input, p.proposal);
     if (gate) { p.held = { reason: 'gate', gate }; return false; }
+    // A ticket is a write in the tracker others read: only ever proposed.
+    if (p.kind === A.REPORT_KIND && p.proposal.decision === 'ticket') { p.held = { reason: 'ticket' }; return false; }
     if (A.handledSince(this.store.log, p.agentId, Date.now() - HOUR_MS) >= A.AUTO_CAP_PER_HOUR) {
       p.held = { reason: 'cap', cap: A.AUTO_CAP_PER_HOUR };
       return false;
     }
     p.appliedBy = 'auto';
     // The board and the session hear it from the cleared event, which carries
-    // the proposal: resolvePermission settles it synchronously.
-    if (!this.chat.resolvePermission(p.requestId, A.toPermissionResult(p.kind, p.input, p.proposal))) {
+    // the proposal: resolvePermission settles it synchronously. A report is
+    // dealt with in the renderer, which says so (reportSettled).
+    const applied = p.kind === A.REPORT_KIND
+      ? this._applyReport(p)
+      : this.chat.resolvePermission(p.requestId, A.toPermissionResult(p.kind, p.input, p.proposal));
+    if (!applied) {
       p.appliedBy = null;
       return false;
     }
@@ -294,7 +348,9 @@ class AutopilotService {
     const p = this.proposals.get(requestId);
     if (!p || p.status !== 'ready') return { success: false, error: 'No proposal ready for this request' };
     p.appliedBy = 'confirm';
-    const ok = this.chat.resolvePermission(requestId, A.toPermissionResult(p.kind, p.input, p.proposal));
+    const ok = p.kind === A.REPORT_KIND
+      ? this._applyReport(p)
+      : this.chat.resolvePermission(requestId, A.toPermissionResult(p.kind, p.input, p.proposal));
     if (!ok) p.appliedBy = null;
     return ok ? { success: true } : { success: false, error: 'The session no longer waits on this' };
   }
@@ -504,6 +560,8 @@ function publicProposal(p) {
     template: p.template,
     agentName: p.agentName,
     kind: p.kind,
+    // A report's proposal is drawn on its card, which the renderer finds by these.
+    ...(p.reportId ? { tabId: p.tabId || null, reportId: p.reportId } : {}),
     status: p.status,
     proposal: p.proposal || null,
     held: p.held || null,

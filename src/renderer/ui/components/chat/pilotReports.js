@@ -12,6 +12,8 @@
 
 const { t } = require('../../../i18n');
 const { escapeHtml } = require('../../../utils');
+const { autopilotState, proposalFor } = require('../../../state/autopilot.state');
+const { suggestionHtml, handleSuggestionClick } = require('./autopilotSuggestion');
 
 /**
  * @param {{ hostEl: HTMLElement, getTerminalId: () => any }} deps
@@ -53,11 +55,14 @@ function createPilotReports({ hostEl, getTerminalId }) {
     const from = r.from?.ticket || r.from?.name || '';
     const kind = KIND[r.kind] || KIND.report;
     const disabled = busy.has(r.id) ? ' disabled' : '';
-    // The first action that takes the report further is the filled one.
-    const primary = r.from?.connectionId ? 'session' : 'send';
+    // The first action that takes the report further is the filled one,
+    // unless the Navigator proposes: then its Confirm is the one.
+    const ready = proposalFor(`report:${r.id}`)?.status === 'ready';
+    const primary = ready ? null : r.from?.connectionId ? 'session' : 'send';
     return `<div class="pilot-report" data-kind="${r.kind === 'pr' || r.kind === 'done' ? r.kind : 'report'}" data-id="${escapeHtml(r.id)}">
       <span class="pilot-report-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${kind.icon}</svg></span>
       <div class="pilot-report-body">
+        ${suggestionHtml(proposalFor(`report:${r.id}`)) ? `<div class="pilot-report-autopilot">${suggestionHtml(proposalFor(`report:${r.id}`))}</div>` : ''}
         <div class="pilot-report-head" title="${escapeHtml(t(kind.head, { session: from }))}"><strong>${escapeHtml(from)}</strong> · ${escapeHtml(t(kind.from))}</div>
         ${r.title ? `<div class="pilot-report-title">${escapeHtml(r.title)}</div>` : ''}
         ${r.details ? `<div class="pilot-report-details">${escapeHtml(r.details)}</div><button type="button" class="pilot-report-more" data-act="more" hidden>${escapeHtml(t('pilotReports.more'))}</button>` : ''}
@@ -97,6 +102,8 @@ function createPilotReports({ hostEl, getTerminalId }) {
     // The tabs' state changes all the time; the cards only when this does.
     const key = JSON.stringify([
       list.map((r) => r.id),
+      // The Navigator's line on each card follows its proposal.
+      list.map((r) => { const p = proposalFor(`report:${r.id}`); return p ? [p.status, p.proposal?.decision || null, p.held?.reason || null] : null; }),
       [...busy],
       list.map((r) => { const c = containers.get(r.from?.connectionId); return Array.isArray(c) ? c.length : 0; }),
     ]);
@@ -109,6 +116,8 @@ function createPilotReports({ hostEl, getTerminalId }) {
   }
 
   async function onClick(e) {
+    // Confirm or Dismiss on the Navigator's line: main applies or sets it aside.
+    if (handleSuggestionClick(e)) return;
     const btn = e.target.closest('[data-act]');
     const card = btn?.closest('.pilot-report');
     if (btn?.dataset.act === 'more' && card) {
@@ -153,12 +162,14 @@ function createPilotReports({ hostEl, getTerminalId }) {
 
   hostEl.addEventListener('click', onClick);
   const unsubscribe = terminalsState.subscribe(draw);
+  const unsubscribeAutopilot = autopilotState.subscribe(draw);
   draw();
 
   return {
     destroy() {
       destroyed = true;
       unsubscribe();
+      unsubscribeAutopilot();
       hostEl.removeEventListener('click', onClick);
     },
   };
