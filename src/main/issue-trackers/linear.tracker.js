@@ -610,7 +610,9 @@ function createClient({ secret, fetch }) {
       ${ISSUE_FIELDS}`, { input });
       if (!data.issueCreate?.success || !data.issueCreate.issue) throw trackerError('PROVIDER', 'Linear did not create the ticket');
       const node = data.issueCreate.issue;
-      return withProgress(toIssue(node), node, await subIssueCounts([node]));
+      // Born a moment ago with no parent: it has no sub-issues to count, and
+      // asking would only add a round trip to what the user waits on.
+      return withProgress(toIssue(node), node, new Map());
     },
 
     async addComment(key, body) {

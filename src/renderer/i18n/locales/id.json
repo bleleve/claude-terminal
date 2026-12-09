@@ -5718,7 +5718,12 @@
     "failed": "Tidak bisa dilakukan: {error}",
     "gone": "Laporan ini sudah tidak ada",
     "noTracker": "Sesi yang melapor tidak punya koneksi pelacak tiket",
-    "createFailed": "Pelacak tidak membuat tiketnya"
+    "createFailed": "Pelacak tidak membuat tiketnya",
+    "step": {
+      "ticket": "Membuat tiket…",
+      "worktree": "Membuat worktree…",
+      "session": "Memulai sesi…"
+    }
   },
   "ambience": {
     "galleryTitle": "Suasana",

@@ -118,6 +118,19 @@ describe('launching a ticket\'s session', () => {
     expect(opts.draftPrompt).toContain('This session works on ticket ENG-12 alone.');
     expect(api.git.worktreeCreate).not.toHaveBeenCalled();
   });
+
+  test('says which of its two long steps it is at, each as it starts', async () => {
+    const seen = [];
+    api.git.worktreeCreate.mockImplementationOnce(async () => { seen.push('git worktree add'); return { success: true }; });
+    TM.createTerminal.mockImplementationOnce(async () => { seen.push('createTerminal'); return 100; });
+    await TicketSessions.launch({ project, topic: null, connectionId: 'c1', ref: 'linear:ENG-12', onStep: (step) => seen.push(step) });
+    expect(seen).toEqual(['worktree', 'git worktree add', 'session', 'createTerminal']);
+
+    // No worktree asked for: no worktree step announced.
+    seen.length = 0;
+    await TicketSessions.launch({ project, topic: null, connectionId: 'c1', ref: 'linear:ENG-12', worktree: false, onStep: (step) => seen.push(step) });
+    expect(seen).toEqual(['session']);
+  });
 });
 
 describe('from a session\'s Tickets tab', () => {
