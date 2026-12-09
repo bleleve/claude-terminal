@@ -15,6 +15,31 @@
 
 const { topicForSpawn } = require('../ui/components/terminal/topics');
 
+/** A ticket key at the start of a tab's name ("ENG-312 Canary pin"), as a pilot names a ticket's session. */
+const KEY_AT_START = /^\s*([A-Z][A-Z0-9]{0,9}-\d{1,7})\b/;
+
+/**
+ * The ticket a new session works on, linked to it at once as the Tickets
+ * tab would: the key the caller passed, else the one its name starts with.
+ * Looked up in the caller's own tracker first, then in every one connected.
+ * @returns {Promise<{ link: { ref: string, connectionId: string, title: string }|null, key: string|null, note: string|null }>}
+ */
+async function ticketFor(data, caller, issueTrackers) {
+  const given = typeof data.ticket === 'string' ? data.ticket.trim().toUpperCase() : '';
+  const key = given || (typeof data.name === 'string' ? (data.name.match(KEY_AT_START)?.[1] || '') : '');
+  if (!key || !issueTrackers?.getIssue) return { link: null, key: null, note: null };
+  let connections = [];
+  try { connections = (await issueTrackers.connections())?.connections || []; } catch (e) { /* none readable */ }
+  const ids = [...new Set([caller?.ticketConnectionId, ...connections.map((c) => c.id)].filter(Boolean))];
+  for (const connectionId of ids) {
+    const res = await issueTrackers.getIssue(connectionId, key).catch(() => null);
+    if (res?.ok && res.issue) return { link: { ref: res.issue.ref, connectionId, title: res.issue.title || '' }, key, note: null };
+  }
+  // A key it was told to link and could not find is worth saying; one read
+  // off a name that only looks like a key is not.
+  return { link: null, key, note: given ? `Ticket ${key} was not found in any connected tracker: the session was opened without it.` : null };
+}
+
 /**
  * @param {Object} data what the tool sent: projectId, mode, skipPermissions,
  *   name, prompt, topic, callerTabId
@@ -25,7 +50,7 @@ const { topicForSpawn } = require('../ui/components/terminal/topics');
  * @param {() => boolean} deps.skipPermissionsSetting the user's global setting
  * @returns {Promise<Object>} the tool's response
  */
-async function createTabForMcp(data, { getProject, TerminalManager, getTerminals, skipPermissionsSetting }) {
+async function createTabForMcp(data, { getProject, TerminalManager, getTerminals, skipPermissionsSetting, issueTrackers = null, updateTerminal = null }) {
   const project = getProject(data.projectId);
   if (!project) return { ok: false, error: `Project not found: ${data.projectId}` };
   const mode = data.mode === 'chat' ? 'chat' : 'terminal';
@@ -35,6 +60,9 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
   const skipPermissions = typeof data.skipPermissions === 'boolean' ? data.skipPermissions : !!skipPermissionsSetting();
   const topic = topicForSpawn(data, getTerminals());
   const existingTabIds = new Set(Array.from(getTerminals().values()).map(t => t.tabId).filter(Boolean));
+  const caller = data.callerTabId ? Array.from(getTerminals().values()).find(td => td.tabId === data.callerTabId) || null : null;
+  // Only a Claude session works on a ticket.
+  const ticket = mode === 'chat' ? await ticketFor(data, caller, issueTrackers) : { link: null, key: null, note: null };
 
   // In the background: an agent's tab never takes the user off theirs, nor
   // off the project on screen, nor out of the field they type in.
@@ -46,7 +74,11 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
     ...(data.name ? { name: data.name, nameCustom: true } : {}),
     ...(data.prompt ? { initialPrompt: data.prompt } : {}),
     ...(topic ? { topic } : {}),
+    ...(ticket.link ? { initialTickets: [ticket.link] } : {}),
   });
+  // A ticket's session, as one opened from the Tickets tab: what the crew,
+  // the pilot's reports and the pull request rules read (TicketSessions.launch).
+  if (id != null && ticket.link && updateTerminal) updateTerminal(id, { ticketRef: ticket.link.ref, ticketConnectionId: ticket.link.connectionId });
 
   const terminals = getTerminals();
   let created = id != null ? terminals.get(id) : null;
@@ -60,7 +92,12 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
   let topicNote = null;
   if (!joined && topic) topicNote = 'This kind of tab cannot be in a topic.';
   else if (!joined && !data.topic && !data.callerTabId) topicNote = 'Not in a topic: the calling session could not be told apart (only a chat session can pass its topic on).';
-  return { ok: true, tabId: created.tabId, mode, projectId: project.id, skipPermissions, topic: joined, ...(topicNote ? { topicNote } : {}) };
+  return {
+    ok: true, tabId: created.tabId, mode, projectId: project.id, skipPermissions, topic: joined,
+    ...(topicNote ? { topicNote } : {}),
+    ...(ticket.link ? { ticket: ticket.key } : {}),
+    ...(ticket.note ? { ticketNote: ticket.note } : {}),
+  };
 }
 
-module.exports = { createTabForMcp };
+module.exports = { createTabForMcp, ticketFor, KEY_AT_START };

@@ -113,6 +113,7 @@ const tools = [
         mode: { type: 'string', enum: ['terminal', 'chat'], description: 'Terminal mode (default: terminal)' },
         name: { type: 'string', description: 'Name of the new tab, kept as given (the first message does not rename it)' },
         prompt: { type: 'string', description: 'First message the new Claude session starts with' },
+        ticket: { type: 'string', description: 'Key of the ticket the new session works on (e.g. "ENG-312"). The app links it to the session, as its Tickets tab would: pass it whenever the session is for a ticket. Without it, a name starting with a ticket key links that one.' },
         topic: {
           type: 'string',
           description: 'Which topic the new tab joins: "inherit" (default) for the calling session\'s own, "none" for no topic, or a topic name to join the open topic of that name or start a new one',
@@ -220,6 +221,7 @@ async function handle(name, args) {
       if (typeof args.name === 'string' && args.name.trim()) triggerPayload.name = args.name.trim().slice(0, 80);
       if (typeof args.prompt === 'string' && args.prompt.trim()) triggerPayload.prompt = args.prompt;
       if (typeof args.topic === 'string' && args.topic.trim()) triggerPayload.topic = args.topic.trim().slice(0, 80);
+      if (typeof args.ticket === 'string' && args.ticket.trim()) triggerPayload.ticket = args.ticket.trim().slice(0, 40);
       // Stamped by the app on a chat session's call (PilotGuard): which tab asks.
       if (typeof args.callerTabId === 'string' && args.callerTabId) triggerPayload.callerTabId = args.callerTabId;
       // Forward skipPermissions only when explicitly set; the renderer falls
@@ -238,6 +240,8 @@ async function handle(name, args) {
           ...(typeof resp.skipPermissions === 'boolean' ? { skipPermissions: resp.skipPermissions } : {}),
           topic: resp.topic || null,
           ...(resp.topicNote ? { note: resp.topicNote } : {}),
+          ...(resp.ticket ? { ticket: resp.ticket } : {}),
+          ...(resp.ticketNote ? { ticketNote: resp.ticketNote } : {}),
         }, null, 2));
       }
       return fail(`Failed to create terminal: ${resp.error || 'unknown error'}`);
