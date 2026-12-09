@@ -4853,7 +4853,8 @@
 }
 
 /* The column is narrow: the steps take the card's whole width, not the words'. */
-.move-autopilot .autopilot-steps {
+.move-autopilot .autopilot-steps,
+.move-autopilot .autopilot-picks {
   padding-left: 0;
 }
 

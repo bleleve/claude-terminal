@@ -7209,6 +7209,38 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   color: var(--text-muted);
 }
 
+/* The Ground crew's finished sessions, from two on: a box each, ticked by
+   default. An unticked one stays open on Confirm, so it reads quieter. */
+.autopilot-picks {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 0 0 26px;
+  list-style: none;
+  color: var(--text-secondary);
+}
+
+.autopilot-picks-head {
+  color: var(--text-muted);
+}
+
+.autopilot-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 0;
+  cursor: pointer;
+}
+
+.autopilot-pick-box {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.autopilot-pick:has(.autopilot-pick-box:not(:checked)) {
+  color: var(--text-muted);
+}
+
 /* An agent in AUTO held back by a gate or its hourly cap: why it waits. */
 .autopilot-held {
   display: block;
@@ -7251,6 +7283,11 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 .autopilot-btn:disabled {
   opacity: 0.6;
   cursor: progress;
+}
+
+/* Every session unticked: nothing left for Confirm to close. */
+.autopilot-btn:disabled[data-empty] {
+  cursor: not-allowed;
 }
 
 
@@ -7393,8 +7430,7 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   gap: 6px;
 }
 
-.pilot-report-btn,
-.pilot-report-container {
+.pilot-report-btn {
   font-size: var(--font-xs);
   padding: 4px 12px;
   border-radius: var(--radius-sm);
