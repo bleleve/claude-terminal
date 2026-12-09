@@ -5119,6 +5119,9 @@
       "confirm": "Confirm",
       "dismiss": "Dismiss",
       "dismissTitle": "Not what I would answer: the prompt stays mine",
+      "prefill": "Pre-fill",
+      "prefillTitle": "Selects these answers in the question; I answer the rest",
+      "leftToYou": "Questions left to you: {count}",
       "approve": "Approve the plan",
       "report": {
         "ticket": "New ticket and session",

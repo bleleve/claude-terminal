@@ -257,6 +257,46 @@ describe('a proposal', () => {
     expect(card.querySelector('.chat-autopilot')).toBeNull();
   });
 
+  test('abstaining, it says why on hover', () => {
+    const html = Suggestion.suggestionHtml({ ...ready, status: 'abstained', proposal: null, reason: 'Nothing says which browser they use' });
+    expect(html).toContain('title="Nothing says which browser they use"');
+  });
+
+  test('answered in part: says how many are left and pre-fills the question card instead of confirming', async () => {
+    const questions = [
+      { question: 'Squash before merging?', options: [{ label: 'Squash (Recommended)' }, { label: 'Keep the history' }] },
+      { question: 'Which checks?', multiSelect: true, options: [{ label: 'Lint' }, { label: 'E2E' }, { label: 'Unit' }] },
+      { question: 'Which prefix?', options: [{ label: 'feat' }] },
+      { question: 'Which browser do you use?', options: [{ label: 'Firefox' }, { label: 'Safari' }] },
+    ];
+    const card = document.createElement('div');
+    card.className = 'chat-question-card';
+    card.dataset.requestId = 'r1';
+    card.dataset.questions = JSON.stringify(questions);
+    card.innerHTML = '<div class="chat-question-header"></div>' + questions.map((q, i) => `<div class="chat-question-group" data-step="${i}">${q.options.map((o) => `<button class="chat-question-option${o.label === 'Keep the history' ? ' selected' : ''}" data-label="${o.label}"></button>`).join('')}<input class="chat-question-custom-input"></div>`).join('');
+    document.body.appendChild(card);
+    Suggestion.attachSuggestion(card, 'r1');
+    const partial = {
+      ...ready, kind: 'question',
+      proposal: { decision: 'answer', answers: { 'Squash before merging?': 'Squash (Recommended)', 'Which checks?': 'Lint, Unit', 'Which prefix?': 'chore' }, missing: ['Which browser do you use?'] },
+    };
+    autopilotState.set({ proposals: { r1: partial } });
+    await new Promise((r) => requestAnimationFrame(r));
+    const strip = card.querySelector('.chat-autopilot');
+    expect(strip.textContent).toContain('Questions left to you: 1');
+    strip.querySelector('.autopilot-prefill').click();
+    expect(api.confirm).not.toHaveBeenCalled();
+    const selected = (i) => [...card.querySelectorAll(`[data-step="${i}"] .chat-question-option.selected`)].map((b) => b.dataset.label);
+    expect(selected(0)).toEqual(['Squash (Recommended)']);
+    expect(selected(1)).toEqual(['Lint', 'Unit']);
+    // No option says it: the free answer field does.
+    expect(selected(2)).toEqual([]);
+    expect(card.querySelector('[data-step="2"] .chat-question-custom-input').value).toBe('chore');
+    // Left to the user: untouched.
+    expect(selected(3)).toEqual([]);
+    expect(card.querySelector('[data-step="3"] .chat-question-custom-input').value).toBe('');
+  });
+
   test("on the board's card, under the prompt it answers; Confirm does not open the tab", async () => {
     const Board = require('../../src/renderer/ui/components/MoveBoard');
     const { terminalsState } = require('../../src/renderer/state/terminals.state');
