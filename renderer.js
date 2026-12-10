@@ -1690,6 +1690,13 @@ if (api.mcpTerminal) {
         console.warn(`[MCP Terminal] Refused send to terminal ${targetId}: it is waiting on a permission prompt`);
         return;
       }
+      // Nor to a session whose work is over: its closing is raised to the user
+      // instead. This legacy tool answers before the send, so the toast is all
+      // that says it.
+      if (require('./src/renderer/services/AutopilotCrew').refuseSend(targetId)) {
+        console.warn(`[MCP Terminal] Refused send to terminal ${targetId}: the Ground crew found its work over`);
+        return;
+      }
       console.log(`[MCP Terminal] Sending to terminal ${targetId} (mode=${termData?.mode || '?'}): ${data.command}`);
 
       if (termData?.mode === 'chat' && termData?.chatView) {
@@ -1769,7 +1776,8 @@ if (api.mcpTab) {
   api.mcpTab.onSend((data) => {
     const requestId = data.requestId;
     try {
-      const result = TerminalManager.sendToTab(data.tabId, data.content, { background: true });
+      const { sendForMcp } = require('./src/renderer/features/mcpTabSend');
+      const result = sendForMcp(data, { TerminalManager, crew: require('./src/renderer/services/AutopilotCrew') });
       _writeTabResponse(requestId, result);
     } catch (e) {
       console.error('[MCP Tab] send error:', e);

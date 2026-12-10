@@ -51,6 +51,15 @@
  * It is a rule of the app's, not a model: nothing to instruct, nothing to
  * teach.
  *
+ * While its closing waits, a finished session is not woken by an agent: a
+ * message an agent sends it (tab_send, terminal_send_command) is refused
+ * with the reason and what to do instead, a new session with a brief, and
+ * the proposal is raised to the user (refuseSend). That holds whatever the
+ * agent's own instructions say, which is the point: a pilot told to "resume
+ * the sessions after the restart" follows its project's memory, not ours.
+ * What a session reports to its pilot is never refused: it is the pilot's to
+ * weigh, even when the pilot's own closing is proposed.
+ *
  * Why here and not in main, like the Navigator: topics and tabs live in the
  * renderer, and so do the pull requests the board reads. What main keeps is
  * what every agent shares: its stats and trust ladder, the day's log, the cap
@@ -263,7 +272,9 @@ function sessionPlan(tabId, td, overviewOf, elsewhere, done = null) {
   const ticketsOpen = done?.why === 'reportTicketOpen'
     ? done.tickets.filter((tk) => !ticketDone(tk)).map(({ ref, key, connectionId }) => ({ ref, key, connectionId }))
     : [];
-  return { tabId, name: td.name || '', worktrees, kept, ...(ticketsOpen.length ? { ticketsOpen } : {}) };
+  // Why it is finished, kept for what an agent that sends it work is told (refusal).
+  const why = done ? { why: done.why, tickets: done.tickets.map((tk) => tk.key) } : {};
+  return { tabId, name: td.name || '', worktrees, kept, ...why, ...(ticketsOpen.length ? { ticketsOpen } : {}) };
 }
 
 /** The proposal's own words: what the suggestion line and the day's log show. */
@@ -661,6 +672,90 @@ function proposalForTopic(topicId) {
   return crewProposals().find((p) => p.kind === 'landed' && p.proposal?.topicId === topicId) || null;
 }
 
+// ── A finished session is not woken ──────────────────────────────────────────
+
+/**
+ * The Ground crew's standing proposal to close a session, by its terminal id,
+ * or null. The session is then finished by the crew's own rule (finishedBy)
+ * and open only until the user confirms, or in AUTO until what holds it
+ * clears. A session the user unticked, or whose proposal they dismissed, has
+ * none: keeping it open was their call, and more work may be why.
+ * @returns {{ proposal: Object, session: Object }|null}
+ */
+function finishedSession(id) {
+  if (id == null) return null;
+  for (const p of crewProposals()) {
+    if (p.kind !== 'landed' || p.status !== 'ready' || p.plan?.pilot) continue;
+    const session = pickPlan(p.plan, p.excluded).plan.sessions.find((s) => String(s.tabId) === String(id));
+    if (session) return { proposal: p, session };
+  }
+  return null;
+}
+
+/** Why a session is finished, as an agent reads it. */
+function finishedWhy(s) {
+  if (s.why === 'tickets') {
+    const keys = s.tickets?.length ? ` (${s.tickets.join(', ')})` : '';
+    return `its tickets${keys} are all done or canceled and none of its pull requests is open`;
+  }
+  if (s.why === 'prs') return 'it has no ticket and its pull requests are all merged or closed';
+  if (s.why === 'report' || s.why === 'reportTicketOpen') return 'it reported its work done to its pilot and has taken no turn since';
+  return 'its work is over';
+}
+
+/** What an agent that sent a finished session work is told: the tool's error. */
+function refusalText({ session }) {
+  const name = session.name ? `"${session.name}"` : 'This session';
+  return `Not sent: ${name} is finished: ${finishedWhy(session)}. The Ground crew has proposed to the user to close it, so it is about to be closed. `
+    + 'Resuming it would reload its whole conversation for nothing. If work remains for it, open a new session with a brief '
+    + '(terminal_create, then tab_send to the new tab) instead, and do not send to this tab again.';
+}
+
+/**
+ * Bring a finished session's closing back to the user, at the moment an
+ * agent tried to wake it: the proposal says so on its card (the session's
+ * tab, its pilot's, the board), and a toast leads to it. The proposal is
+ * left to the user: nothing here confirms it or switches the crew to AUTO.
+ */
+function raise(hit, now = Date.now()) {
+  const p = proposalFor(hit.proposal.requestId);
+  if (!p) return;
+  // Every session an agent tried to wake, by name: a pilot resuming its topic tries them all.
+  const name = hit.session.name || '';
+  const sessions = [...new Set([...(p.raised?.sessions || []), name].filter(Boolean))];
+  setProposal({ ...p, raised: { at: now, sessions } });
+  try {
+    require('../ui/components/Toast').showToast({
+      type: 'warning',
+      title: t('autopilot.land.refusedTitle', { session: hit.session.name || '' }),
+      message: t('autopilot.land.refusedBody', { agent: p.agentName || t(`autopilot.template.${p.template}.name`), topic: p.plan?.topic || '' }),
+      action: t('autopilot.land.refusedShow'),
+      onAction: () => require('../ui/components/TerminalManager').revealTab?.(hit.session.tabId),
+    });
+  } catch (e) { /* no toast in tests without a DOM */ }
+}
+
+/**
+ * Called before an agent's message reaches a session (tab_send,
+ * terminal_send_command): for a session the Ground crew found finished, the
+ * refusal the agent gets instead, and its closing raised to the user. Null
+ * when the message may go.
+ *
+ * Waking a finished session left open resumes a conversation of several
+ * hundred thousand tokens, whose cache has expired after a pause, only for it
+ * to find its work over. Its other wakers need no check: the Mechanic only
+ * prompts over an open pull request and a dated wait keeps a session out of
+ * finishedBy, so neither ever meets a finished one, and a question the
+ * Navigator answers holds its session at work.
+ * @returns {string|null}
+ */
+function refuseSend(id) {
+  const hit = finishedSession(id);
+  if (!hit) return null;
+  raise(hit);
+  return refusalText(hit);
+}
+
 // ── The watch ────────────────────────────────────────────────────────────────
 
 /**
@@ -947,6 +1042,8 @@ module.exports = {
   proposalForTopic,
   proposalForPr,
   proposalsForTab,
+  finishedSession,
+  refuseSend,
   mechanicWaits,
   prKey,
   mechanicPlan,
