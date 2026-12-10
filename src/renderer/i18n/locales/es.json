@@ -567,7 +567,7 @@
       "col": {
         "you": "Tu turno",
         "working": "Agentes trabajando",
-        "others": "Esperando a otros",
+        "others": "En espera",
         "resting": "En reposo"
       },
       "empty": {

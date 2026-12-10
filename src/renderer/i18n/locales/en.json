@@ -567,7 +567,7 @@
       "col": {
         "you": "Your move",
         "working": "Agents working",
-        "others": "Waiting on others",
+        "others": "Pending",
         "resting": "Resting"
       },
       "empty": {
