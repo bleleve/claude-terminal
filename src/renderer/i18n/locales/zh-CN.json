@@ -5736,7 +5736,7 @@
     "headDone": "{session} 报告其工作已落地。领航会话接下来该做什么？",
     "headQuestion": "{session} 在等你的决定。这里的 Claude 会问你，再把你的回答转给它",
     "branch": "其改动可能在 {branch} 上",
-    "held": "你回答当前的请求后，会发给这里的 Claude",
+    "held": "尚未发给 Claude：它要先等你回复",
     "openSession": "新建工单和会话",
     "sendToPilot": "在这里问 Claude",
     "nextStep": "开始下一步",

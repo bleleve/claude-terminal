@@ -750,7 +750,7 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
 
     const card = host.querySelector(`[data-id="${entry.id}"]`);
     expect(card.dataset.held).toBe('true');
-    expect(card.querySelector('.pilot-report-held').textContent).toBe('Goes to Claude here once you have answered the open prompt');
+    expect(card.querySelector('.pilot-report-held').textContent).toBe('Not sent to Claude yet: it is waiting for your answer first');
     expect(card.querySelector('[data-act="send"]')).toBeNull();
     expect(card.querySelector('[data-act="session"]')).toBeNull();
     expect(card.querySelector('.pilot-report-autopilot')).toBeNull();
