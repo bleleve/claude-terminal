@@ -237,6 +237,18 @@ body.ct-chat-narrow .chat-input-area {
   margin-right: auto;
 }
 
+/* The cards over the composer, as wide as the composer inside its bar
+   (the bar's width less its 16px on each side), centred in the
+   transcript's lane. */
+body.ct-chat-comfortable .chat-lane-foot > *,
+body.ct-chat-narrow .chat-lane-foot > * {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+body.ct-chat-comfortable .chat-lane-foot > * { max-width: calc(880px - 32px); }
+body.ct-chat-narrow .chat-lane-foot > * { max-width: calc(720px - 32px); }
+
 /* ── Layout: fonts ────────────────────────────────────────────────────── */
 
 body.ct-font-rounded {
@@ -1206,7 +1218,7 @@ body.chat-side-collapsed .chat-side {
    room, narrower when there is not, never under it. 340px is the column
    (.chat-side in chat.css), 40px the rail beside the transcript that it
    covers. */
-body:not(.chat-side-collapsed) .chat-view:is(:not(.brief-off), .has-tasks, .has-git, .has-tickets) > .chat-body > .chat-messages {
+body:not(.chat-side-collapsed) .chat-view:is(:not(.brief-off), .has-tasks, .has-git, .has-tickets) > .chat-body > :is(.chat-messages, .chat-lane-foot) {
   margin-right: calc(340px - 40px);
 }
 
