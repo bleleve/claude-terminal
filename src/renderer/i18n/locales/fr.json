@@ -1815,7 +1815,6 @@
       "rule": "Règle · lecture seule",
       "edited": "Modifié",
       "model": "Modèle",
-      "modelDefault": "Le modèle de la session",
       "edit": "Modifier les instructions",
       "restore": "Rétablir l’original",
       "restoreConfirm": "Abandonner tes modifications du Navigateur et revenir à ses instructions d’origine et au modèle de la session ?",

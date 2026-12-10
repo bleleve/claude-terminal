@@ -174,20 +174,52 @@ describe("the Autopilot's agents", () => {
     expect(card('navigator')).not.toBeNull();
   });
 
+  test("the Navigator's model picker names models only, Sonnet until the user picks another", async () => {
+    const A = require('../../src/shared/autopilot');
+    const options = () => [...card('navigator').querySelectorAll('.ap-agents-model option')];
+    const { panel } = panelWithFiles();
+    await panel.loadAgents();
+    await flush();
+    // No "the session's model", no alias: an id behind every row.
+    expect(options().length).toBeGreaterThan(1);
+    for (const o of options()) expect(o.value).toMatch(/^claude-/);
+    expect(options().map((o) => o.textContent)).not.toContain("The session’s model");
+    expect(card('navigator').querySelector('.ap-agents-model').value).toBe(A.AGENT_DEFAULT_MODEL);
+    expect(A.AGENT_DEFAULT_MODEL).toMatch(/^claude-sonnet-\d/);
+
+    // A copy that says inherit, or nothing, runs on Sonnet: the picker says so.
+    for (const head of ['model: inherit\n', '']) {
+      files.set(FILE, `---\nname: Navigator\n${head}---\n\nAnswer as I would.\n`);
+      await panel._renderAutopilotAgents(document.getElementById('agents-list'));
+      expect(card('navigator').querySelector('.ap-agents-model').value).toBe(A.AGENT_DEFAULT_MODEL);
+      expect(options().filter((o) => o.selected)).toHaveLength(1);
+    }
+  });
+
+  test('editing the Navigator for the first time writes its model down, by id', async () => {
+    const A = require('../../src/shared/autopilot');
+    const { panel } = panelWithFiles();
+    await panel.loadAgents();
+    await flush();
+    card('navigator').querySelector('.ap-agents-edit').click();
+    await flush();
+    expect(A.parseAgentFile(files.get(FILE)).model).toBe(A.AGENT_DEFAULT_MODEL);
+  });
+
   test("a model for the Navigator writes its own copy, from the template; restoring drops it", async () => {
     const { panel, api } = panelWithFiles();
     await panel.loadAgents();
     await flush();
     const select = card('navigator').querySelector('.ap-agents-model');
-    select.value = 'opus';
+    select.value = 'claude-opus-5-5';
     select.dispatchEvent(new Event('change'));
     await flush();
     const A = require('../../src/shared/autopilot');
     const copy = A.parseAgentFile(files.get(FILE));
-    expect(copy.model).toBe('opus');
+    expect(copy.model).toBe('claude-opus-5-5');
     expect(copy.instructions).toBe(A.TEMPLATES.navigator.instructions.trim());
     expect(card('navigator').querySelector('.ap-agents-badge.edited')).not.toBeNull();
-    expect(card('navigator').querySelector('.ap-agents-model').value).toBe('opus');
+    expect(card('navigator').querySelector('.ap-agents-model').value).toBe('claude-opus-5-5');
 
     card('navigator').querySelector('.ap-agents-restore').click();
     await flush();

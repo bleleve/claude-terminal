@@ -1720,7 +1720,6 @@
       "rule": "Regra · somente leitura",
       "edited": "Editado",
       "model": "Modelo",
-      "modelDefault": "O modelo da sessão",
       "edit": "Editar instruções",
       "restore": "Restaurar o original",
       "restoreConfirm": "Descartar suas edições do Navegador e voltar às instruções originais e ao modelo da sessão?",

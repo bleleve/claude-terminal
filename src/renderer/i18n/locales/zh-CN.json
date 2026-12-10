@@ -1720,7 +1720,6 @@
       "rule": "规则 · 只读",
       "edited": "已编辑",
       "model": "模型",
-      "modelDefault": "会话的模型",
       "edit": "编辑指令",
       "restore": "恢复原始版本",
       "restoreConfirm": "放弃你对领航员的修改，恢复其原始指令和会话的模型？",

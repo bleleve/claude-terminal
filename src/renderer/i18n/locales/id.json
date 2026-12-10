@@ -1720,7 +1720,6 @@
       "rule": "Aturan · hanya baca",
       "edited": "Diubah",
       "model": "Model",
-      "modelDefault": "Model sesi",
       "edit": "Ubah instruksi",
       "restore": "Kembalikan yang asli",
       "restoreConfirm": "Buang perubahan Anda pada Navigator dan kembali ke instruksi aslinya serta model sesi?",
