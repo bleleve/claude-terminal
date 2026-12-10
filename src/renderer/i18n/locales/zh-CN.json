@@ -567,7 +567,7 @@
       "col": {
         "you": "轮到你",
         "working": "代理工作中",
-        "others": "等待他人",
+        "others": "等待中",
         "resting": "空闲"
       },
       "empty": {
