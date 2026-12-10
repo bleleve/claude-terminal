@@ -314,6 +314,22 @@ describe('a proposal', () => {
     expect(TerminalManager.revealTab).not.toHaveBeenCalled();
     Board._reset();
   });
+
+  test("on the board's card, Pre-fill opens the session: the rest of the question is there", () => {
+    const Board = require('../../src/renderer/ui/components/MoveBoard');
+    const { terminalsState } = require('../../src/renderer/state/terminals.state');
+    Board._reset();
+    terminalsState.set({ terminals: new Map([[1, { project: { id: 'p1', name: 'acme' }, mode: 'chat', status: 'ready', name: 'Signup', pendingPermission: { tool: 'AskUserQuestion', requestId: 'r1', since: Date.now() } }]]), activeTerminal: null });
+    autopilotState.set({ proposals: { r1: { ...ready, kind: 'question', proposal: { decision: 'answer', answers: { 'Squash?': 'Squash' }, missing: ['Which browser?'] } } } });
+    window.electron_api = { autopilot: api, app: { setBadgeCount: jest.fn() }, git: {} };
+    document.body.innerHTML = '<section class="move-board-host"></section>';
+    const host = document.querySelector('.move-board-host');
+    Board.mount(host);
+    host.querySelector('.move-autopilot .autopilot-prefill').click();
+    expect(api.confirm).not.toHaveBeenCalled();
+    expect(TerminalManager.revealTab).toHaveBeenCalledWith(1);
+    Board._reset();
+  });
 });
 
 describe('stage B: AUTO, the trust ladder, rules, the day', () => {
