@@ -7476,24 +7476,31 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   transform: rotate(180deg);
 }
 
-/* Unfolded: the report, then what to do with it. Aligned on the title,
-   past the icon (22px) and its gap (10px). */
+/* Unfolded: the report, then what to do with it, in one column kept to a
+   width a line of text can still be read at on a wide window. The measure
+   is the column's, not the text's alone: the buttons then end where the
+   text does, and the details' scrollbar sits on that edge rather than in
+   the middle of the card with the other half of it empty. Aligned on the
+   title, past the icon (22px) and its gap (10px). Every row in it is set
+   in the small size, so the ch below are the details' own. */
 .pilot-report-body {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  max-width: calc(32px + 90ch + 8px);
   padding-left: 32px;
+  font-size: var(--font-xs);
 }
 
-/* The whole of it, scrolling past a few lines, kept to a width a line of
-   text can still be read at on a wide window. */
+/* The whole of it, scrolling past a few lines. The height is a whole number
+   of lines, so the last one shown is never cut through the middle, and the
+   text keeps clear of its scrollbar. */
 .pilot-report-details {
-  max-width: 90ch;
-  max-height: 14em;
+  max-height: calc(1.5em * 9);
   overflow-y: auto;
+  padding-right: 8px;
   color: var(--text-secondary);
-  font-size: var(--font-xs);
   line-height: 1.5;
   white-space: pre-wrap;
 }
