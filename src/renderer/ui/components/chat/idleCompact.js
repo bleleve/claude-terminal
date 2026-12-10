@@ -54,7 +54,7 @@ const MIN_COMPACT_TOKENS = 100000;
 const RECHECK_MS = 30 * 1000;
 /**
  * Warm compactions running at once, across tabs. A tab put to sleep resumes a
- * CLI process to compact, and a burst of them (a pilot's sessions that all
+ * CLI process to compact, and a burst of them (several sessions that all
  * finished together) would spawn them all at the same second.
  */
 const MAX_CONCURRENT = 3;
