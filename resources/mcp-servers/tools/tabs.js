@@ -272,7 +272,7 @@ const tools = [
   },
   {
     name: 'tab_close',
-    description: 'Close a tab identified by its stable tabId. Kills the underlying PTY or ends the chat session.',
+    description: 'Close a tab identified by its stable tabId. Kills the underlying PTY or ends the chat session. A topic\'s pilot is not closed while sessions of its topic are still open: close those first.',
     inputSchema: {
       type: 'object',
       properties: {

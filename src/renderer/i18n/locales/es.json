@@ -3445,7 +3445,10 @@
     "closeMessage": "¿Cerrar todas las sesiones de «{name}» ({count})? El tema desaparece con ellas.",
     "closeWorking": "Aún trabajando: {count}.",
     "closeConfirm": "Cerrar todo",
-    "pilot": "Sesión piloto: planifica el tema y entrega cada ticket a una sesión propia"
+    "pilot": "Sesión piloto: planifica el tema y entrega cada ticket a una sesión propia",
+    "pilotStaysOpenTitle": "«{name}» sigue abierta",
+    "pilotStaysOpen": "Una sesión piloto se cierra después de las sesiones que dirige. Aún abiertas: {count}. Ciérralas primero, o cierra todo el tema.",
+    "pilotStaysChat": "Una sesión piloto sigue siendo un chat: los informes de las sesiones que dirige solo le llegan ahí."
   },
   "tabs": {
     "rename": "Renombrar",

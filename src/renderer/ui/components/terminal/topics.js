@@ -96,6 +96,28 @@ function isClaudeSession(termData) {
 }
 
 /**
+ * The sessions a pilot still runs: the other Claude sessions of its topic.
+ * While one is open the pilot stays open, since closing it would leave them
+ * reporting to no one. A plain terminal in the topic (a dev server) is the
+ * topic's tool, not a session the pilot hands work to, and does not count,
+ * as the Autopilot's crew reads it too. Empty for a tab that is not a pilot.
+ * @param {Map<string|number, Object>} terminals
+ * @param {string|number} id
+ * @returns {Array<string|number>}
+ */
+function pilotChildren(terminals, id) {
+  if (!terminals) return [];
+  const pilot = [...terminals.entries()].find(([tabId]) => String(tabId) === String(id))?.[1];
+  const topic = pilot?.topicRole === 'pilot' ? normalizeTopic(pilot.topic) : null;
+  if (!topic) return [];
+  const children = [];
+  for (const [tabId, td] of terminals) {
+    if (String(tabId) !== String(id) && normalizeTopic(td?.topic)?.id === topic.id && isClaudeSession(td)) children.push(tabId);
+  }
+  return children;
+}
+
+/**
  * The topics the tabs carry, in the order their first tab was opened. Tabs
  * that disagree on a topic's name (a rename half applied) take the first one.
  * @param {Map<string|number, Object>} terminals
@@ -261,6 +283,7 @@ module.exports = {
   ticketTopic,
   canHoldTopic,
   isClaudeSession,
+  pilotChildren,
   listTopics,
   topicAfterDrop,
   topicMenuItems,

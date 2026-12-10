@@ -3448,7 +3448,10 @@
     "closeMessage": "关闭“{name}”中的全部会话（{count} 个）？主题将随之结束。",
     "closeWorking": "仍在工作：{count} 个。",
     "closeConfirm": "全部关闭",
-    "pilot": "领航会话：规划主题，并把每个工单交给各自的会话"
+    "pilot": "领航会话：规划主题，并把每个工单交给各自的会话",
+    "pilotStaysOpenTitle": "“{name}”保持打开",
+    "pilotStaysOpen": "领航会话要在它带领的会话之后关闭。仍开着：{count} 个。请先关闭它们，或关闭整个主题。",
+    "pilotStaysChat": "领航会话始终是聊天：它带领的会话的汇报只会送到那里。"
   },
   "tabs": {
     "rename": "重命名",

@@ -3448,7 +3448,10 @@
     "closeMessage": "Close every session in “{name}” ({count})? The topic ends with them.",
     "closeWorking": "Still working: {count}.",
     "closeConfirm": "Close all",
-    "pilot": "Pilot session: it plans the topic and hands each ticket to a session of its own"
+    "pilot": "Pilot session: it plans the topic and hands each ticket to a session of its own",
+    "pilotStaysOpenTitle": "“{name}” stays open",
+    "pilotStaysOpen": "A pilot closes after the sessions it runs. Still open: {count}. Close them first, or close the whole topic.",
+    "pilotStaysChat": "A pilot session stays a chat: the reports of the sessions it runs only reach it there."
   },
   "tabs": {
     "rename": "Rename",

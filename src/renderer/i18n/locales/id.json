@@ -3448,7 +3448,10 @@
     "closeMessage": "Tutup semua sesi di “{name}” ({count})? Topik berakhir bersama sesi-sesi itu.",
     "closeWorking": "Masih bekerja: {count}.",
     "closeConfirm": "Tutup semua",
-    "pilot": "Sesi pilot: merencanakan topik dan menyerahkan setiap tiket ke sesinya sendiri"
+    "pilot": "Sesi pilot: merencanakan topik dan menyerahkan setiap tiket ke sesinya sendiri",
+    "pilotStaysOpenTitle": "“{name}” tetap terbuka",
+    "pilotStaysOpen": "Sesi pilot ditutup setelah sesi-sesi yang dijalankannya. Masih terbuka: {count}. Tutup dulu sesi-sesi itu, atau tutup seluruh topik.",
+    "pilotStaysChat": "Sesi pilot tetap berupa chat: laporan dari sesi-sesi yang dijalankannya hanya sampai di sana."
   },
   "tabs": {
     "rename": "Ganti nama",

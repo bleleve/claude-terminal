@@ -3448,7 +3448,10 @@
     "closeMessage": "Fechar todas as sessões de “{name}” ({count})? O tópico termina com elas.",
     "closeWorking": "Ainda trabalhando: {count}.",
     "closeConfirm": "Fechar tudo",
-    "pilot": "Sessão piloto: planeja o tópico e entrega cada ticket a uma sessão própria"
+    "pilot": "Sessão piloto: planeja o tópico e entrega cada ticket a uma sessão própria",
+    "pilotStaysOpenTitle": "“{name}” continua aberta",
+    "pilotStaysOpen": "Uma sessão piloto fecha depois das sessões que conduz. Ainda abertas: {count}. Feche-as primeiro, ou feche o tópico inteiro.",
+    "pilotStaysChat": "Uma sessão piloto continua sendo um chat: os relatos das sessões que conduz só chegam a ela ali."
   },
   "tabs": {
     "rename": "Renomear",

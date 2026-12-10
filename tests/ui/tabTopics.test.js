@@ -20,6 +20,12 @@ jest.mock('../../src/renderer/ui/components/Modal', () => ({
   closeModal: () => {},
 }));
 
+const toasts = [];
+jest.mock('../../src/renderer/ui/components/Toast', () => ({
+  showToast: (opts) => { toasts.push(opts); },
+  showError: (message) => { toasts.push({ type: 'error', message }); },
+}));
+
 jest.mock('../../src/renderer/services/TerminalSessionService', () => ({
   saveTerminalSessions: jest.fn(),
   loadTerminalSessions: jest.fn(),
@@ -66,6 +72,23 @@ describe('topics (pure)', () => {
     expect(topics.isClaudeSession({ mode: 'chat' })).toBe(true);
     expect(topics.isClaudeSession({ mode: 'terminal', isBasic: true })).toBe(false);
     expect(topics.isClaudeSession({ type: 'file' })).toBe(false);
+  });
+
+  test('a pilot runs the other Claude sessions of its topic, not a plain terminal there nor another topic', () => {
+    const auth = { id: 'a', name: 'Auth' };
+    const tabs = new Map([
+      [1, { mode: 'chat', topic: auth, topicRole: 'pilot' }],
+      ['chat-2', { mode: 'chat', topic: auth }],
+      [3, { mode: 'terminal', topic: auth }], // a CLI session
+      [4, { mode: 'terminal', isBasic: true, topic: auth }], // the topic's dev server
+      [5, { mode: 'chat', topic: { id: 'b', name: 'Billing' } }],
+      [6, { mode: 'chat' }],
+    ]);
+    expect(topics.pilotChildren(tabs, 1)).toEqual(['chat-2', 3]);
+    expect(topics.pilotChildren(tabs, '1')).toEqual(['chat-2', 3]); // an id read off a tab's dataset
+    expect(topics.pilotChildren(tabs, 'chat-2')).toEqual([]); // not a pilot
+    expect(topics.pilotChildren(tabs, 99)).toEqual([]);
+    expect(topics.pilotChildren(null, 1)).toEqual([]);
   });
 
   test('the topics are whatever the tabs carry, in the order they first appear', () => {
@@ -272,6 +295,7 @@ describe('TerminalManager tab topics', () => {
     jest.resetModules();
     confirmAnswers.length = 0;
     promptAnswers.length = 0;
+    toasts.length = 0;
     window.electron_api = makeApiMock();
     document.body.innerHTML = `
       <div id="topic-bar" hidden></div>
@@ -821,6 +845,118 @@ describe('TerminalManager tab topics', () => {
       expect(labels(other)).toContain('tabs.topicMakePilot');
       expect(labels(pilot)).not.toContain('tabs.topicMakePilot');
       expect(labels({ mode: 'chat' })).not.toContain('tabs.topicMakePilot');
+    });
+  });
+
+  describe('a pilot stays open while the sessions it runs are', () => {
+    /** Auth: t1 its pilot, a chat; t2 a session it runs; t3 the topic's dev server. */
+    const seedPiloted = () => {
+      seedTab('t1', { name: 'Auth plan', mode: 'chat', tabId: 'tab-1' });
+      seedTab('t2', { tabId: 'tab-2' });
+      seedTab('t3', { isBasic: true });
+      for (const id of ['t1', 't2', 't3']) manager.setTabTopic(id, A);
+      manager.setTopicPilot('t1');
+    };
+
+    test('the user is told why, and offered to close the whole topic, which closes the pilot last', async () => {
+      seedPiloted();
+      expect(manager.closeTerminal('t1', { closedBy: 'user' })).toBe(false);
+      expect(state.getTerminal('t1')).toBeDefined();
+      expect(toasts).toEqual([expect.objectContaining({
+        type: 'warning',
+        title: '“Auth plan” stays open',
+        message: expect.stringContaining('Still open: 1.'),
+        action: 'Close topic',
+      })]);
+
+      confirmAnswers.push(true);
+      await toasts[0].onAction();
+      expect(manager.listTopics()).toEqual([]);
+      expect(state.getTerminal('t1')).toBeUndefined();
+    });
+
+    test('an agent or the Ground crew is refused too, without a toast; tab_close says why', () => {
+      seedPiloted();
+      expect(manager.closeTerminal('t1', { background: true, closedBy: 'ground-crew' })).toBe(false);
+      expect(manager.closeTabByTabId('tab-1', { background: true, closedBy: 'mcp' }))
+        .toEqual({ ok: false, error: expect.stringContaining("its topic's pilot and 1 session(s) it runs are still open") });
+      expect(state.getTerminal('t1')).toBeDefined();
+      expect(toasts).toEqual([]);
+      // A session it runs closes as before.
+      expect(manager.closeTabByTabId('tab-2', { background: true, closedBy: 'mcp' })).toEqual({ ok: true, tabId: 'tab-2' });
+    });
+
+    test('once they are closed it closes; the plain terminal of its topic does not hold it', () => {
+      seedPiloted();
+      manager.closeTerminal('t2', { closedBy: 'user' });
+      expect(manager.closeTerminal('t1', { closedBy: 'user' })).toBe(true);
+      expect(state.getTerminal('t1')).toBeUndefined();
+      expect(state.getTerminal('t3')).toBeDefined();
+      expect(toasts).toEqual([]);
+    });
+
+    test.each(['exit', 'resume-failed', 'project-removed'])('closed by %s, a fact rather than a decision, it closes', (closedBy) => {
+      seedPiloted();
+      expect(manager.closeTerminal('t1', { closedBy })).toBe(true);
+      expect(state.getTerminal('t1')).toBeUndefined();
+    });
+
+    test("its × says so before asking anything, so no confirmation is spent on it", async () => {
+      seedPiloted();
+      confirmAnswers.push(true);
+      const close = jest.fn();
+      await manager._confirmCloseTab('t1', close);
+      expect(close).not.toHaveBeenCalled();
+      expect(confirmAnswers).toEqual([true]); // never asked
+      expect(toasts).toHaveLength(1);
+    });
+
+    test('closing its topic closes the sessions first, whichever tab is on screen', () => {
+      seedPiloted();
+      state.setActiveTerminal('t2');
+      const close = jest.spyOn(manager, 'closeTerminal');
+      manager.closeTopic('a', { closedBy: 'user' });
+      expect(close.mock.calls.map(([id]) => id)).toEqual(['t3', 't2', 't1']);
+      expect(close.mock.results.map((r) => r.value)).toEqual([true, true, true]);
+      expect(manager.listTopics()).toEqual([]);
+    });
+
+    test('a batch closes it after the sessions it runs, and leaves it open when one stays', () => {
+      seedPiloted();
+      manager.closeTabs(['t1', 't3'], { closedBy: 'user' });
+      expect(state.getTerminal('t3')).toBeUndefined();
+      expect(state.getTerminal('t1')).toBeDefined(); // t2 is still open
+
+      manager.closeTabs(['t1', 't2'], { closedBy: 'user' });
+      expect(state.getTerminal('t2')).toBeUndefined();
+      expect(state.getTerminal('t1')).toBeUndefined();
+    });
+  });
+
+  describe('a pilot stays a chat', () => {
+    test('switching it to the terminal is refused and said; any other chat still switches', async () => {
+      seedTab('t1', { mode: 'chat' });
+      seedTab('t2', { mode: 'chat' });
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      manager.setTopicPilot('t1');
+      const doSwitch = jest.spyOn(manager, '_switchTerminalMode').mockResolvedValue();
+
+      await manager.switchTerminalMode('t1');
+      expect(doSwitch).not.toHaveBeenCalled();
+      expect(toasts).toEqual([expect.objectContaining({ type: 'warning', message: expect.stringContaining('stays a chat') })]);
+
+      await manager.switchTerminalMode('t2');
+      expect(doSwitch).toHaveBeenCalledWith('t2', expect.anything(), expect.anything(), 'chat', 'terminal', expect.anything(), expect.anything());
+    });
+
+    test('a pilot running in the terminal can still be brought to the chat', async () => {
+      seedTab('t1');
+      manager.setTabTopic('t1', A);
+      manager.setTopicPilot('t1');
+      const doSwitch = jest.spyOn(manager, '_switchTerminalMode').mockResolvedValue();
+      await manager.switchTerminalMode('t1');
+      expect(doSwitch).toHaveBeenCalledWith('t1', expect.anything(), expect.anything(), 'terminal', 'chat', expect.anything(), expect.anything());
     });
   });
 
