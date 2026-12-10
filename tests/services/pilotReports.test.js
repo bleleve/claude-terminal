@@ -120,6 +120,45 @@ describe('a report', () => {
     expect(showToast.mock.calls[0][0].title).toBe('ENG-6765 landed: Checkout plan takes the next step');
   });
 
+  test('a question: handed straight to the pilot, which asks the user and relays the answer; no card, never put to the Navigator', () => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn() };
+    const res = Reports.deliver({ tabId: 't-12', report: { kind: 'question', title: 'Split the export change in three pull requests?', details: '30 files, over the limit of 20. Recommended: split.' } });
+    expect(res).toMatchObject({ targetId: 1, sent: true });
+    const [tabId, text, opts] = TM.sendToTab.mock.calls[0];
+    expect(tabId).toBe('t-pilot');
+    expect(opts).toEqual({ background: true });
+    expect(text).toContain('waits on a decision only the user can make');
+    expect(text).toContain('**Split the export change in three pull requests?**');
+    expect(text).toContain('Recommended: split.');
+    expect(text).toContain('send their answer to that session with tab_send (tab `t-12`)');
+    expect(text).not.toContain('found work outside its own');
+    expect(getTerminal(1).pilotReports || []).toEqual([]);
+    expect(getTerminal(2).doneReportAt).toBeUndefined();
+    expect(api.autopilot.reportRaised).not.toHaveBeenCalled();
+    expect(showToast.mock.calls[0][0].title).toBe('ENG-12 has a question for you: Checkout plan asks it');
+  });
+
+  test('a question the pilot cannot take: a card that hands it to Claude, with no ticket, not put to the Navigator', async () => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn() };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const cards = createPilotReports({ hostEl: host, getTerminalId: () => 1 });
+    TM.sendToTab.mockReturnValueOnce({ ok: false, error: 'busy' });
+    const { entry } = Reports.deliver({ tabId: 't-12', report: { kind: 'question', title: 'Split?', details: 'x' } });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.autopilot.reportRaised).not.toHaveBeenCalled();
+    const card = host.querySelector(`[data-id="${entry.id}"]`);
+    expect(card.dataset.kind).toBe('question');
+    expect(card.querySelector('.pilot-report-head').textContent).toContain('asks you a question');
+    expect(card.querySelector('[data-act="session"]')).toBeNull();
+    expect(card.querySelector('[data-act="send"]')).not.toBeNull();
+
+    card.querySelector('[data-act="send"]').click();
+    expect(TM.sendToTab.mock.calls[1][1]).toContain('waits on a decision only the user can make');
+    expect(Reports.reportsOf(1)).toEqual([]);
+    cards.destroy();
+  });
+
   test('done, when the pilot cannot take the message: a card on the pilot instead', () => {
     TM.sendToTab.mockReturnValueOnce({ ok: false, error: 'busy' });
     const res = Reports.deliver({ tabId: 't-12', report: { kind: 'done', title: 'Landed', details: 'x' } });
@@ -610,6 +649,21 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
     updateTerminal(1, { pendingPermission: null });
     Reports.releaseHeld();
     expect(TM.sendToTab.mock.calls[0][1]).toContain('reports that its work landed');
+    expect(getTerminal(1).pilotReports).toEqual([]);
+  });
+
+  test('a question: held for the pilot like the handoff, then sent', () => {
+    updateTerminal(1, { pendingPermission: ACTION });
+    const res = Reports.deliver({ tabId: 't-12', report: { kind: 'question', title: 'Split the export change?', details: 'Recommended: split.' } });
+    expect(res).toMatchObject({ targetId: 1, held: true });
+    expect(TM.sendToTab).not.toHaveBeenCalled();
+    expect(getTerminal(1).pilotReports).toEqual([{ ...res.entry, held: true }]);
+    expect(api.autopilot.reportRaised).not.toHaveBeenCalled();
+    expect(showToast.mock.calls[0][0].title).toBe('ENG-12 has a question for you: Checkout plan asks it');
+
+    updateTerminal(1, { pendingPermission: null });
+    Reports.releaseHeld();
+    expect(TM.sendToTab.mock.calls[0][1]).toContain('waits on a decision only the user can make');
     expect(getTerminal(1).pilotReports).toEqual([]);
   });
 

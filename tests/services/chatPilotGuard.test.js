@@ -116,13 +116,45 @@ test('a report naming a topic: the name goes to the renderer with the question',
   expect(await pending).toBeNull();
 });
 
+test('a question sent through the pilot: the tab\'s own AskUserQuestion is refused, and its prose wait left alone, until a message reaches the session', async () => {
+  const { service, query, sent } = load();
+  await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
+  const { hooks } = query.mock.calls[0][0].options;
+  const pre = hooks.PreToolUse[0].hooks[0];
+  const ask = hooks.PreToolUse.find((m) => m.matcher === 'AskUserQuestion').hooks[0];
+  const stop = hooks.Stop[0].hooks[0];
+  const CHILD = { ticket: 'ENG-12', pilot: 'Checkout plan' };
+  // Each hook that needs the tab's topic asks the renderer: answer it.
+  const answered = async (promise) => {
+    await new Promise((r) => setImmediate(r));
+    const q = sent.filter((e) => e.channel === 'chat-pilot-child-query').pop();
+    service.resolveChildQuery(q.data.requestId, CHILD);
+    return promise;
+  };
+  const WAIT = { stop_hook_active: false, last_assistant_message: 'On part sur le découpage ?' };
+  const ASK = { tool_name: 'AskUserQuestion', tool_input: { questions: [] } };
+
+  await answered(pre({ tool_name: 'mcp__claude-terminal__pilot_report', tool_input: { title: 'Split the export change?', details: 'Recommended: split.', question: true } }));
+  expect(sent.find((e) => e.channel === 'chat-pilot-report').data.report.kind).toBe('question');
+  expect((await answered(ask(ASK))).hookSpecificOutput.permissionDecision).toBe('deny');
+  expect(await stop(WAIT)).toEqual({});
+
+  // The pilot relays the user's answer: the session waits on nobody, so
+  // neither hook needs to ask the renderer anything.
+  service.sendMessage('s1', 'Pilot: the user chose the split.');
+  const queries = sent.filter((e) => e.channel === 'chat-pilot-child-query').length;
+  expect(await stop(WAIT)).toMatchObject({ decision: 'block' });
+  expect(await ask(ASK)).toEqual({});
+  expect(sent.filter((e) => e.channel === 'chat-pilot-child-query')).toHaveLength(queries);
+});
+
 describe('a tab session waits on the user through a tool (UserWaitGuard)', () => {
   test('its hooks add the Stop check and the request_user_action prompt, its system prompt says why', async () => {
     const { service, query } = load();
     await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
     const { hooks, systemPrompt } = query.mock.calls[0][0].options;
-    // PilotGuard, UserWaitGuard, then SessionWaitGuard (with its own Stop check).
-    expect(hooks.PreToolUse.map((m) => m.matcher)).toEqual(['mcp__.*', 'mcp__.*', 'mcp__.*']);
+    // PilotGuard (MCP tools, then AskUserQuestion), UserWaitGuard, then SessionWaitGuard (with its own Stop check).
+    expect(hooks.PreToolUse.map((m) => m.matcher)).toEqual(['mcp__.*', 'AskUserQuestion', 'mcp__.*', 'mcp__.*']);
     expect(hooks.Stop).toHaveLength(2);
     expect(systemPrompt).toMatchObject({ type: 'preset', preset: 'claude_code' });
     expect(systemPrompt.append).toMatch(/request_user_action/);
