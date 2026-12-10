@@ -72,6 +72,11 @@ describe('topics (pure)', () => {
     expect(topics.isClaudeSession({ mode: 'chat' })).toBe(true);
     expect(topics.isClaudeSession({ mode: 'terminal', isBasic: true })).toBe(false);
     expect(topics.isClaudeSession({ type: 'file' })).toBe(false);
+    // What pilots a topic: a Claude session in the chat, never a CLI one nor a shell.
+    expect(topics.canPilot({ mode: 'chat' })).toBe(true);
+    expect(topics.canPilot({ mode: 'terminal' })).toBe(false);
+    expect(topics.canPilot({ mode: 'terminal', isBasic: true })).toBe(false);
+    expect(topics.canPilot({ type: 'file', mode: 'chat' })).toBe(false);
   });
 
   test('a pilot runs the other Claude sessions of its topic, not a plain terminal there nor another topic', () => {
@@ -249,7 +254,8 @@ describe('TerminalManager tab topics', () => {
       name: data.name || 'Tab',
       project: { id: 'p1', name: 'Test', path: '/tmp/test' },
       projectIndex: 0,
-      mode: 'terminal',
+      // A chat unless said otherwise: only a chat pilots a topic (topics.canPilot).
+      mode: data.isBasic ? 'terminal' : 'chat',
       status: 'ready',
       ...data,
     }, { activate: false });
@@ -950,13 +956,21 @@ describe('TerminalManager tab topics', () => {
       expect(doSwitch).toHaveBeenCalledWith('t2', expect.anything(), expect.anything(), 'chat', 'terminal', expect.anything(), expect.anything());
     });
 
-    test('a pilot running in the terminal can still be brought to the chat', async () => {
-      seedTab('t1');
+    test('a CLI session in the terminal never becomes one: not from the menu, not by starting a topic, not on restore', async () => {
+      seedTab('t1', { mode: 'terminal' });
       manager.setTabTopic('t1', A);
-      manager.setTopicPilot('t1');
-      const doSwitch = jest.spyOn(manager, '_switchTerminalMode').mockResolvedValue();
-      await manager.switchTerminalMode('t1');
-      expect(doSwitch).toHaveBeenCalledWith('t1', expect.anything(), expect.anything(), 'terminal', 'chat', expect.anything(), expect.anything());
+      expect(manager.setTopicPilot('t1')).toBe(false);
+      expect(manager.setTopicPilot('t1', { restore: true })).toBe(false);
+      expect(state.getTerminal('t1').topicRole).toBeFalsy();
+
+      seedTab('t2', { mode: 'terminal', name: 'CLI' });
+      promptAnswers.push('Shell work');
+      expect(await manager._newTopicFromTab('t2')).toMatchObject({ name: 'Shell work' }); // the topic, without a pilot
+      expect(state.getTerminal('t2').topicRole).toBeFalsy();
+
+      const labels = (td) => topics.topicMenuItems(td, [], { t: (k) => k, onMove() {}, onNew() {}, onRemove() {}, onPilot() {} }).map((i) => i.label);
+      expect(labels({ mode: 'terminal', topic: { ...A } })).not.toContain('tabs.topicMakePilot');
+      expect(labels({ mode: 'chat', topic: { ...A } })).toContain('tabs.topicMakePilot');
     });
   });
 

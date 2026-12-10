@@ -2182,8 +2182,9 @@ class TerminalManager extends BaseComponent {
   setTopicPilot(id, { restore = false } = {}) {
     const td = getTerminal(id);
     const topic = tabTopics.normalizeTopic(td?.topic);
-    // A plain terminal runs nothing: only a Claude session pilots.
-    if (!topic || !tabTopics.isClaudeSession(td)) return false;
+    // Only a Claude session in the chat pilots (topics.js canPilot): a plain
+    // terminal runs nothing, and the sessions' reports only reach a chat.
+    if (!topic || !tabTopics.canPilot(td)) return false;
     for (const tabId of this.listTopics().find(tp => tp.id === topic.id)?.tabIds || []) {
       if (String(tabId) !== String(id) && getTerminal(tabId)?.topicRole === 'pilot') updateTerminal(tabId, { topicRole: null });
     }

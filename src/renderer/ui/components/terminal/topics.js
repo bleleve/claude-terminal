@@ -89,10 +89,22 @@ function canHoldTopic(termData) {
 
 /**
  * A Claude session, chat or CLI, as opposed to a plain shell: what the board,
- * a chip's state and the Autopilot's crew read, and what can pilot a topic.
+ * a chip's state and the Autopilot's crew read. Only one in the chat pilots
+ * a topic (canPilot).
  */
 function isClaudeSession(termData) {
   return canHoldTopic(termData) && !termData.isBasic;
+}
+
+/**
+ * Whether a tab can pilot its topic: a Claude session in the chat. The
+ * sessions it runs report to it as cards in its chat (chat/pilotReports.js)
+ * and its guards ride on the chat's SDK session (main/services/PilotGuard.js),
+ * so a CLI session in the terminal would be a pilot nothing reaches. For the
+ * same reason a pilot never switches to the terminal (TerminalManager).
+ */
+function canPilot(termData) {
+  return isClaudeSession(termData) && termData.mode === 'chat';
 }
 
 /**
@@ -231,7 +243,7 @@ function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot 
   items.push({ label: t('tabs.topicNew'), icon, onClick: onNew });
   if (current) {
     // The session that runs the topic: the one that cut it into tickets.
-    if (onPilot && isClaudeSession(termData) && termData.topicRole !== 'pilot') items.push({ label: t('tabs.topicMakePilot'), icon: PILOT_ICON, onClick: onPilot });
+    if (onPilot && canPilot(termData) && termData.topicRole !== 'pilot') items.push({ label: t('tabs.topicMakePilot'), icon: PILOT_ICON, onClick: onPilot });
     items.push({ label: t('tabs.topicRemove', { name: current.name }), icon, onClick: onRemove });
   }
   return items;
@@ -283,6 +295,7 @@ module.exports = {
   ticketTopic,
   canHoldTopic,
   isClaudeSession,
+  canPilot,
   pilotChildren,
   listTopics,
   topicAfterDrop,
