@@ -5737,7 +5737,7 @@
     "headDone": "{session} says its work landed. What should the pilot do next?",
     "headQuestion": "{session} waits on your decision. Claude here asks you, then sends it your answer",
     "branch": "Its changes may be on {branch}",
-    "held": "Goes to Claude here once you have answered the open prompt",
+    "held": "Not sent to Claude yet: it is waiting for your answer first",
     "openSession": "New ticket and session",
     "sendToPilot": "Ask Claude here",
     "nextStep": "Start the next step",

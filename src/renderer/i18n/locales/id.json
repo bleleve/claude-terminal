@@ -5737,7 +5737,7 @@
     "headDone": "{session} melaporkan pekerjaannya sudah mendarat. Apa yang harus dilakukan pilot selanjutnya?",
     "headQuestion": "{session} menunggu keputusanmu. Claude di sini menanyakannya, lalu mengirim jawabanmu ke sesi itu",
     "branch": "Perubahannya mungkin ada di {branch}",
-    "held": "Dikirim ke Claude di sini setelah kamu menjawab permintaan yang terbuka",
+    "held": "Belum dikirim ke Claude: Claude menunggu jawabanmu dulu",
     "openSession": "Tiket dan sesi baru",
     "sendToPilot": "Tanya Claude di sini",
     "nextStep": "Mulai langkah berikutnya",

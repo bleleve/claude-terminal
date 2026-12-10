@@ -5737,7 +5737,7 @@
     "headDone": "{session} diz que seu trabalho pousou. O que o piloto deve fazer agora?",
     "headQuestion": "{session} aguarda sua decisão. O Claude aqui pergunta a você e depois envia sua resposta",
     "branch": "As alterações podem estar em {branch}",
-    "held": "Vai para o Claude aqui assim que você responder ao pedido em aberto",
+    "held": "Ainda não enviado ao Claude: ele espera primeiro a sua resposta",
     "openSession": "Novo ticket e sessão",
     "sendToPilot": "Perguntar ao Claude aqui",
     "nextStep": "Iniciar o próximo passo",
