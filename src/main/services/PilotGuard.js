@@ -5,8 +5,9 @@
  *
  * A session reports to its topic's pilot with the Claude Terminal MCP
  * server's `pilot_report` tool: that its own work landed (`done`, the
- * handoff), a decision it waits on that only the user can make
- * (`question`), or work it found outside its own (a bug, a follow-up). The MCP
+ * handoff), a decision for the user it waits on that changes the topic's plan
+ * or another session's work (`question`; one about its own ticket is asked in
+ * the session), or work it found outside its own (a bug, a follow-up). The MCP
  * server cannot tell which session called it; an SDK hook on every chat
  * session can. On `pilot_report` the hook asks the renderer, which knows the
  * topics, whether the tab has a pilot to report to (its topic's, or for a
@@ -173,7 +174,7 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         }
         const minutes = Math.max(0, Math.round((Date.now() - open.at) / 60000));
         const when = minutes < 1 ? 'just now' : `${minutes} min ago`;
-        return deny(`Not asked: you sent the user a question through your pilot${child.pilot ? ` (${child.pilot})` : ''} ${when}${open.title ? `: "${open.title}"` : ''}. The pilot puts it to the user, who answers it once, there, and the pilot sends you the answer as a message. Do not ask it here as well: carry on with what does not depend on the answer, or end your turn. Another question for the user goes the same way, with pilot_report and question: true.`);
+        return deny(`Not asked: you sent the user a question through your pilot${child.pilot ? ` (${child.pilot})` : ''} ${when}${open.title ? `: "${open.title}"` : ''}. The pilot puts it to the user, who answers it once, there, and the pilot sends you the answer as a message. Do not ask it here as well: carry on with what does not depend on the answer, or end your turn. Ask any other question once the pilot's message has reached you: here if it is about your own ticket, with pilot_report and question: true if it changes the topic's plan.`);
       } catch (e) {
         log('[PilotGuard] PreToolUse on AskUserQuestion failed, letting the call through:', e?.message || e);
         return {};

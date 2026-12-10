@@ -86,6 +86,9 @@ function briefFor(issue, { topicName, dir, branch, pilot = false }) {
   // With a pilot to report to, held by the app (main/services/PilotGuard.js).
   if (pilot) {
     lines.push('Open as many pull requests as this ticket needs (a migration shipped ahead of the change that uses it, a change split in two), all of them for this ticket. If you come across work outside it (a bug, a follow-up, a change another part of the code needs), do not do it here, and do not file a ticket for it either: report it to the topic\'s pilot session with the `mcp__claude-terminal__pilot_report` tool, which decides whether it becomes a ticket and a session, then carry on with this ticket.');
+    // Questions stay here, where the context is: each one sent up costs the
+    // pilot a turn to ask it and another to relay the answer.
+    lines.push('Ask the user what this ticket needs decided here, with AskUserQuestion. Only a decision that changes the topic\'s plan or another session\'s work (the topic\'s scope, which ticket goes first, a choice another session builds on) goes to the pilot, with the same tool and `question: true`: the pilot asks the user and sends you the answer.');
     // The handoff (services/PilotReports.js): the pilot starts what comes next.
     lines.push('Once the ticket\'s work has landed (its pull requests merged, and deployed if it ships), tell the pilot with the same tool and `done: true`: what landed, how you checked it, and what it unblocks. The pilot takes the next step from there. Keep the ticket open until then: its state is what says this session is finished.');
   }

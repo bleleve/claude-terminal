@@ -12,10 +12,13 @@
  *   - **done**: the session's work landed (its pull request merged, deployed).
  *     It goes straight to the pilot as a message, so the pilot takes the
  *     topic's next step without waiting on the user: that is the handoff.
- *   - **question**: a decision only the user can make, which the session's
- *     work waits on. It goes straight to the pilot too, which puts it to the
- *     user and relays the answer: the user answers it once, in the pilot. The
- *     session does not ask it as well (main/services/PilotGuard.js).
+ *   - **question**: a decision for the user that changes the topic's plan or
+ *     another session's work, which the session's work waits on. It goes
+ *     straight to the pilot too, which puts it to the user and relays the
+ *     answer: the user answers it once, in the pilot. The session does not
+ *     ask it as well (main/services/PilotGuard.js). A question about the
+ *     session's own ticket is asked in the session instead: each report costs
+ *     the pilot a turn, and a relayed question two.
  *   - **found work** (a bug, a follow-up outside the session's own): it lands
  *     on the pilot's tab as a card
  *     (`termData.pilotReports`, ui/components/chat/pilotReports.js), and
@@ -48,6 +51,19 @@ const TM = () => require('../ui/components/TerminalManager');
 const terminals = () => require('../state/terminals.state');
 
 const MAX_REPORTS = 20;
+
+/**
+ * A tab's cards with one more, the oldest dropped past MAX_REPORTS. Never a
+ * held one, nor the new one: a held card is a done or a question the pilot
+ * has not been sent yet, and dropping it lost it for good (a question's
+ * session then waited on an answer nobody would send).
+ */
+function withReport(list, entry) {
+  const next = [...(Array.isArray(list) ? list : []), entry];
+  let over = next.length - MAX_REPORTS;
+  return over > 0 ? next.filter((r, i) => r.held || i === next.length - 1 || over-- <= 0) : next;
+}
+
 const keyOf = (ref) => String(ref || '').slice(String(ref || '').indexOf(':') + 1);
 
 /**
@@ -148,7 +164,7 @@ function deliver({ tabId, report } = {}) {
     const held = waitsOnUser(target);
     const res = held ? null : TM().sendToTab(target.tabId, messageFor(entry), { background: true });
     if (held) {
-      updateTerminal(targetId, { pilotReports: [...(target.pilotReports || []), { ...entry, held: true }].slice(-MAX_REPORTS) });
+      updateTerminal(targetId, { pilotReports: withReport(target.pilotReports, { ...entry, held: true }) });
       save();
     }
     if (held || res?.ok) {
@@ -164,7 +180,7 @@ function deliver({ tabId, report } = {}) {
       return held ? { targetId, entry, held: true } : { targetId, entry, sent: true };
     }
   }
-  updateTerminal(targetId, { pilotReports: [...(target?.pilotReports || []), entry].slice(-MAX_REPORTS) });
+  updateTerminal(targetId, { pilotReports: withReport(target?.pilotReports, entry) });
   save();
   ask(entry);
   // A question has nothing to triage: whether it becomes a ticket is not
@@ -303,13 +319,13 @@ function messageFor(entry, { ticket = true } = {}) {
     return lines.join('\n');
   }
   if (entry.kind === 'question') {
-    const lines = [`The session ${who} of this topic waits on a decision only the user can make, and sent it here so that the user answers it once, in this conversation. Its question, as it wrote it:`];
+    const lines = [`The session ${who} of this topic waits on a decision only the user can make, about this topic's plan, and sent it here so that the user answers it once, in this conversation. Its question, as it wrote it:`];
     if (entry.title) lines.push('', `**${entry.title}**`);
     if (entry.details) lines.push('', entry.details);
     // The session was told not to ask it itself (PilotGuard): if the answer
     // never reaches it, it waits for nothing.
     const tab = entry.from.tabId ? ` (tab \`${entry.from.tabId}\`)` : '';
-    lines.push('', `Put it to the user with AskUserQuestion, keeping the session's recommendation if it gave one, then send their answer to that session with tab_send${tab}. It does not ask the user itself: it waits for your message.`);
+    lines.push('', `Put it to the user with AskUserQuestion, keeping the session's recommendation if it gave one, then send their answer to that session with tab_send${tab}, and change the topic's plan if the answer changes it. It does not ask the user itself: it waits for your message.`);
     return lines.join('\n');
   }
   const lines = [entry.kind === 'pr'
@@ -353,9 +369,8 @@ let releasing = false;
 
 /**
  * Send the held reports of every pilot that no longer waits on the user, as
- * one message in the order they came: a second send into a chat tab while
- * its composer is still busy with the first is dropped without a word
- * (ChatView `sendLock`), and sendToTab answers ok all the same. In the
+ * one message in the order they came: one turn of the pilot for all of them,
+ * rather than one each. In the
  * background: the user may be anywhere by then. A send that fails (the chat
  * view not mounted yet, after a restart) leaves them held for the next change
  * of the tabs.

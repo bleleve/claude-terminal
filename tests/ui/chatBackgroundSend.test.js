@@ -143,6 +143,25 @@ describe('a message an agent sends to a chat tab (tab_send)', () => {
     expectUserUndisturbed();
   });
 
+  // Two sessions reporting to their pilot at once: the second send arrives
+  // while the first still holds the composer's lock (it is opening the
+  // session), and used to be dropped while the caller was told it went.
+  it('sends a second message that arrives while the first is still going out, after it', async () => {
+    mount({ background: true });
+    await jest.advanceTimersByTimeAsync(150);
+
+    view.sendMessage('first report', [], [], { background: true });
+    view.sendMessage('second report', [], [], { background: true });
+    view.sendMessage('third report', [], [], { background: true });
+    await jest.advanceTimersByTimeAsync(0);
+
+    const sends = calls.filter(c => c.ns === 'chat' && c.method === 'send');
+    expect(starts()).toHaveLength(1);
+    expect(starts()[0].args[0].prompt).toBe('first report');
+    expect(sends.map(c => c.args[0].text)).toEqual(['second report', 'third report']);
+    expectUserUndisturbed();
+  });
+
   it('still returns to the composer at the end of a turn when focus was in the chat', async () => {
     mount();
     await jest.advanceTimersByTimeAsync(150);

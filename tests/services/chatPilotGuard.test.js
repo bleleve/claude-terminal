@@ -134,14 +134,14 @@ test('a question sent through the pilot: the tab\'s own AskUserQuestion is refus
   const WAIT = { stop_hook_active: false, last_assistant_message: 'On part sur le découpage ?' };
   const ASK = { tool_name: 'AskUserQuestion', tool_input: { questions: [] } };
 
-  await answered(pre({ tool_name: 'mcp__claude-terminal__pilot_report', tool_input: { title: 'Split the export change?', details: 'Recommended: split.', question: true } }));
+  await answered(pre({ tool_name: 'mcp__claude-terminal__pilot_report', tool_input: { title: 'Ship the export change first?', details: 'Recommended: export first.', question: true } }));
   expect(sent.find((e) => e.channel === 'chat-pilot-report').data.report.kind).toBe('question');
   expect((await answered(ask(ASK))).hookSpecificOutput.permissionDecision).toBe('deny');
   expect(await stop(WAIT)).toEqual({});
 
   // The pilot relays the user's answer: the session waits on nobody, so
   // neither hook needs to ask the renderer anything.
-  service.sendMessage('s1', 'Pilot: the user chose the split.');
+  service.sendMessage('s1', 'Pilot: the user chose export first.');
   const queries = sent.filter((e) => e.channel === 'chat-pilot-child-query').length;
   expect(await stop(WAIT)).toMatchObject({ decision: 'block' });
   expect(await ask(ASK)).toEqual({});
