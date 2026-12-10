@@ -5,9 +5,11 @@
  *
  * `pilot_report`: a session of a topic reports to the topic's pilot session.
  * With `done`, that its own work landed (pull request merged, deployed): the
- * pilot is told at once and takes the next step. Otherwise, work it found
- * outside its own (a bug, a follow-up), instead of doing it there; the user
- * decides what becomes of it.
+ * pilot is told at once and takes the next step. With `question`, a decision
+ * only the user can make: the pilot puts it to the user and relays the
+ * answer, so the user answers it once, in the pilot, and the session does not
+ * ask it as well. Otherwise, work it found outside its own (a bug, a
+ * follow-up), instead of doing it there; the user decides what becomes of it.
  *
  * This server cannot tell which session called it: every session of the app
  * shares it. The app's own hook on the calling session can
@@ -20,13 +22,14 @@
 const tools = [
   {
     name: 'pilot_report',
-    description: 'For a session in a topic that has a pilot session (the session that plans the topic). Two uses. (1) With done: true, tell the pilot that your work landed, once your pull request is merged (and deployed, if it ships): say what landed and what it unblocks. The pilot is told at once and starts what comes next. (2) Otherwise, report work you found outside your own, such as a bug, a follow-up or a change another part of the code needs, instead of doing it here; the user decides whether it gets its own ticket and session, and you carry on with your work. A session outside any topic names the topic it works for with `topic`. Fails when there is no pilot to report to.',
+    description: 'For a session in a topic that has a pilot session (the session that plans the topic). Three uses. (1) With done: true, tell the pilot that your work landed, once your pull request is merged (and deployed, if it ships): say what landed and what it unblocks. The pilot is told at once and starts what comes next. (2) With question: true, send the pilot a decision only the user can make, which your work waits on: put the question, the options and your recommendation in details. The pilot puts it to the user and sends you the answer as a message, so the user answers it once: do not also ask it with AskUserQuestion, and wait for the pilot\'s message. (3) Otherwise, report work you found outside your own, such as a bug, a follow-up or a change another part of the code needs, instead of doing it here; the user decides whether it gets its own ticket and session, and you carry on with your work. A session outside any topic names the topic it works for with `topic`. Fails when there is no pilot to report to.',
     inputSchema: {
       type: 'object',
       properties: {
-        title: { type: 'string', description: 'One line: what landed, or what needs doing, as a ticket title would say it' },
-        details: { type: 'string', description: 'For done: what was merged and deployed, how it was checked, and what it unblocks. Otherwise: what you found and where (files, symptoms, how to reproduce), enough for another session to pick it up' },
+        title: { type: 'string', description: 'One line: what landed, the decision asked, or what needs doing, as a ticket title would say it' },
+        details: { type: 'string', description: 'For done: what was merged and deployed, how it was checked, and what it unblocks. For question: the question, its options and your recommendation, with what the user needs to decide. Otherwise: what you found and where (files, symptoms, how to reproduce), enough for another session to pick it up' },
         done: { type: 'boolean', description: 'True when reporting that your own work landed, so the pilot takes the next step' },
+        question: { type: 'boolean', description: 'True when this is a decision for the user that your work waits on: the pilot asks the user and relays the answer to you' },
         topic: { type: 'string', description: 'Only for a session that is not in a topic: the name of the topic whose pilot this is for (e.g. "Switch Desktop"). Ignored when the session is in a topic, which goes to its own pilot' },
       },
       required: ['title', 'details'],
@@ -45,6 +48,7 @@ async function handle(name, args) {
   }
   const pilot = typeof args.pilot === 'string' && args.pilot.trim() ? ` "${args.pilot.trim()}"` : '';
   if (args.done === true) return ok(`Sent to the pilot session${pilot}, which takes the next step from here.`);
+  if (args.question === true) return ok(`Sent to the pilot session${pilot}. It puts the question to the user and sends you the answer as a message. Do not ask the user this yourself: carry on with what does not depend on the answer, or end your turn and wait for the pilot's message.`);
   return ok(`Sent to the pilot session${pilot}. It decides where this goes: do not do that work here. Carry on with your own work.`);
 }
 

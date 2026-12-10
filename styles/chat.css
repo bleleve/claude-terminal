@@ -7325,6 +7325,10 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   --report-color: var(--success);
 }
 
+.pilot-report[data-kind="question"] {
+  --report-color: var(--info);
+}
+
 .pilot-report-icon {
   display: grid;
   place-items: center;

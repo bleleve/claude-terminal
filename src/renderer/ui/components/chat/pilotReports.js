@@ -44,11 +44,13 @@ function createPilotReports({ hostEl, getTerminalId }) {
     reportNoTicket: { icon: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>', from: 'pilotReports.fromOutsideWork', head: 'pilotReports.headNoTicket' },
     pr: { icon: '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9"/>', from: 'pilotReports.fromPr', head: 'pilotReports.headPr' },
     done: { icon: '<path d="m5 12 5 5 9-10"/>', from: 'pilotReports.fromDone', head: 'pilotReports.headDone' },
+    question: { icon: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.7-.8 1.2v.4"/><path d="M12 16.5v.5"/>', from: 'pilotReports.fromQuestion', head: 'pilotReports.headQuestion' },
   };
+  const OWN_KIND = new Set(['pr', 'done', 'question']);
 
   function cardHtml(r) {
     const from = r.from?.ticket || r.from?.name || '';
-    const kind = r.kind === 'pr' || r.kind === 'done' ? KIND[r.kind] : r.from?.ticket ? KIND.report : KIND.reportNoTicket;
+    const kind = OWN_KIND.has(r.kind) ? KIND[r.kind] : r.from?.ticket ? KIND.report : KIND.reportNoTicket;
     // A ticket and a session being made for it, from its button or the
     // Navigator's Confirm: the step it is at takes the Navigator's line, so
     // a Confirm cannot be clicked twice, and the run says what it waits on.
@@ -62,15 +64,16 @@ function createPilotReports({ hostEl, getTerminalId }) {
     const proposal = held ? null : proposalFor(`report:${r.id}`);
     const ready = proposal?.status === 'ready';
     // A ticket only when the app has a tracker to file it in: the button is
-    // never drawn where it could only fail.
-    const ticket = Reports.offersTicket(r);
+    // never drawn where it could only fail. Never for a question, which asks
+    // the user something rather than bringing work.
+    const ticket = r.kind !== 'question' && Reports.offersTicket(r);
     const primary = ready ? null : ticket ? 'session' : 'send';
     const suggestion = step
       ? `<div class="pilot-report-progress" role="status"><span class="pilot-report-spinner" aria-hidden="true"></span>${escapeHtml(t(`pilotReports.step.${step}`))}</div>`
       : suggestionHtml(proposal);
     // The Navigator's proposal spans the card, and the user's own way out of
     // it sits below it, beside the report: never squeezed in alongside it.
-    return `<div class="pilot-report" data-kind="${r.kind === 'pr' || r.kind === 'done' ? r.kind : 'report'}" data-id="${escapeHtml(r.id)}"${held ? ' data-held="true"' : ''}>
+    return `<div class="pilot-report" data-kind="${OWN_KIND.has(r.kind) ? r.kind : 'report'}" data-id="${escapeHtml(r.id)}"${held ? ' data-held="true"' : ''}>
       <span class="pilot-report-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${kind.icon}</svg></span>
       <div class="pilot-report-main">
         ${suggestion ? `<div class="pilot-report-autopilot">${suggestion}</div>` : ''}
