@@ -5611,12 +5611,29 @@ input.chat-elicit-input[type="checkbox"] {
 .chat-body {
   flex: 1;
   min-height: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
 }
 
-/* The transcript keeps its own scrolling; the side takes a fixed column. */
-.chat-body > .chat-messages { flex: 1; min-width: 0; }
+/* The transcript keeps its own scrolling, and the cards over the composer
+   sit under it, in its lane; the rail takes the full height on the right.
+   The open side column is an overlay of the whole body (ambience.css), so
+   it runs down beside those cards to the composer. */
+.chat-body > .chat-messages { grid-area: 1 / 1; min-width: 0; }
+.chat-body > .chat-side-rail { grid-column: 2; grid-row: 1 / -1; }
+
+.chat-lane-foot {
+  grid-area: 2 / 1;
+  min-width: 0;
+  padding: 0 16px;
+}
+
+/* The foot already keeps the composer's 16px from the edges. */
+.chat-lane-foot > .chat-todo {
+  margin-inline: 0;
+}
 
 .chat-side {
   width: 340px;

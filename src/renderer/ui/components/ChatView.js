@@ -359,6 +359,16 @@ class ChatView extends BaseComponent {
             <div class="chat-welcome-text">${escapeHtml(t('chat.welcomeMessage'))}</div>
           </div>
         </div>
+        <!-- The cards over the composer, under the transcript and in its lane:
+             the side column runs down beside them rather than stopping above
+             them, and they stop where it begins. -->
+        <div class="chat-lane-foot">
+          <div class="chat-pilot-reports" hidden></div>
+          <!-- This conversation's dated wait (chat/waitBanner.js). -->
+          <div class="chat-wait-banner" hidden></div>
+          <!-- The Autopilot crew's proposals about this session (chat/autopilotSession.js). -->
+          <div class="chat-autopilot-dock" hidden></div>
+        </div>
         <!-- The session's side column: its brief on top, then its branches and
              its tickets, its background tasks last, beside the conversation
              rather than replacing it. Collapsed, it leaves a strip that still
@@ -439,11 +449,6 @@ class ChatView extends BaseComponent {
       <div class="chat-input-area">
         <div class="chat-mention-dropdown" style="display:none"></div>
         <div class="chat-slash-dropdown" style="display:none"></div>
-        <div class="chat-pilot-reports" hidden></div>
-        <!-- This conversation's dated wait (chat/waitBanner.js). -->
-        <div class="chat-wait-banner" hidden></div>
-        <!-- The Autopilot crew's proposals about this session (chat/autopilotSession.js). -->
-        <div class="chat-autopilot-dock" hidden></div>
         <div class="chat-followup-suggestions" style="display:none"></div>
         <div class="chat-image-preview" style="display:none"></div>
         <!-- Shown when a new tab inherits a premium model from the stored
@@ -6665,9 +6670,9 @@ class ChatView extends BaseComponent {
       todoWidgetEl.className = 'chat-todo';
       todoWidgetEl.hidden = activeChatTab !== 'conversation';
       if (todoExpanded) todoWidgetEl.classList.add('open');
-      // Insert before the input area (anchored above it)
-      const inputArea = chatView.querySelector('.chat-input-area');
-      chatView.insertBefore(todoWidgetEl, inputArea);
+      // First of the cards over the composer, in the transcript's lane.
+      const laneFoot = chatView.querySelector('.chat-lane-foot');
+      laneFoot.insertBefore(todoWidgetEl, laneFoot.firstChild);
 
       todoWidgetEl.addEventListener('click', (e) => {
         if (e.target.closest('.td-bar')) {
