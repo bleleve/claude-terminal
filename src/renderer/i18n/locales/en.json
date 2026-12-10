@@ -1720,7 +1720,6 @@
       "rule": "Rule · read-only",
       "edited": "Edited",
       "model": "Model",
-      "modelDefault": "The session’s model",
       "edit": "Edit instructions",
       "restore": "Restore the original",
       "restoreConfirm": "Drop your edits to the Navigator and go back to its original instructions and the session’s model?",

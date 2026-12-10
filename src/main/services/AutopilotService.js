@@ -222,7 +222,7 @@ class AutopilotService {
         raw = await this.chat.runSinglePrompt({
           cwd: session.cwd,
           prompt: A.buildPrompt({ agent: { ...agent, instructions }, kind: p.kind, input: asked ? { ...p.input, questions: asked } : p.input, history, lessons }),
-          ...(model ? { model } : {}),
+          model,
           maxTurns: MAX_TURNS,
           accountId: session.accountId || null,
           disallowedTools: MUTATING_TOOLS,
@@ -299,19 +299,20 @@ class AutopilotService {
    * proposes so an edit counts at once:
    *   - a template (the Navigator): the user's copy in
    *     ~/.claude-terminal/agents/autopilot/<template>.md if they edited it,
-   *     else the template's own instructions and the session's model;
+   *     else the template's own instructions;
    *   - one of the user's agents (`agentRef`): its file in ~/.claude/agents,
    *     `<name>.md` or `<name>/AGENT.md`, as Claude Code keeps them. A file
    *     gone is an error the proposal reports, not a silent fallback;
    *   - an older inline agent: what it carries.
-   * A model of `inherit` or `default` means the session's.
-   * @returns {{ instructions: string, model: string|null }}
+   * No model, `inherit` or `default` means A.AGENT_DEFAULT_MODEL (Sonnet),
+   * never the session's: each proposal is a fresh session, so the session's
+   * model was the CLI's default, Opus, at about 76k tokens of prompt a call.
+   * @returns {{ instructions: string, model: string }}
    */
   resolveAgent(agent) {
     const pick = (file) => {
       const f = A.parseAgentFile(fs.readFileSync(file, 'utf8'));
-      const model = /^(inherit|default)?$/i.test(f.model) ? null : f.model;
-      return { instructions: f.instructions, model };
+      return { instructions: f.instructions, model: A.agentModel(f.model) };
     };
     if (agent.agentRef) {
       for (const file of [path.join(this._agentsDir, `${agent.agentRef}.md`), path.join(this._agentsDir, agent.agentRef, 'AGENT.md')]) {
@@ -326,7 +327,7 @@ class AutopilotService {
         return { instructions: own.instructions || A.instructionsOf(agent), model: own.model };
       }
     }
-    return { instructions: A.instructionsOf(agent), model: null };
+    return { instructions: A.instructionsOf(agent), model: A.AGENT_DEFAULT_MODEL };
   }
 
   /** A line in the journal for one of the Navigator's prompts. */

@@ -1717,7 +1717,6 @@
       "rule": "Regla · solo lectura",
       "edited": "Editado",
       "model": "Modelo",
-      "modelDefault": "El modelo de la sesión",
       "edit": "Editar instrucciones",
       "restore": "Restaurar el original",
       "restoreConfirm": "¿Descartar tus cambios al Navegante y volver a sus instrucciones originales y al modelo de la sesión?",
