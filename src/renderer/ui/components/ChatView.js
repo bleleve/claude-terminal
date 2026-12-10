@@ -3715,6 +3715,10 @@ class ChatView extends BaseComponent {
     if (sendLock || !lockedSends.length) return;
     const next = lockedSends.shift();
     sendFromOutside(next.text, next.images, next.mentions, next.background);
+    // handleSend takes the lock before its first await. A message it answers
+    // without taking it (a local command such as /mcp, an empty text) is
+    // followed by no release, so go on to the next one here.
+    if (!sendLock && lockedSends.length) queueMicrotask(drainLockedSends);
   }
 
   function sendFromOutside(text, images, mentions, inBackground) {
