@@ -352,21 +352,26 @@ describe('the cards above the pilot\'s composer', () => {
     expect(api.issueTrackers.createIssue.mock.calls[0][1].containerId).toBe('team-ops');
     expect(host.querySelectorAll('.pilot-report')).toHaveLength(1);
 
-    // "Show more" unfolds the paragraph and does nothing else.
-    const card = host.querySelector(`[data-id="${b.id}"]`);
-    card.querySelector('[data-act="more"]').click();
-    expect(card.classList.contains('expanded')).toBe(true);
-    expect(card.querySelector('[data-act="more"]').textContent).toBe('Show less');
+    // Folded, the card shows no details and one button; unfolding shows the
+    // details and every button, and does nothing else.
+    const cardB = () => host.querySelector(`[data-id="${b.id}"]`);
+    expect(cardB().querySelector('.pilot-report-details')).toBeNull();
+    expect(cardB().querySelectorAll('.pilot-report-btn')).toHaveLength(1);
+    cardB().querySelector('.pilot-report-toggle').click();
+    expect(cardB().dataset.open).toBe('true');
+    expect(cardB().querySelector('.pilot-report-toggle').getAttribute('aria-expanded')).toBe('true');
+    expect(cardB().querySelector('.pilot-report-toggle').getAttribute('aria-label')).toBe('Show less');
+    expect(cardB().querySelector('.pilot-report-details').textContent).toBe('Off by one');
     expect(host.querySelectorAll('.pilot-report')).toHaveLength(1);
 
-    host.querySelector(`[data-id="${b.id}"] [data-act="dismiss"]`).click();
+    cardB().querySelector('[data-act="dismiss"]').click();
     await flush();
     expect(host.hidden).toBe(true);
     expect(TM.sendToTab).not.toHaveBeenCalled();
     cards.destroy();
   });
 
-  test('the Navigator\'s proposal has the top line to itself; the user\'s buttons sit under it, beside the report', async () => {
+  test('folded, a card is one line with the Navigator\'s proposal; unfolded, the report comes first and the proposal sits under it, beside the user\'s buttons', async () => {
     const { autopilotState } = require('../../src/renderer/state/autopilot.state');
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -377,17 +382,42 @@ describe('the cards above the pilot\'s composer', () => {
     } } });
     await flush();
 
-    const main = host.querySelector(`[data-id="${r.id}"] .pilot-report-main`);
-    expect([...main.children].map((el) => el.className)).toEqual(['pilot-report-autopilot', 'pilot-report-row']);
-    expect(main.querySelector('.pilot-report-autopilot .autopilot-confirm')).not.toBeNull();
-    const row = main.querySelector('.pilot-report-row');
-    expect([...row.children].map((el) => el.className)).toEqual(['pilot-report-body', 'pilot-report-actions']);
-    expect(row.querySelector('[data-act="send"]')).not.toBeNull();
-    expect(row.querySelector('[data-act="dismiss"]')).not.toBeNull();
-    // While the Navigator proposes, its Confirm is the filled button, not ours.
-    expect(row.querySelector('.pilot-report-btn.primary')).toBeNull();
+    const card = () => host.querySelector(`[data-id="${r.id}"]`);
+    // Folded: who, what, the Navigator's Confirm, and nothing of the user's.
+    expect(card().dataset.open).toBe('false');
+    expect([...card().children].map((el) => el.className)).toEqual(['pilot-report-line']);
+    const line = card().querySelector('.pilot-report-line');
+    expect([...line.children].map((el) => el.className)).toEqual(['pilot-report-summary', 'pilot-report-quick', 'pilot-report-toggle']);
+    expect(line.querySelector('.pilot-report-title').textContent).toBe(REPORT.title);
+    expect(line.querySelector('.pilot-report-quick .autopilot-confirm')).not.toBeNull();
+    expect(card().querySelector('[data-act="send"]')).toBeNull();
 
+    // Unfolded: the line loses its shortcut, the report reads first, then
+    // one row with the proposal on the left and the user's buttons on the right.
+    card().querySelector('.pilot-report-summary').click();
+    expect(card().dataset.open).toBe('true');
+    expect([...card().children].map((el) => el.className)).toEqual(['pilot-report-line', 'pilot-report-body']);
+    expect(card().querySelector('.pilot-report-quick')).toBeNull();
+    const body = card().querySelector('.pilot-report-body');
+    expect([...body.children].map((el) => el.className)).toEqual(['pilot-report-details', 'pilot-report-foot']);
+    const foot = body.querySelector('.pilot-report-foot');
+    expect([...foot.children].map((el) => el.className)).toEqual(['pilot-report-autopilot', 'pilot-report-actions']);
+    expect(foot.querySelectorAll('.autopilot-confirm')).toHaveLength(1);
+    expect(foot.querySelector('[data-act="send"]')).not.toBeNull();
+    expect(foot.querySelector('[data-act="dismiss"]')).not.toBeNull();
+    // While the Navigator proposes, its Confirm is the filled button, not ours.
+    expect(foot.querySelector('.pilot-report-btn.primary')).toBeNull();
+
+    // A redraw from elsewhere leaves it unfolded; the chevron folds it back.
     autopilotState.set({ proposals: {} });
+    await flush();
+    expect(card().dataset.open).toBe('true');
+    expect(card().querySelector('.pilot-report-autopilot')).toBeNull();
+    card().querySelector('.pilot-report-toggle').click();
+    expect(card().dataset.open).toBe('false');
+    // No proposal left: the line offers the first action that takes it further.
+    expect(card().querySelector('.pilot-report-quick .pilot-report-btn.primary').dataset.act).toBe('session');
+
     cards.destroy();
   });
 });

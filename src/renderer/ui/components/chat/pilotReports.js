@@ -9,6 +9,12 @@
  * Above the composer rather than in the transcript: a report is something
  * to act on, not part of the conversation, and the transcript's pruner
  * (TranscriptPruner) may unmount anything far enough up it.
+ *
+ * Each card starts folded to one line: who reported, its title, and what
+ * settles it in one click. Unfolded, the report reads first and what to do
+ * with it comes after it, the Navigator's proposal on the left of that last
+ * row and the user's own buttons on the right. Several reports stacked over
+ * the composer would otherwise eat the conversation's height.
  */
 
 'use strict';
@@ -26,6 +32,9 @@ function createPilotReports({ hostEl, getTerminalId }) {
   const Reports = require('../../../services/PilotReports');
   let lastKey = null;
   let destroyed = false;
+  // The cards the user unfolded, kept across redraws: the tabs' state
+  // redraws the list often, and a card must not fold back under the reader.
+  const open = new Set();
 
   const reports = () => {
     const id = getTerminalId();
@@ -68,42 +77,55 @@ function createPilotReports({ hostEl, getTerminalId }) {
     // the user something rather than bringing work.
     const ticket = r.kind !== 'question' && Reports.offersTicket(r);
     const primary = ready ? null : ticket ? 'session' : 'send';
-    const suggestion = step
+    const progress = step
       ? `<div class="pilot-report-progress" role="status"><span class="pilot-report-spinner" aria-hidden="true"></span>${escapeHtml(t(`pilotReports.step.${step}`))}</div>`
-      : suggestionHtml(proposal);
-    // The Navigator's proposal spans the card, and the user's own way out of
-    // it sits below it, beside the report: never squeezed in alongside it.
-    return `<div class="pilot-report" data-kind="${OWN_KIND.has(r.kind) ? r.kind : 'report'}" data-id="${escapeHtml(r.id)}"${held ? ' data-held="true"' : ''}>
-      <span class="pilot-report-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${kind.icon}</svg></span>
-      <div class="pilot-report-main">
-        ${suggestion ? `<div class="pilot-report-autopilot">${suggestion}</div>` : ''}
-        <div class="pilot-report-row">
-          <div class="pilot-report-body">
-            <div class="pilot-report-head" title="${escapeHtml(t(kind.head, { session: from }))}"><strong>${escapeHtml(from)}</strong> · ${escapeHtml(t(kind.from))}</div>
-            ${r.title ? `<div class="pilot-report-title">${escapeHtml(r.title)}</div>` : ''}
-            ${r.details ? `<div class="pilot-report-details">${escapeHtml(r.details)}</div><button type="button" class="pilot-report-more" data-act="more" hidden>${escapeHtml(t('pilotReports.more'))}</button>` : ''}
-            ${r.head ? `<div class="pilot-report-branch">${escapeHtml(t('pilotReports.branch', { branch: r.head }))}</div>` : ''}
-            ${held ? `<div class="pilot-report-held">${escapeHtml(t('pilotReports.held'))}</div>` : ''}
-          </div>
-          <div class="pilot-report-actions">
-            ${!held && ticket ? `<button type="button" class="pilot-report-btn${primary === 'session' ? ' primary' : ''}" data-act="session"${disabled}>${escapeHtml(t('pilotReports.openSession'))}</button>` : ''}
-            ${held ? '' : `<button type="button" class="pilot-report-btn${primary === 'send' ? ' primary' : ''}" data-act="send"${disabled}>${escapeHtml(t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot'))}</button>`}
-            <button type="button" class="pilot-report-btn" data-act="dismiss"${disabled}>${escapeHtml(t('pilotReports.dismiss'))}</button>
-          </div>
-        </div>
-      </div>
-    </div>`;
-  }
+      : '';
+    const suggestion = progress || suggestionHtml(proposal);
+    const sendLabel = t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot');
+    const button = (act, label, filled) => `<button type="button" class="pilot-report-btn${filled ? ' primary' : ''}" data-act="${act}"${disabled}>${escapeHtml(label)}</button>`;
+    const dismiss = button('dismiss', t('pilotReports.dismiss'), false);
+    const heldLine = held ? `<div class="pilot-report-held">${escapeHtml(t('pilotReports.held'))}</div>` : '';
+    const isOpen = open.has(r.id);
+    const toggleLabel = escapeHtml(t(isOpen ? 'pilotReports.less' : 'pilotReports.more'));
 
-  /** "Show more" only under a paragraph its two lines cut, read once laid out. */
-  function markLongDetails() {
-    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
-    raf(() => {
-      for (const details of hostEl.querySelectorAll('.pilot-report-details')) {
-        const more = details.nextElementSibling;
-        if (more?.classList.contains('pilot-report-more')) more.hidden = details.scrollHeight <= details.clientHeight + 1;
-      }
-    });
+    // Folded, the line keeps what settles the report in one click: the step
+    // under way, else the Navigator's line, else the first action that takes
+    // the report further. Held, all that is left is to drop it.
+    let quick;
+    if (held) quick = heldLine + dismiss;
+    else if (suggestion) quick = suggestion;
+    else quick = button(primary, primary === 'session' ? t('pilotReports.openSession') : sendLabel, true);
+
+    // Unfolded, the report reads first, then what to do with it: the
+    // Navigator's proposal (or the step under way) on the left, the user's
+    // own buttons on the right.
+    const actions = held ? dismiss : [ticket ? button('session', t('pilotReports.openSession'), primary === 'session') : '', button('send', sendLabel, primary === 'send'), dismiss].join('');
+    const body = isOpen
+      ? `<div class="pilot-report-body">
+          ${r.details ? `<div class="pilot-report-details">${escapeHtml(r.details)}</div>` : ''}
+          ${r.head ? `<div class="pilot-report-branch">${escapeHtml(t('pilotReports.branch', { branch: r.head }))}</div>` : ''}
+          ${heldLine}
+          <div class="pilot-report-foot">
+            ${suggestion ? `<div class="pilot-report-autopilot">${suggestion}</div>` : ''}
+            <div class="pilot-report-actions">${actions}</div>
+          </div>
+        </div>`
+      : '';
+
+    // The summary unfolds the card on a click as a convenience; the chevron
+    // is the control, the one a keyboard reaches.
+    return `<div class="pilot-report" data-kind="${OWN_KIND.has(r.kind) ? r.kind : 'report'}" data-id="${escapeHtml(r.id)}"${held ? ' data-held="true"' : ''} data-open="${isOpen}">
+      <div class="pilot-report-line">
+        <div class="pilot-report-summary" data-act="toggle">
+          <span class="pilot-report-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${kind.icon}</svg></span>
+          <span class="pilot-report-head" title="${escapeHtml(t(kind.head, { session: from }))}"><strong>${escapeHtml(from)}</strong> · ${escapeHtml(t(kind.from))}</span>
+          ${r.title ? `<span class="pilot-report-title">${escapeHtml(r.title)}</span>` : ''}
+        </div>
+        ${isOpen ? '' : `<div class="pilot-report-quick">${quick}</div>`}
+        <button type="button" class="pilot-report-toggle" data-act="toggle" aria-expanded="${isOpen}" aria-label="${toggleLabel}" title="${toggleLabel}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      ${body}
+    </div>`;
   }
 
   function draw() {
@@ -116,12 +138,14 @@ function createPilotReports({ hostEl, getTerminalId }) {
       list.map((r) => { const p = proposalFor(`report:${r.id}`); return p ? [p.status, p.proposal?.decision || null, p.held?.reason || null] : null; }),
       list.map((r) => Reports.stepOf(r.id)),
       list.map((r) => Reports.offersTicket(r)),
+      list.map((r) => open.has(r.id)),
     ]);
     if (key === lastKey) return;
     lastKey = key;
+    // A report gone takes its unfolding with it.
+    for (const id of open) if (!list.some((r) => r.id === id)) open.delete(id);
     hostEl.hidden = !list.length;
     hostEl.innerHTML = list.map(cardHtml).join('');
-    markLongDetails();
   }
 
   async function onClick(e) {
@@ -129,9 +153,15 @@ function createPilotReports({ hostEl, getTerminalId }) {
     if (handleSuggestionClick(e)) return;
     const btn = e.target.closest('[data-act]');
     const card = btn?.closest('.pilot-report');
-    if (btn?.dataset.act === 'more' && card) {
-      const open = card.classList.toggle('expanded');
-      btn.textContent = t(open ? 'pilotReports.less' : 'pilotReports.more');
+    // Folding works at any time, a run under way included: it changes nothing.
+    if (btn?.dataset.act === 'toggle' && card) {
+      const id = card.dataset.id;
+      if (!open.delete(id)) open.add(id);
+      draw();
+      // The redraw replaced the chevron: give the focus back to the new one.
+      if (btn.classList.contains('pilot-report-toggle')) {
+        [...hostEl.querySelectorAll('.pilot-report')].find((c) => c.dataset.id === id)?.querySelector('.pilot-report-toggle')?.focus();
+      }
       return;
     }
     const reportId = card?.dataset.id;
