@@ -7,11 +7,15 @@
  * call (main/services/PilotGuard.js) and asks here whether the tab is such a
  * member, since only the renderer knows the topics.
  *
- * Two kinds of report:
+ * Three kinds of report:
  *
  *   - **done**: the session's work landed (its pull request merged, deployed).
  *     It goes straight to the pilot as a message, so the pilot takes the
  *     topic's next step without waiting on the user: that is the handoff.
+ *   - **question**: a decision only the user can make, which the session's
+ *     work waits on. It goes straight to the pilot too, which puts it to the
+ *     user and relays the answer: the user answers it once, in the pilot. The
+ *     session does not ask it as well (main/services/PilotGuard.js).
  *   - **found work** (a bug, a follow-up outside the session's own): it lands
  *     on the pilot's tab as a card
  *     (`termData.pilotReports`, ui/components/chat/pilotReports.js), and
@@ -114,7 +118,7 @@ function deliver({ tabId, report } = {}) {
   const entry = {
     id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     at: Date.now(),
-    kind: report.kind === 'pr' ? 'pr' : report.kind === 'done' ? 'done' : 'report',
+    kind: ['pr', 'done', 'question'].includes(report.kind) ? report.kind : 'report',
     title: String(report.title || '').slice(0, 200),
     details: String(report.details || '').slice(0, 4000),
     head: String(report.head || '').slice(0, 200),
@@ -137,8 +141,10 @@ function deliver({ tabId, report } = {}) {
   }
   // The handoff: a session whose work landed tells its pilot, which carries
   // on with the topic at once (queued behind its turn if it is working), or
-  // once the user has answered it (held on its card until then).
-  if (entry.kind === 'done' && child && target?.tabId) {
+  // once the user has answered it (held on its card until then). A question
+  // goes the same way: the pilot asks it, and nobody needs to triage it first.
+  const straight = entry.kind === 'done' || entry.kind === 'question';
+  if (straight && child && target?.tabId) {
     const held = waitsOnUser(target);
     const res = held ? null : TM().sendToTab(target.tabId, messageFor(entry), { background: true });
     if (held) {
@@ -149,7 +155,7 @@ function deliver({ tabId, report } = {}) {
       try {
         require('../ui/components/Toast').showToast({
           type: 'info',
-          title: t('pilotReports.toastDone', { session: entry.from.ticket || entry.from.name, pilot: target.name || '' }),
+          title: t(entry.kind === 'question' ? 'pilotReports.toastQuestion' : 'pilotReports.toastDone', { session: entry.from.ticket || entry.from.name, pilot: target.name || '' }),
           message: entry.title || entry.details.split('\n')[0].slice(0, 120),
           action: t('pilotReports.show'),
           onAction: () => show(targetId),
@@ -161,7 +167,9 @@ function deliver({ tabId, report } = {}) {
   updateTerminal(targetId, { pilotReports: [...(target?.pilotReports || []), entry].slice(-MAX_REPORTS) });
   save();
   ask(entry);
-  raise(targetId, entry);
+  // A question has nothing to triage: whether it becomes a ticket is not
+  // what it asks, and only the user answers it. Its card hands it to Claude.
+  if (entry.kind !== 'question') raise(targetId, entry);
   try {
     require('../ui/components/Toast').showToast({
       type: 'info',
@@ -292,6 +300,16 @@ function messageFor(entry, { ticket = true } = {}) {
     // Sent without the user: the pilot carries on with the plan it holds, and
     // what is the user's call stays the user's.
     lines.push('', 'Take it from here: check it against the topic\'s plan and start what comes next. If the next step needs the user\'s decision, ask them rather than guess.');
+    return lines.join('\n');
+  }
+  if (entry.kind === 'question') {
+    const lines = [`The session ${who} of this topic waits on a decision only the user can make, and sent it here so that the user answers it once, in this conversation. Its question, as it wrote it:`];
+    if (entry.title) lines.push('', `**${entry.title}**`);
+    if (entry.details) lines.push('', entry.details);
+    // The session was told not to ask it itself (PilotGuard): if the answer
+    // never reaches it, it waits for nothing.
+    const tab = entry.from.tabId ? ` (tab \`${entry.from.tabId}\`)` : '';
+    lines.push('', `Put it to the user with AskUserQuestion, keeping the session's recommendation if it gave one, then send their answer to that session with tab_send${tab}. It does not ask the user itself: it waits for your message.`);
     return lines.join('\n');
   }
   const lines = [entry.kind === 'pr'

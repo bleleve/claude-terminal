@@ -7,7 +7,7 @@
  * reports are faked; the hook is the one the SDK would call.
  */
 
-const { createPilotGuard, MATCHER } = require('../../src/main/services/PilotGuard');
+const { createPilotGuard, MATCHER, ASK_MATCHER } = require('../../src/main/services/PilotGuard');
 const pilotTool = require('../../resources/mcp-servers/tools/pilot');
 
 const CHILD = { ticket: 'ENG-12', pilot: 'Checkout plan', ticketSession: true };
@@ -18,7 +18,7 @@ function setup({ child = CHILD, tabId = 't-12' } = {}) {
   const guard = createPilotGuard({ askChild, emit: (d) => emitted.push(d), log: () => {} });
   const hooks = guard.hooksFor(() => ({ tabId, cwd: '/code/acme-eng-12' }));
   const pre = (tool_name, tool_input) => hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name, tool_input, session_id: 'cli-1' });
-  return { hooks, pre, emitted, askChild };
+  return { hooks, pre, emitted, askChild, guard };
 }
 
 const bash = (command) => ({ command });
@@ -129,5 +129,81 @@ describe('a ticket a topic\'s session files', () => {
     const loose = setup({ child: null });
     expect(await loose.pre(LINEAR, { title: 'x' })).toEqual({});
     expect(loose.emitted).toEqual([]);
+  });
+});
+
+describe('a question for the user, sent through the pilot', () => {
+  const REPORT_TOOL = 'mcp__claude-terminal__pilot_report';
+  const QUESTION = { title: 'Split the export change in three pull requests?', details: 'The patch is 30 files, over the limit of 20. Options: split, or hold. Recommended: split.', question: true };
+  const ASK = { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Split the export change?', options: [{ label: 'Split (Recommended)' }, { label: 'Hold' }] }] } };
+  const askHook = (hooks) => hooks.PreToolUse.find((m) => m.matcher === ASK_MATCHER).hooks[0];
+
+  afterEach(() => jest.restoreAllMocks());
+
+  test('the hook watches AskUserQuestion beside the MCP tools', () => {
+    const { hooks } = setup();
+    expect(hooks.PreToolUse.map((m) => m.matcher)).toEqual(['mcp__.*', 'AskUserQuestion']);
+  });
+
+  test('goes to the pilot as a question, and the tool tells the session not to ask it itself', async () => {
+    const { pre, emitted, guard } = setup();
+    const res = await pre(REPORT_TOOL, QUESTION);
+    expect(emitted).toEqual([{ tabId: 't-12', report: { kind: 'question', title: QUESTION.title, details: QUESTION.details } }]);
+    expect(guard.waitsOnPilot('t-12')).toBe(true);
+    const reply = await pilotTool.handle('pilot_report', res.hookSpecificOutput.updatedInput);
+    expect(reply.content[0].text).toContain('It puts the question to the user and sends you the answer as a message');
+    expect(reply.content[0].text).toContain('Do not ask the user this yourself');
+  });
+
+  test('the session asking the user as well is refused, until a message reaches it', async () => {
+    const t0 = 1_800_000_000_000;
+    const now = jest.spyOn(Date, 'now').mockReturnValue(t0);
+    const { hooks, pre, guard } = setup();
+    const ask = askHook(hooks);
+    // Nothing sent through the pilot: the session asks as it always did.
+    expect(await ask(ASK)).toEqual({});
+
+    await pre(REPORT_TOOL, QUESTION);
+    now.mockReturnValue(t0 + 12 * 60_000);
+    const res = await ask(ASK);
+    expect(res.hookSpecificOutput.permissionDecision).toBe('deny');
+    const reason = res.hookSpecificOutput.permissionDecisionReason;
+    expect(reason).toContain(`through your pilot (Checkout plan) 12 min ago: "${QUESTION.title}"`);
+    expect(reason).toContain('Do not ask it here as well');
+    expect(reason).toContain('pilot_report and question: true');
+
+    // The pilot relays the answer, or the user writes in the tab.
+    guard.messageReached('t-12');
+    expect(guard.waitsOnPilot('t-12')).toBe(false);
+    expect(await ask(ASK)).toEqual({});
+  });
+
+  test('found work and the handoff hold nothing, and another tab is not held up', async () => {
+    const { hooks, pre, guard } = setup();
+    await pre(REPORT_TOOL, { title: 'parseDate is off by one', details: 'src/date.js:40' });
+    await pre(REPORT_TOOL, { title: 'B45 deployed', details: 'merged', done: true });
+    expect(guard.waitsOnPilot('t-12')).toBe(false);
+    expect(await askHook(hooks)(ASK)).toEqual({});
+
+    await pre(REPORT_TOOL, QUESTION);
+    const other = guard.hooksFor(() => ({ tabId: 't-13', cwd: '/code/acme-eng-13' }));
+    expect(await askHook(other)(ASK)).toEqual({});
+  });
+
+  test('a pilot that left will relay nothing: the session asks for itself', async () => {
+    const { hooks, pre, guard, askChild } = setup();
+    await pre(REPORT_TOOL, QUESTION);
+    askChild.mockResolvedValueOnce(null);
+    expect(await askHook(hooks)(ASK)).toEqual({});
+    expect(guard.waitsOnPilot('t-12')).toBe(false);
+  });
+
+  test('a session outside any topic that named one is asked about that topic again', async () => {
+    const { hooks, pre, askChild } = setup({ child: { ticket: '', pilot: 'Mobile app', ticketSession: false } });
+    await pre(REPORT_TOOL, { ...QUESTION, topic: 'Mobile app' });
+    askChild.mockClear();
+    const res = await askHook(hooks)(ASK);
+    expect(askChild).toHaveBeenCalledWith('t-12', { topic: 'Mobile app' });
+    expect(res.hookSpecificOutput.permissionDecision).toBe('deny');
   });
 });

@@ -64,6 +64,8 @@ describe('proposing', () => {
 
     const call = chat.runSinglePrompt.mock.calls[0][0];
     expect(call).toMatchObject({ cwd: '/repo', accountId: 'acc-1' });
+    // Never the CLI's default (Opus): Sonnet, by id.
+    expect(call.model).toBe(A.AGENT_DEFAULT_MODEL);
     expect(call.disallowedTools).toEqual(expect.arrayContaining(['Bash', 'Edit', 'Write']));
     expect(call.outputFormat.type).toBe('json_schema');
     expect(call.prompt).toContain('USER: Keep Jest');
@@ -448,11 +450,38 @@ describe('real agents: instructions and model read from a file', () => {
     return s;
   };
 
+  test('no model, inherit or default: Sonnet by id, for the template, its copy and an agent of the user\'s', () => {
+    service.destroy();
+    service = fresh();
+    // A concrete id the app lists, not the `sonnet` alias.
+    expect(A.AGENT_DEFAULT_MODEL).toMatch(/^claude-sonnet-\d/);
+    expect(A.AGENT_MODEL_OPTIONS.map((o) => o.value)).toContain(A.AGENT_DEFAULT_MODEL);
+
+    const navigator = A.templateAgent('navigator');
+    expect(service.resolveAgent(navigator).model).toBe(A.AGENT_DEFAULT_MODEL);
+    const copy = path.join(dir, 'agents', 'autopilot', 'navigator.md');
+    fs.mkdirSync(path.dirname(copy), { recursive: true });
+    for (const head of ['model: inherit\n', 'model: Default\n', 'model:\n', '']) {
+      fs.writeFileSync(copy, `---\nname: Navigator\n${head}---\n\nAnswer as I would.\n`);
+      expect(service.resolveAgent(navigator)).toEqual({ instructions: 'Answer as I would.', model: A.AGENT_DEFAULT_MODEL });
+    }
+    fs.writeFileSync(copy, '---\nname: Navigator\nmodel: claude-opus-5-5\n---\n\nAnswer as I would.\n');
+    expect(service.resolveAgent(navigator).model).toBe('claude-opus-5-5');
+
+    fs.mkdirSync(agentsDir(), { recursive: true });
+    fs.writeFileSync(path.join(agentsDir(), 'inherits.md'), '---\nname: Inherits\nmodel: inherit\n---\nCheck it.');
+    fs.writeFileSync(path.join(agentsDir(), 'bare.md'), 'Check it, no header.');
+    expect(service.resolveAgent({ agentRef: 'inherits' }).model).toBe(A.AGENT_DEFAULT_MODEL);
+    expect(service.resolveAgent({ agentRef: 'bare' }).model).toBe(A.AGENT_DEFAULT_MODEL);
+    // An older inline agent carries no model.
+    expect(service.resolveAgent({ id: 'old', name: 'Old', instructions: 'Be terse.' }).model).toBe(A.AGENT_DEFAULT_MODEL);
+  });
+
   test("the Navigator runs on the user's copy when there is one: its instructions, its model", async () => {
     service.destroy();
     service = fresh();
     service.setAgentEnabled({ agentId: 'navigator', enabled: true });
-    expect(service.resolveAgent(A.templateAgent('navigator'))).toEqual({ instructions: A.TEMPLATES.navigator.instructions, model: null });
+    expect(service.resolveAgent(A.templateAgent('navigator'))).toEqual({ instructions: A.TEMPLATES.navigator.instructions, model: A.AGENT_DEFAULT_MODEL });
     fs.mkdirSync(path.join(dir, 'agents', 'autopilot'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'agents', 'autopilot', 'navigator.md'), '---\nname: Navigator\nmodel: claude-haiku-4-5\n---\n\nAlways pick the smallest change.\n');
     ask(service);
@@ -463,7 +492,7 @@ describe('real agents: instructions and model read from a file', () => {
     expect(call.prompt).not.toContain('You are the navigator of the developer');
   });
 
-  test("a custom agent is one of the user's agents, by name: read each time, a model of inherit is the session's", () => {
+  test("a custom agent is one of the user's agents, by name: read each time, a model of inherit is Sonnet", () => {
     service.destroy();
     service = fresh();
     fs.mkdirSync(path.join(agentsDir(), 'reviewer'), { recursive: true });
@@ -472,7 +501,7 @@ describe('real agents: instructions and model read from a file', () => {
     expect(service.addAgent({ projectId: 'p1', agent: { agentRef: 'strict', kinds: ['plan'] } }).success).toBe(true);
     const added = A.packFor(service.store, 'p1').find((a) => a.agentRef === 'strict');
     expect(added).toMatchObject({ name: 'strict', kinds: ['plan'] });
-    expect(service.resolveAgent(added)).toEqual({ instructions: 'Refuse plans without tests.', model: null });
+    expect(service.resolveAgent(added)).toEqual({ instructions: 'Refuse plans without tests.', model: A.AGENT_DEFAULT_MODEL });
     expect(service.resolveAgent({ agentRef: 'reviewer' })).toEqual({ instructions: 'Review it.', model: 'opus' });
     expect(() => service.resolveAgent({ agentRef: 'gone' })).toThrow(/not in/);
     expect(service.addAgent({ projectId: 'p1', agent: { agentRef: '../../etc/passwd', kinds: ['plan'] } }).success).toBe(false);
