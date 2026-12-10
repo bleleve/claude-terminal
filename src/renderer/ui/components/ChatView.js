@@ -3561,9 +3561,10 @@ class ChatView extends BaseComponent {
     // Question card handlers MUST be checked before .chat-perm-btn
     const optionBtn = e.target.closest('.chat-question-option');
     if (optionBtn) {
-      // Each question keeps its own selection: clearing the whole card wiped
-      // the answers the Navigator pre-filled in the other steps, and the
-      // submit then fell back to their first option.
+      // Each question is single or multiple choice on its own, and keeps its
+      // own selection: clearing the whole card wiped the answers the
+      // Navigator pre-filled in the other steps, and the submit then fell
+      // back to their first option.
       const group = optionBtn.closest('.chat-question-group');
       const questions = JSON.parse(optionBtn.closest('.chat-question-card')?.dataset.questions || '[]');
       if (questions[group?.dataset.step]?.multiSelect) {
