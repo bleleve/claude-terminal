@@ -120,6 +120,23 @@ describe('what it answers', () => {
       expect(A.recommendedAnswer(rec.questions[2])).toBe('Lint (Recommended), Unit (recommended)');
     });
 
+    test('is read in the conversation\'s language, as the session writes the label', () => {
+      const marked = (label) => A.recommendedAnswer({ question: 'Which runner?', options: [{ label: 'Mocha' }, { label }] });
+      for (const label of ['Jest (Recommandé)', 'Jest (recommandée)', 'Jest (Recomendado)', 'Jest (Recomendada)',
+        'Jest (Direkomendasikan)', 'Jest (Disarankan)', 'Jest（推荐）', 'Jest (推荐)', 'Jest (推薦)', 'Jest (RECOMMANDÉ)']) {
+        expect(marked(label)).toBe(label);
+      }
+      // Only as the label's last words, in parentheses: elsewhere it is the option's text.
+      for (const label of ['Recommandé : Jest', 'Jest (Recommandé) ou Vitest', 'Jest, recommandé', 'Jest (non recommandé)']) {
+        expect(marked(label)).toBe('');
+      }
+      // A French question with a recommendation needs no model.
+      const fr = { questions: [{ question: 'Quel lanceur ?', options: [{ label: 'Jest (Recommandé)' }, { label: 'Mocha' }] }] };
+      expect(A.questionsToAsk(fr, true)).toEqual([]);
+      expect(A.normalizeProposal('question', fr, null, { followRecommended: true }))
+        .toEqual({ decision: 'answer', answers: { 'Quel lanceur ?': 'Jest (Recommandé)' }, reason: '' });
+    });
+
     test('with no rule, only the questions without one go to the model', () => {
       expect(A.questionsToAsk(rec, true).map((q) => q.question)).toEqual(['Which browser do you use?']);
       expect(A.questionsToAsk(rec, false)).toHaveLength(3);
@@ -142,7 +159,7 @@ describe('what it answers', () => {
 
     test('the prompt says how to read it, and that a question may be left to the user', () => {
       const prompt = A.buildPrompt({ agent: A.normalizeAgent({ id: 'navigator', template: 'navigator' }), kind: 'question', input: rec, history: [] });
-      expect(prompt).toContain('"(Recommended)" is the session\'s recommendation');
+      expect(prompt).toContain('"(Recommended)", or that word in the conversation\'s language such as "(Recommandé)", is the session\'s recommendation');
       expect(prompt).toContain('Leave out a question');
     });
   });

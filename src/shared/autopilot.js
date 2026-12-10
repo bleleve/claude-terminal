@@ -471,7 +471,7 @@ function buildPrompt({ agent, kind, input, history, projectName = '', lessons = 
     }
     parts.push('', 'Return decision "answer" with an answer for each question you can answer, using the option label exactly, or a short free answer when no option fits.',
       'Leave out a question the conversation does not tell you how the user would answer, such as what they did or saw: it stays theirs.',
-      'An option whose label ends with "(Recommended)" is the session\'s recommendation: take it unless the conversation or a rule above says otherwise.',
+      'An option whose label ends with "(Recommended)", or that word in the conversation\'s language such as "(Recommandé)", is the session\'s recommendation: take it unless the conversation or a rule above says otherwise.',
       'Return "abstain" if you can answer none of them. Give the reason in one or two sentences.');
   } else if (kind === REPORT_KIND) {
     const r = input?.report || {};
@@ -503,10 +503,12 @@ function buildPrompt({ agent, kind, input, history, projectName = '', lessons = 
 /**
  * The answer the session recommends to one of its questions, or '': the
  * options whose label ends with "(Recommended)", which the session's model
- * writes itself (AskUserQuestion asks it to). The label is kept whole, as the
- * question card sends it.
+ * writes itself (AskUserQuestion asks it to). It writes the label in the
+ * conversation's language, so "(Recommandé)" in a French one: the word is
+ * matched in each of the app's languages, full-width parentheses included.
+ * The label is kept whole, as the question card sends it.
  */
-const RECOMMENDED = /\(recommended\)\s*$/i;
+const RECOMMENDED = /[(（]\s*(recommended|recommand[ée]e?s?|recomendad[oa]s?|direkomendasikan|disarankan|推荐|推薦)\s*[)）]\s*$/iu;
 function recommendedAnswer(q) {
   const labels = (q?.options || []).map((o) => (typeof o?.label === 'string' ? o.label.trim() : '')).filter((l) => RECOMMENDED.test(l));
   if (!labels.length) return '';
