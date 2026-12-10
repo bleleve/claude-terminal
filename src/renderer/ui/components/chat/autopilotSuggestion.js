@@ -199,6 +199,11 @@ function prefillQuestionCard(requestId, answers) {
       custom.value = answer;
     }
   });
+  // Then on to the first question left to the user, through Next as they
+  // would: a card still showing a step just filled looked like nothing
+  // happened. Never past the last step, so nothing is sent on their behalf.
+  const next = card.querySelector('.chat-question-submit');
+  for (let i = 0; i < questions.length && next?.dataset.action === 'next' && answers[questions[Number(card.dataset.currentStep)]?.question]; i++) next.click();
   card.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
   return true;
 }

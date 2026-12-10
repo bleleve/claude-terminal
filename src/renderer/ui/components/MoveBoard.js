@@ -254,7 +254,14 @@ function mount(host, { projectId = null } = {}) {
 }
 
 function onClick(e) {
-  if (handleSuggestionClick(e)) return;
+  const prefill = e.target.closest?.('.autopilot-prefill');
+  if (handleSuggestionClick(e)) {
+    // Pre-fill fills the session's card and leaves it the rest: take the
+    // user there, or the click changed nothing they could see.
+    const tabId = prefill?.closest('.move-autopilot')?.previousElementSibling?.dataset.tabId;
+    if (tabId) reveal(tabId);
+    return;
+  }
   const close = e.target.closest('.move-card-close');
   if (close) {
     e.stopPropagation();
