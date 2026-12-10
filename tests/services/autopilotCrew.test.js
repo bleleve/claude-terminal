@@ -182,6 +182,17 @@ describe('finished sessions', () => {
     expect(reads('ENG-12')).toBe(1);
   });
 
+  test('the tab on screen closes last, so the screen never goes to a session about to close', async () => {
+    overviews.s4 = session([ws('/code/acme-eng-14', 44)]);
+    ticketStates['ENG-14'] = 'done';
+    links.s4 = ['ENG-14'];
+    setup({ tabs: [...standard(), tab(4, { name: 'ENG-14 Totals' })], active: 2 });
+    await Crew.evaluate();
+    const { requestId } = Crew.proposalForTopic('tp1');
+    expect(await Crew.confirm(requestId)).toBe(true);
+    expect(calls.filter((c) => c.startsWith('close '))).toEqual(['close 4', 'close 2']);
+  });
+
   test('Confirm: its tab closed, then its worktree cleaned in order, its ticket left alone', async () => {
     setup({ tabs: standard() });
     await Crew.evaluate();

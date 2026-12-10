@@ -3467,6 +3467,7 @@
     "topicGroupTooltip": "{name}: click to show its sessions, right-click for more",
     "topicGroupSessions": "Sessions: {count}",
     "topicGroupWaiting": "Waiting on you: {count}",
+    "waitingOutOfView": "Waiting on you, out of view: {count}",
     "topicGroupWorking": "Working: {count}",
     "topicGroupUnread": "Results to read: {count}",
     "topicGroupNewSession": "New session in topic",

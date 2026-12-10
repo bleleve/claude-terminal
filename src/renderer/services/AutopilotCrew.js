@@ -360,7 +360,10 @@ async function land(plan, { settleMs = closeSettleMs } = {}) {
     }
     if (!failed) closing.push(s);
   }
-  for (const s of closing) {
+  // The tab on screen closes last: closing it first would hand the screen to
+  // one of the others about to close, through the tab on screen each time.
+  const onScreen = (s) => String(s.tabId) === String(terminalsState().get().activeTerminal);
+  for (const s of [...closing.filter((x) => !onScreen(x)), ...closing.filter(onScreen)]) {
     const id = [...terminals.keys()].find((k) => String(k) === String(s.tabId));
     if (id === undefined) continue;
     try {

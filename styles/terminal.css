@@ -1491,6 +1491,60 @@ body.has-topic-bar:not(.ct-layout-focus) .terminal-tab.topic-pilot::after {
     var(--pilot-fill);
 }
 
+/* The tabs pass under the pilot, the scrollbar does not: its track starts
+   past what the pilot covers (--tab-strip-start, set by terminal/tabStrip.js),
+   so the thumb runs beside a tab that never moves, over the part that does. */
+#terminals-tabs::-webkit-scrollbar-track {
+  margin-left: var(--tab-strip-start, 0px);
+}
+
+/* A session waiting on the user that the strip hides, on either side: a mark
+   on that edge of the visible part, past the pilot on the left. A click
+   brings the nearest one into view. Above the pilot, which is above the tabs. */
+.terminals-tabs-row {
+  position: relative;
+}
+
+.tab-strip-waiting {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px 0 5px;
+  border: 1px solid rgba(var(--info-rgb), 0.55);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--info) 16%, var(--ct-surface));
+  color: var(--info);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.tab-strip-waiting.right {
+  padding: 0 5px 0 7px;
+  transform: translate(-100%, -50%);
+}
+
+.tab-strip-waiting:hover {
+  background: color-mix(in srgb, var(--info) 26%, var(--ct-surface));
+}
+
+.tab-strip-waiting[hidden] {
+  display: none;
+}
+
+.tab-strip-waiting svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.tab-strip-waiting .topic-state-waiting {
+  margin: 0 2px;
+}
+
 /* The sessions bar shows the open group: the others' tabs stay in its DOM,
    where the code that orders, saves and filters tabs reads them, hidden. The
    focus layout has no topics bar, so it shows them all. */

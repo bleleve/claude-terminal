@@ -81,6 +81,7 @@ const {
 } = require('./terminal/claudeSignals');
 const { normalizeStoredKey, eventToNormalizedKey, isSplitShortcut } = require('./terminal/keyBindings');
 const { createSplitLayout } = require('./terminal/splitLayout');
+const { createTabStrip } = require('./terminal/tabStrip');
 const {
   truncateText,
   cleanSessionText,
@@ -230,6 +231,13 @@ class TerminalManager extends BaseComponent {
     this._remoteTabs = this._createRemoteTabs();
     // Several tabs of one project side by side (terminal/splitLayout.js).
     this._split = this._createSplitLayout();
+    // The sessions bar scrolls: the active tab kept in view, a session
+    // waiting on the user out of view marked at the edge (terminal/tabStrip.js).
+    this._strip = createTabStrip({
+      getBar: () => document.getElementById('terminals-tabs'),
+      waitingTabs: () => this._waitingTabsShown(),
+      t,
+    });
     // A group's chip says what its sessions are doing, folded or not: a
     // session starting, finishing or asking changes it (State notifies once
     // per frame). A session that starts waiting on the user, or has a result
@@ -238,6 +246,7 @@ class TerminalManager extends BaseComponent {
       this._repaintTopicChips();
       this._markUnseenResults();
       this._sortTopicRows();
+      this._strip.refresh();
     });
     this._callbacks = {
       onNotification: null,
@@ -1732,6 +1741,7 @@ class TerminalManager extends BaseComponent {
       if (hasTopics && !tab.classList.contains('pinned-tab') && (topic?.id || NO_TOPIC) !== openKey) tab.classList.add('out-of-group');
     }
     this._renderTopicBar(hasTopics ? groups : null, openKey);
+    this._strip.refresh();
   }
 
   /**
@@ -1748,7 +1758,10 @@ class TerminalManager extends BaseComponent {
    * back to the front.
    *
    * Runs on every change to the tabs, so it reads first and moves nothing
-   * when the order already holds, which is nearly always.
+   * when the order already holds, which is nearly always. When it does move
+   * tabs, the bar scrolls by however far that pushed the active tab, so the
+   * user keeps their place while the row sorts itself around them; a waiting
+   * session that lands out of view gets a mark at the edge (tabStrip.js).
    * @returns {boolean} whether a tab moved
    */
   _sortTopicRows() {
@@ -1764,24 +1777,49 @@ class TerminalManager extends BaseComponent {
       if (!byTopic.has(topic.id)) byTopic.set(topic.id, []);
       byTopic.get(topic.id).push({ tab, td });
     }
-    let moved = false;
+    const reorders = [];
     for (const members of byTopic.values()) {
       // A stable sort: the pilot ahead of every tier, each tier in bar order.
       const rankOf = (m) => (m.td?.topicRole === 'pilot' ? -1 : topicRowRank(m.td));
       const want = members.map((m, i) => ({ m, i, rank: rankOf(m) }))
         .sort((a, b) => a.rank - b.rank || a.i - b.i)
         .map(x => x.m);
-      if (want.every((m, i) => m === members[i])) continue;
-      // Lay them out from where the group starts: a tab already in its place
-      // is stepped over, any other is put there.
-      let cursor = members[0].tab;
-      for (const { tab } of want) {
-        if (tab === cursor) { cursor = tab.nextElementSibling; continue; }
-        bar.insertBefore(tab, cursor);
-        moved = true;
-      }
+      if (!want.every((m, i) => m === members[i])) reorders.push({ members, want });
     }
-    return moved;
+    if (!reorders.length) return false;
+    return this._strip.keepInPlace(() => {
+      let moved = false;
+      for (const { members, want } of reorders) {
+        // Lay them out from where the group starts: a tab already in its place
+        // is stepped over, any other is put there.
+        let cursor = members[0].tab;
+        for (const { tab } of want) {
+          if (tab === cursor) { cursor = tab.nextElementSibling; continue; }
+          bar.insertBefore(tab, cursor);
+          moved = true;
+        }
+      }
+      return moved;
+    });
+  }
+
+  /**
+   * The tabs the sessions bar shows that wait on the user (the blinking mark:
+   * a question, a plan, a permission, an action, an error), for the marks at
+   * its edges. Read from the state and the tabs' classes, never from layout.
+   * @returns {HTMLElement[]}
+   */
+  _waitingTabsShown() {
+    const bar = document.getElementById('terminals-tabs');
+    if (!bar) return [];
+    const { terminals } = terminalsState.get();
+    const out = [];
+    for (const tab of bar.querySelectorAll('.terminal-tab')) {
+      if (tab.style.display === 'none' || tab.classList.contains('out-of-group') || tab.classList.contains('active')) continue;
+      const td = terminals.get(this._resolveTabId(tab.dataset.id));
+      if (td && topicRowRank(td) === 0) out.push(tab);
+    }
+    return out;
   }
 
   /**
@@ -2610,6 +2648,9 @@ class TerminalManager extends BaseComponent {
     const reached = pinned ? null : tabTopics.normalizeTopic(getTerminal(id)?.topic);
     if (!pinned) (this._topicLastTab ||= new Map()).set(reached?.id || NO_TOPIC, id);
     if (!pinned && (reached?.id || NO_TOPIC) !== (this._openGroupKey || NO_TOPIC)) this._refreshTopicGroups();
+    // In view, past the sticky pilot: a session added at the end of a long
+    // topic, or reached from a notification, used to open off the edge.
+    this._strip.reveal();
     document.querySelectorAll('.terminal-wrapper').forEach(w => {
       const isActive = w.dataset.id == id;
       w.classList.toggle('active', isActive);
@@ -2791,6 +2832,9 @@ class TerminalManager extends BaseComponent {
     this._terminalContext.delete(id);
     this._errorOverlays.delete(closedProjectIndex);
     this._remoteTabs.detach(id);
+    // Read while the tab is still in the bar: closing the tab on screen keeps
+    // the user in its group.
+    const closingGroup = wasActive ? this._closingGroup(id, termData) : null;
     // Asked before the tab leaves the state: the pane beside it takes the focus
     // only if it was the focused one.
     const splitSuccessor = this._split.removeTab(id);
@@ -2846,7 +2890,15 @@ class TerminalManager extends BaseComponent {
 
     // In a split view the next tab is the one on screen, not the last one used:
     // that one may be hidden, and would take the closed pane's place.
-    if (splitSuccessor != null && getTerminal(splitSuccessor)) sameProjectTerminalId = splitSuccessor;
+    const splitNext = splitSuccessor != null && getTerminal(splitSuccessor) ? splitSuccessor : null;
+    if (splitNext != null) sameProjectTerminalId = splitNext;
+
+    // Out of a split view, the tab on screen closing hands over inside its
+    // group: its topic's tab last used, else its pilot, else the tab beside
+    // it (topics.js successorInGroup). The project's last used tab, which may
+    // sit in another topic, only once nothing of the group is left.
+    const inGroup = splitNext == null && closingGroup ? tabTopics.successorInGroup(closingGroup) : null;
+    const nextId = inGroup ?? sameProjectTerminalId;
 
     if (!sameProjectTerminalId && closedProjectId) {
       stopProject(closedProjectId);
@@ -2855,8 +2907,8 @@ class TerminalManager extends BaseComponent {
     if (background && !wasActive) {
       // Only the bar changes: the closed tab was never on screen.
       this.filterByProject(projectsState.get().selectedProjectFilter);
-    } else if (sameProjectTerminalId) {
-      this.setActiveTerminal(sameProjectTerminalId);
+    } else if (nextId != null) {
+      this.setActiveTerminal(nextId);
       const selectedFilter = projectsState.get().selectedProjectFilter;
       this.filterByProject(selectedFilter);
     } else if (closedProjectIndex !== null && closedProjectIndex !== undefined) {
@@ -2868,6 +2920,36 @@ class TerminalManager extends BaseComponent {
     }
 
     if (this._callbacks.onRenderProjects) this._callbacks.onRenderProjects();
+  }
+
+  /**
+   * The group of a tab about to close, read while it is still in the bar, for
+   * successorInGroup: the group's other tabs shown, the ones beside it, its
+   * pilot, the project's activation history. Null without a topics bar (no
+   * topic anywhere: the project's last used tab is the group's) and for a
+   * pinned tab, which sits in no group.
+   * @returns {{ candidates: Array, history: Array, pilot: *, after: *, before: * }|null}
+   */
+  _closingGroup(id, termData) {
+    if (!document.body.classList.contains('has-topic-bar')) return null;
+    const bar = document.getElementById('terminals-tabs');
+    const el = bar?.querySelector(`.terminal-tab[data-id="${id}"]`);
+    if (!el || el.classList.contains('pinned-tab')) return null;
+    const keyOf = (td) => tabTopics.normalizeTopic(td?.topic)?.id || NO_TOPIC;
+    const key = keyOf(termData);
+    const tabs = Array.from(bar.querySelectorAll('.terminal-tab'));
+    const at = tabs.indexOf(el);
+    const inGroup = (tab) => tab !== el && tab.style.display !== 'none' && !tab.classList.contains('pinned-tab')
+      && keyOf(getTerminal(this._resolveTabId(tab.dataset.id))) === key;
+    const idOf = (tab) => (tab ? this._resolveTabId(tab.dataset.id) : null);
+    const candidates = tabs.filter(inGroup).map(idOf);
+    return {
+      candidates,
+      history: this._tabActivationHistory.get(termData?.project?.id) || [],
+      pilot: key === NO_TOPIC ? null : (candidates.find(c => getTerminal(c)?.topicRole === 'pilot') ?? null),
+      after: idOf(tabs.slice(at + 1).find(inGroup)),
+      before: idOf(tabs.slice(0, at).reverse().find(inGroup)),
+    };
   }
 
   /**

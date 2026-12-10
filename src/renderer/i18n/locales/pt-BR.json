@@ -3467,6 +3467,7 @@
     "topicGroupTooltip": "{name}: clique para mostrar as sessões, botão direito para mais",
     "topicGroupSessions": "Sessões: {count}",
     "topicGroupWaiting": "Aguardando sua resposta: {count}",
+    "waitingOutOfView": "Aguardando sua resposta, fora da vista: {count}",
     "topicGroupWorking": "Trabalhando: {count}",
     "topicGroupUnread": "Resultados para ler: {count}",
     "topicGroupNewSession": "Nova sessão no tópico",

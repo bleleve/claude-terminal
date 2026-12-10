@@ -123,6 +123,28 @@ describe('topics (pure)', () => {
     });
   });
 
+  describe('the tab shown when the one on screen closes', () => {
+    const next = topics.successorInGroup;
+
+    test('the group\'s tab last used comes first, before its pilot', () => {
+      expect(next({ candidates: ['t1', 't2', 't3'], history: ['t2', 't9', 't3', 't8'], pilot: 't1', after: 't2' })).toBe('t3');
+    });
+
+    test('without one used, its pilot, then the tab after it, then the one before', () => {
+      expect(next({ candidates: ['t1', 't2', 't3'], history: ['t9'], pilot: 't1', after: 't3', before: 't2' })).toBe('t1');
+      expect(next({ candidates: ['t2', 't3'], pilot: null, after: 't3', before: 't2' })).toBe('t3');
+      expect(next({ candidates: ['t2'], after: null, before: 't2' })).toBe('t2');
+    });
+
+    test('ids compare as text, as the bar stores them', () => {
+      expect(next({ candidates: [2, 3], history: ['3'] })).toBe(3);
+    });
+
+    test('nothing left of the group: null, for the project\'s last tab to take over', () => {
+      expect(next({ candidates: [], history: ['t1'], pilot: 't1' })).toBeNull();
+    });
+  });
+
   describe('tab menu entries', () => {
     const t = (key, params) => (params ? `${key}(${params.name})` : key);
     const open = [{ id: 'a', name: 'Auth' }, { id: 'b', name: 'Billing' }];
@@ -799,6 +821,55 @@ describe('TerminalManager tab topics', () => {
       expect(labels(other)).toContain('tabs.topicMakePilot');
       expect(labels(pilot)).not.toContain('tabs.topicMakePilot');
       expect(labels({ mode: 'chat' })).not.toContain('tabs.topicMakePilot');
+    });
+  });
+
+  describe('closing the tab on screen keeps the user in its topic', () => {
+    /** Auth (t1 pilot, t2), Billing (t3, t4), every tab of one project. */
+    const seedTwoTopics = () => {
+      for (const id of ['t1', 't2', 't3', 't4']) seedTab(id);
+      manager.setTabTopic('t1', A); manager.setTabTopic('t2', A);
+      manager.setTabTopic('t3', B); manager.setTabTopic('t4', B);
+      manager.setTopicPilot('t1');
+    };
+
+    test('it lands on its topic\'s tab last used, not on the project\'s, in another topic', () => {
+      seedTwoTopics();
+      manager.setActiveTerminal('t2');
+      manager.setActiveTerminal('t3');
+      manager.setActiveTerminal('t1');
+      manager.setActiveTerminal('t2');
+      // The project's tab used last before t2 is t1 here; make it Billing's.
+      manager.setActiveTerminal('t4');
+      manager.setActiveTerminal('t2');
+      manager.closeTerminal('t2');
+      expect(state.getActiveTerminal()).toBe('t1');
+      expect(chips()).toContain('Auth*');
+    });
+
+    test('closed by the Ground crew while on screen, the same', () => {
+      seedTwoTopics();
+      manager.setActiveTerminal('t3');
+      manager.setActiveTerminal('t2');
+      manager.closeTerminal('t2', { background: true, closedBy: 'ground-crew' });
+      expect(state.getActiveTerminal()).toBe('t1');
+    });
+
+    test('the last of its topic: the project\'s tab used last takes over', () => {
+      seedTwoTopics();
+      manager.setTabTopic('t1', B);
+      manager.setActiveTerminal('t4');
+      manager.setActiveTerminal('t2');
+      manager.closeTerminal('t2');
+      expect(state.getActiveTerminal()).toBe('t4');
+    });
+
+    test('a tab closed in the background changes nothing on screen', () => {
+      seedTwoTopics();
+      manager.setActiveTerminal('t2');
+      manager.setActiveTerminal('t3');
+      manager.closeTerminal('t2', { background: true });
+      expect(state.getActiveTerminal()).toBe('t3');
     });
   });
 

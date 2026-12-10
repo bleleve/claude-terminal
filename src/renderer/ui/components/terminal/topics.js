@@ -216,6 +216,34 @@ function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot 
 }
 
 /**
+ * The tab to show when the one on screen closes, inside its group (its topic,
+ * or the sessions outside any), so closing a session never lands the user in
+ * another topic: the one of the group last used, else its pilot, else the tab
+ * beside it, the next one first, as Chrome does inside a tab group. Null when
+ * nothing of the group is left; the caller then falls back to the project's
+ * last used tab.
+ * @param {Object} p
+ * @param {Array} p.candidates the group's tabs still open and shown, the closed one excluded
+ * @param {Array} [p.history] tab ids by activation, oldest first
+ * @param {*} [p.pilot] the group's pilot
+ * @param {*} [p.after] the group's tab right after the closed one in the bar
+ * @param {*} [p.before] the group's tab right before it
+ * @returns {*} a tab id from candidates, or null
+ */
+function successorInGroup({ candidates, history = [], pilot = null, after = null, before = null }) {
+  const find = (id) => (id == null ? undefined : candidates.find(c => String(c) === String(id)));
+  for (let i = history.length - 1; i >= 0; i--) {
+    const hit = find(history[i]);
+    if (hit !== undefined) return hit;
+  }
+  for (const id of [pilot, after, before]) {
+    const hit = find(id);
+    if (hit !== undefined) return hit;
+  }
+  return candidates.length ? candidates[0] : null;
+}
+
+/**
  * The pilot's mark: a pilot's wings with a star, the badge an aviator wears,
  * read as "pilot" where a compass was not. One session per topic may be its pilot,
  * the one that plans it and hands each ticket to a session of its own
@@ -237,4 +265,5 @@ module.exports = {
   topicAfterDrop,
   topicMenuItems,
   topicForSpawn,
+  successorInGroup,
 };

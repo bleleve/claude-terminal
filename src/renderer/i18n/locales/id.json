@@ -3467,6 +3467,7 @@
     "topicGroupTooltip": "{name}: klik untuk menampilkan sesinya, klik kanan untuk opsi lain",
     "topicGroupSessions": "Sesi: {count}",
     "topicGroupWaiting": "Menunggu jawaban Anda: {count}",
+    "waitingOutOfView": "Menunggu jawaban Anda, di luar tampilan: {count}",
     "topicGroupWorking": "Sedang bekerja: {count}",
     "topicGroupUnread": "Hasil untuk dibaca: {count}",
     "topicGroupNewSession": "Sesi baru di topik",
