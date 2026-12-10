@@ -7311,14 +7311,18 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
      something of the user, a finished session hands over the next step. */
   --report-color: var(--warning);
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 9px 12px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
   border: 1px solid var(--border-color);
   border-left: 3px solid var(--report-color);
   border-radius: var(--radius);
   background: var(--bg-secondary);
   font-size: var(--font-sm);
+}
+
+.pilot-report[data-open="true"] {
+  padding-bottom: 10px;
 }
 
 .pilot-report[data-kind="done"] {
@@ -7327,6 +7331,25 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 
 .pilot-report[data-kind="question"] {
   --report-color: var(--info);
+}
+
+/* Folded, the whole card: who reported, its title, what settles it, the
+   chevron. Unfolded, the card's header. */
+.pilot-report-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.pilot-report-summary {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
 }
 
 .pilot-report-icon {
@@ -7340,35 +7363,11 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   color: var(--report-color);
 }
 
-/* Everything right of the icon: the Navigator's proposal on its own line
-   (chat/autopilotSuggestion), then the report and its buttons below it. */
-.pilot-report-main {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-}
-
-/* The report and the user's buttons, which wrap under it when narrow. */
-.pilot-report-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px 10px;
-}
-
-.pilot-report-body {
-  display: flex;
-  flex: 1 1 320px;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
 .pilot-report-head {
+  flex: none;
   color: var(--text-muted);
   font-size: var(--font-xs);
+  white-space: nowrap;
 }
 
 .pilot-report-head strong {
@@ -7377,47 +7376,126 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 }
 
 .pilot-report-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-primary);
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Two lines, then "Show more": the whole of it scrolls once unfolded. */
-.pilot-report-details {
-  display: -webkit-box;
+.pilot-report[data-open="true"] .pilot-report-title {
+  white-space: normal;
+}
+
+/* What settles the report in one click, on the folded line: the Navigator's
+   proposal without its box, the step under way, or the first action. */
+.pilot-report-quick {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 70%;
+}
+
+/* On a narrow line the title gives way first, and the Navigator keeps its
+   face and what it proposes: "Navigator suggests:" is only said to a screen
+   reader, since what it proposes is the one part the line cannot lose. */
+@container (max-width: 900px) {
+  .pilot-report-quick .autopilot-lead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+.pilot-report-quick .autopilot-suggestion {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.pilot-report-quick .autopilot-text,
+.pilot-report-quick .pilot-report-held {
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Why an agent in AUTO waits: on the unfolded card, not the line. */
+.pilot-report-quick .autopilot-held {
+  display: none;
+}
+
+/* Inside a report the Navigator's line is one row of the card, not a box
+   of its own, and its buttons are the size of the card's. */
+.pilot-report .autopilot-suggestion {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+/* Its buttons follow its words rather than being pushed to the far end. */
+.pilot-report .autopilot-text {
+  flex: 0 1 auto;
+}
+
+.pilot-report .autopilot-btn {
+  padding: 4px 12px;
+  font-size: var(--font-xs);
+}
+
+.pilot-report-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.pilot-report-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.pilot-report-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+.pilot-report-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* Unfolded: the report, then what to do with it. Aligned on the title,
+   past the icon (22px) and its gap (10px). */
+.pilot-report-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 32px;
+}
+
+/* The whole of it, scrolling past a few lines, kept to a width a line of
+   text can still be read at on a wide window. */
+.pilot-report-details {
+  max-width: 90ch;
+  max-height: 14em;
+  overflow-y: auto;
   color: var(--text-secondary);
   font-size: var(--font-xs);
   line-height: 1.5;
   white-space: pre-wrap;
-}
-
-.pilot-report.expanded .pilot-report-details {
-  display: block;
-  max-height: 14em;
-  overflow-y: auto;
-  -webkit-line-clamp: unset;
-}
-
-.pilot-report-more {
-  align-self: flex-start;
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  font-size: var(--font-xs);
-  color: var(--text-muted);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.pilot-report-more:hover {
-  color: var(--text-primary);
-}
-
-.pilot-report-more[hidden] {
-  display: none;
 }
 
 .pilot-report-branch {
@@ -7433,12 +7511,30 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   font-style: italic;
 }
 
+/* The last row: the Navigator's proposal (or the step under way) on the
+   left, the user's own buttons on the right, wrapping under it when narrow. */
+.pilot-report-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+}
+
+.pilot-report-autopilot {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .pilot-report-actions {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
 }
 
 .pilot-report-btn {
@@ -7449,6 +7545,7 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   background: transparent;
   color: var(--text-primary);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .pilot-report-btn:hover:not(:disabled) {
@@ -7472,17 +7569,14 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 }
 
 /* A ticket and a session being made for the report: the step it is at, in
-   the Navigator's place and its box, so the card does not jump when one
-   takes over from the other. */
+   the Navigator's place, so a Confirm cannot be clicked twice. */
 .pilot-report-progress {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
-  border: 1px dashed rgba(var(--accent-rgb), 0.3);
-  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: var(--font-xs);
+  white-space: nowrap;
 }
 
 .pilot-report-spinner {

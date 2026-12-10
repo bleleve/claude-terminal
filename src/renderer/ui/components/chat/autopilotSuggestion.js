@@ -166,7 +166,7 @@ function suggestionHtml(p) {
     : `<button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}"${none ? ' disabled data-empty="true"' : ''}>${escapeHtml(confirmLabel)}</button>`;
   return `<div class="autopilot-suggestion" data-status="ready"${held ? ' data-held="true"' : ''} title="${escapeHtml(p.proposal?.reason || '')}">
     ${face}
-    <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${left}${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}${raised}</span>
+    <span class="autopilot-text"><span class="autopilot-lead"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} </span><span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${left}${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}${raised}</span>
     ${picks}
     ${steps.length ? `<ul class="autopilot-steps">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
     <span class="autopilot-actions">
