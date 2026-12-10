@@ -67,6 +67,12 @@ const { waitTitle } = sessionWait;
 const NO_TOPIC = '__no-topic__';
 /** How many conversations keep the topic they were in (session-topics.json). */
 const SESSION_TOPICS_MAX = 1000;
+/**
+ * What closes a pilot even while sessions it runs are open (closeTerminal):
+ * not a decision, a fact. Its process exited, it did not resume, or its
+ * project was removed. Anything else, the user and agents alike, waits.
+ */
+const PILOT_CLOSES_ANYWAY = new Set(['exit', 'resume-failed', 'project-removed']);
 const { topicActivity, topicRowRank } = require('../../services/dashboard/moves');
 const ContextPromptService = require('../../services/ContextPromptService');
 const { registerOsc52Handler } = require('./terminal/osc52');
@@ -2176,8 +2182,9 @@ class TerminalManager extends BaseComponent {
   setTopicPilot(id, { restore = false } = {}) {
     const td = getTerminal(id);
     const topic = tabTopics.normalizeTopic(td?.topic);
-    // A plain terminal runs nothing: only a Claude session pilots.
-    if (!topic || !tabTopics.isClaudeSession(td)) return false;
+    // Only a Claude session in the chat pilots (topics.js canPilot): a plain
+    // terminal runs nothing, and the sessions' reports only reach a chat.
+    if (!topic || !tabTopics.canPilot(td)) return false;
     for (const tabId of this.listTopics().find(tp => tp.id === topic.id)?.tabIds || []) {
       if (String(tabId) !== String(id) && getTerminal(tabId)?.topicRole === 'pilot') updateTerminal(tabId, { topicRole: null });
     }
@@ -2191,6 +2198,32 @@ class TerminalManager extends BaseComponent {
   pilotOf(topicId) {
     const topic = this.listTopics().find(tp => tp.id === topicId);
     return topic?.tabIds.find(tabId => getTerminal(tabId)?.topicRole === 'pilot') ?? null;
+  }
+
+  /** The sessions a pilot still runs, which keep it open (topics.js pilotChildren). */
+  pilotChildrenOf(id) {
+    return tabTopics.pilotChildren(terminalsState.get().terminals, id);
+  }
+
+  /**
+   * Tell the user why a pilot stays open, with the one way to close it now:
+   * its whole topic, which closes the sessions it runs first (closeTopic).
+   * @param {string|number} id - the pilot
+   * @param {number} count - its sessions still open, or those of them a
+   *   project close would leave behind
+   */
+  sayPilotStaysOpen(id, count) {
+    const td = getTerminal(id);
+    const topicId = tabTopics.normalizeTopic(td?.topic)?.id;
+    const name = document.querySelector(`.terminal-tab[data-id="${id}"] .tab-name`)?.textContent?.trim() || td?.name || '';
+    try {
+      require('./Toast').showToast({
+        type: 'warning',
+        title: t('topics.pilotStaysOpenTitle', { name }),
+        message: t('topics.pilotStaysOpen', { count }),
+        ...(topicId ? { action: t('topics.closeTitle'), onAction: () => this.confirmCloseTopic(topicId) } : {}),
+      });
+    } catch (_) { /* no toast container yet */ }
   }
 
   /**
@@ -2407,10 +2440,14 @@ class TerminalManager extends BaseComponent {
     // tab of another project would switch the view to that project, now empty:
     // the others go in the background, and the active one, if it is in the
     // topic, last and normally, so its neighbour takes over as usual.
+    // The pilot goes last of all: it stays open while a session it runs is.
     const activeId = getActiveTerminal();
     const isActive = (tabId) => String(tabId) === String(activeId);
-    for (const tabId of topic.tabIds) if (!isActive(tabId)) this.closeTerminal(tabId, { background: true, closedBy });
-    if (topic.tabIds.some(isActive)) this.closeTerminal(activeId, { closedBy });
+    const pilot = topic.tabIds.find(tabId => getTerminal(tabId)?.topicRole === 'pilot');
+    const others = topic.tabIds.filter(tabId => tabId !== pilot);
+    for (const tabId of others) if (!isActive(tabId)) this.closeTerminal(tabId, { background: true, closedBy });
+    if (others.some(isActive)) this.closeTerminal(activeId, { closedBy });
+    if (pilot !== undefined) this.closeTerminal(pilot, { background: !isActive(pilot), closedBy });
     return topic.tabIds.length;
   }
 
@@ -2624,7 +2661,7 @@ class TerminalManager extends BaseComponent {
           icon: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
           disabled: closableOthers.length === 0,
           onClick: () => {
-            closableOthers.forEach(tab => self.closeTerminal(tab.dataset.id, { closedBy: 'user' }));
+            self.closeTabs(closableOthers.map(tab => tab.dataset.id), { closedBy: 'user' });
           }
         },
         {
@@ -2632,7 +2669,7 @@ class TerminalManager extends BaseComponent {
           icon: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
           disabled: closableLeft.length === 0,
           onClick: () => {
-            closableLeft.forEach(tab => self.closeTerminal(tab.dataset.id, { closedBy: 'user' }));
+            self.closeTabs(closableLeft.map(tab => tab.dataset.id), { closedBy: 'user' });
           }
         },
         {
@@ -2640,7 +2677,7 @@ class TerminalManager extends BaseComponent {
           icon: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
           disabled: closableRight.length === 0,
           onClick: () => {
-            closableRight.forEach(tab => self.closeTerminal(tab.dataset.id, { closedBy: 'user' }));
+            self.closeTabs(closableRight.map(tab => tab.dataset.id), { closedBy: 'user' });
           }
         },
         { separator: true },
@@ -2649,7 +2686,7 @@ class TerminalManager extends BaseComponent {
           icon: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
           disabled: closableAll.length === 0,
           onClick: () => {
-            closableAll.forEach(tab => self.closeTerminal(tab.dataset.id, { closedBy: 'user' }));
+            self.closeTabs(closableAll.map(tab => tab.dataset.id), { closedBy: 'user' });
           }
         }
       ]
@@ -2787,6 +2824,12 @@ class TerminalManager extends BaseComponent {
    * @param {Function} close - Performs the real close once confirmed
    */
   async _confirmCloseTab(id, close) {
+    // Said before asking: confirming a close that is then refused asks for nothing.
+    const children = this.pilotChildrenOf(id);
+    if (children.length) {
+      this.sayPilotStaysOpen(id, children.length);
+      return;
+    }
     if (getSetting('confirmCloseTab') === false) {
       close();
       return;
@@ -2834,9 +2877,21 @@ class TerminalManager extends BaseComponent {
    *   closed it, kept in the tab's trace so `tab_status` and the waits can say
    *   it instead of `Tab not found`. Only the user's own gestures pass 'user';
    *   left out, the close is recorded as 'unknown'.
+   * @returns {boolean} false when the tab stays open: a pilot whose sessions
+   *   are still open (pilotChildrenOf), whoever asked. The user is told why.
    */
   closeTerminal(id, { background = false, closedBy = 'unknown' } = {}) {
     const termData = getTerminal(id);
+    // A pilot outlives the sessions it runs, which would otherwise report to
+    // no one. What ends a tab whatever anyone wants still ends it: its process
+    // exited, it did not resume, its project is gone.
+    if (!PILOT_CLOSES_ANYWAY.has(closedBy)) {
+      const children = this.pilotChildrenOf(id);
+      if (children.length) {
+        if (closedBy === 'user') this.sayPilotStaysOpen(id, children.length);
+        return false;
+      }
+    }
     // Its topic outlives the tab: resuming the conversation puts it back there.
     this._rememberSessionTopic(termData);
     const wasActive = String(getActiveTerminal()) === String(id);
@@ -2846,7 +2901,7 @@ class TerminalManager extends BaseComponent {
 
     if (termData && termData.type && this._typeConsoleIds.has(`${termData.type}-${closedProjectIndex}`)) {
       this._closeTypeConsole(id, closedProjectIndex, termData.type, { closedBy });
-      return;
+      return true;
     }
 
     clearOutputSilenceTimer(id);
@@ -2952,6 +3007,18 @@ class TerminalManager extends BaseComponent {
     }
 
     if (this._callbacks.onRenderProjects) this._callbacks.onRenderProjects();
+    return true;
+  }
+
+  /**
+   * Close several tabs at once, the pilots last: a pilot whose sessions close
+   * in the same batch closes too, one whose sessions stay open stays open.
+   * @param {Array<string|number>} ids
+   * @param {{ background?: boolean, closedBy?: string }} [opts] - as closeTerminal
+   */
+  closeTabs(ids, opts) {
+    const isPilot = (tabId) => getTerminal(tabId)?.topicRole === 'pilot';
+    for (const tabId of [...ids.filter(x => !isPilot(x)), ...ids.filter(isPilot)]) this.closeTerminal(tabId, opts);
   }
 
   /**
@@ -5845,6 +5912,13 @@ class TerminalManager extends BaseComponent {
   async switchTerminalMode(id) {
     const termData = getTerminal(id);
     if (!termData || termData.isBasic) return;
+    // A pilot stays a chat: the reports of the sessions it runs, its guards and
+    // the Autopilot only reach it there. Its toggle is hidden (terminal.css);
+    // this covers every other way in.
+    if (termData.topicRole === 'pilot' && termData.mode === 'chat') {
+      try { require('./Toast').showToast({ type: 'warning', message: t('topics.pilotStaysChat') }); } catch (_) { /* no toast container yet */ }
+      return;
+    }
     // Re-entrancy guard: the chat->terminal leg awaits a PTY spawn, and a second
     // click during that window would tear down the half-built tab.
     if (this._modeSwitching.has(id)) return;
@@ -6254,7 +6328,10 @@ class TerminalManager extends BaseComponent {
     const found = getTerminalByTabId(tabId);
     if (!found) return { ok: false, error: `Tab not found: ${tabId}` };
     try {
-      this.closeTerminal(found.id, { background, closedBy });
+      if (this.closeTerminal(found.id, { background, closedBy }) === false) {
+        const count = this.pilotChildrenOf(found.id).length;
+        return { ok: false, error: `Not closed: this tab is its topic's pilot and ${count} session(s) it runs are still open. A pilot closes after the sessions of its topic; close those first, or leave it open.` };
+      }
       return { ok: true, tabId };
     } catch (e) {
       return { ok: false, error: e.message };
@@ -6427,6 +6504,9 @@ module.exports = {
   TerminalManager,
   createTerminal: (project, options) => _getInstance().createTerminal(project, options),
   closeTerminal: (id, opts) => _getInstance().closeTerminal(id, opts),
+  closeTabs: (ids, opts) => _getInstance().closeTabs(ids, opts),
+  pilotChildrenOf: (id) => _getInstance().pilotChildrenOf(id),
+  sayPilotStaysOpen: (id, count) => _getInstance().sayPilotStaysOpen(id, count),
   captureTabSlot: (id) => _getInstance().captureTabSlot(id),
   restoreTabSlot: (id, slot) => _getInstance().restoreTabSlot(id, slot),
   setActiveTerminal: (id) => _getInstance().setActiveTerminal(id),

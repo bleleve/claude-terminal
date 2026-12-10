@@ -89,10 +89,44 @@ function canHoldTopic(termData) {
 
 /**
  * A Claude session, chat or CLI, as opposed to a plain shell: what the board,
- * a chip's state and the Autopilot's crew read, and what can pilot a topic.
+ * a chip's state and the Autopilot's crew read. Only one in the chat pilots
+ * a topic (canPilot).
  */
 function isClaudeSession(termData) {
   return canHoldTopic(termData) && !termData.isBasic;
+}
+
+/**
+ * Whether a tab can pilot its topic: a Claude session in the chat. The
+ * sessions it runs report to it as cards in its chat (chat/pilotReports.js)
+ * and its guards ride on the chat's SDK session (main/services/PilotGuard.js),
+ * so a CLI session in the terminal would be a pilot nothing reaches. For the
+ * same reason a pilot never switches to the terminal (TerminalManager).
+ */
+function canPilot(termData) {
+  return isClaudeSession(termData) && termData.mode === 'chat';
+}
+
+/**
+ * The sessions a pilot still runs: the other Claude sessions of its topic.
+ * While one is open the pilot stays open, since closing it would leave them
+ * reporting to no one. A plain terminal in the topic (a dev server) is the
+ * topic's tool, not a session the pilot hands work to, and does not count,
+ * as the Autopilot's crew reads it too. Empty for a tab that is not a pilot.
+ * @param {Map<string|number, Object>} terminals
+ * @param {string|number} id
+ * @returns {Array<string|number>}
+ */
+function pilotChildren(terminals, id) {
+  if (!terminals) return [];
+  const pilot = [...terminals.entries()].find(([tabId]) => String(tabId) === String(id))?.[1];
+  const topic = pilot?.topicRole === 'pilot' ? normalizeTopic(pilot.topic) : null;
+  if (!topic) return [];
+  const children = [];
+  for (const [tabId, td] of terminals) {
+    if (String(tabId) !== String(id) && normalizeTopic(td?.topic)?.id === topic.id && isClaudeSession(td)) children.push(tabId);
+  }
+  return children;
 }
 
 /**
@@ -209,7 +243,7 @@ function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot 
   items.push({ label: t('tabs.topicNew'), icon, onClick: onNew });
   if (current) {
     // The session that runs the topic: the one that cut it into tickets.
-    if (onPilot && isClaudeSession(termData) && termData.topicRole !== 'pilot') items.push({ label: t('tabs.topicMakePilot'), icon: PILOT_ICON, onClick: onPilot });
+    if (onPilot && canPilot(termData) && termData.topicRole !== 'pilot') items.push({ label: t('tabs.topicMakePilot'), icon: PILOT_ICON, onClick: onPilot });
     items.push({ label: t('tabs.topicRemove', { name: current.name }), icon, onClick: onRemove });
   }
   return items;
@@ -261,6 +295,8 @@ module.exports = {
   ticketTopic,
   canHoldTopic,
   isClaudeSession,
+  canPilot,
+  pilotChildren,
   listTopics,
   topicAfterDrop,
   topicMenuItems,

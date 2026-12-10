@@ -1733,7 +1733,9 @@ if (api.mcpTerminal) {
         return;
       }
       console.log(`[MCP Terminal] Closing terminal ${targetId}`);
-      TerminalManager.closeTerminal(targetId, { background: true, closedBy: 'mcp-terminal' });
+      if (TerminalManager.closeTerminal(targetId, { background: true, closedBy: 'mcp-terminal' }) === false) {
+        console.warn(`[MCP Terminal] ${targetId} not closed: a pilot whose sessions are still open`);
+      }
     } catch (e) {
       console.error('[MCP Terminal] Close error:', e);
     }
@@ -3458,6 +3460,17 @@ function openTerminalIdsForProject(project) {
 async function closeProjectFromBar(project, { skipConfirm = false } = {}) {
   const openTerminalIds = openTerminalIdsForProject(project);
 
+  // A pilot here running sessions in another project stays open, so the
+  // project would close with a tab still in it: said before asking anything.
+  const closing = new Set(openTerminalIds.map(String));
+  for (const id of openTerminalIds) {
+    const elsewhere = TerminalManager.pilotChildrenOf(id).filter(child => !closing.has(String(child)));
+    if (elsewhere.length) {
+      TerminalManager.sayPilotStaysOpen(id, elsewhere.length);
+      return;
+    }
+  }
+
   if (!skipConfirm) {
     // The dialog is modal: a × click on another project tab while it is up
     // would stack a second overlay that Escape/Enter answers at the same time.
@@ -3480,7 +3493,8 @@ async function closeProjectFromBar(project, { skipConfirm = false } = {}) {
     if (!confirmed) return;
   }
 
-  openTerminalIds.forEach(id => TerminalManager.closeTerminal(id, { closedBy: 'project-closed' }));
+  // Pilots last: each closes once the sessions it runs here have.
+  TerminalManager.closeTabs(openTerminalIds, { closedBy: 'project-closed' });
 
   const nextIndex = closeProjectTab(project.id);
   TerminalManager.filterByProject(nextIndex);
