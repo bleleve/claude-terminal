@@ -45,8 +45,8 @@ function revealScroll({ scrollLeft, viewLeft, viewRight, left, right }) {
 /**
  * Which tabs are out of view, on each side, the nearest first. A tab is out
  * of view once less than half of it shows: half a tab under the pilot reads
- * as hidden. An item's own `viewLeft` wins over the strip's (a pinned tab is
- * not covered by the pilot).
+ * as hidden. An item's own `viewLeft` wins over the strip's (a pinned tab
+ * outside any topic is not covered by the pilot).
  * @param {Array<{ left: number, right: number, viewLeft?: number }>} items
  * @returns {{ left: Array, right: Array }}
  */
@@ -92,7 +92,7 @@ function createTabStrip({ getBar, waitingTabs, t }) {
 
   /** The pilot the strip scrolls under: the open row's, when it is sticky (not in the focus layout). */
   function stickyPilot(bar) {
-    const el = bar.querySelector('.terminal-tab.topic-pilot:not(.out-of-group):not(.pinned-tab)');
+    const el = bar.querySelector('.terminal-tab.topic-pilot:not(.out-of-group)');
     if (!el || el.style.display === 'none') return null;
     return getComputedStyle(el).position === 'sticky' ? el : null;
   }
@@ -119,8 +119,12 @@ function createTabStrip({ getBar, waitingTabs, t }) {
     return { left, right, start, pilot, cover, barLeft: r.left };
   }
 
-  /** The left edge a tab must clear: the pilot's for the tabs behind it, the bar's for a pinned one. */
-  const edgeFor = (tab, v) => (tab.classList.contains('pinned-tab') ? v.left : v.start);
+  /**
+   * The left edge a tab must clear: the pilot's for the tabs behind it, the
+   * bar's for a pinned tab outside any topic, which sits ahead of the pilot.
+   * A pinned tab in a topic sits behind it, like the rest of its topic.
+   */
+  const edgeFor = (tab, v) => (tab.classList.contains('pinned-tab') && !tab.classList.contains('in-topic') ? v.left : v.start);
 
   function revealEl(bar, tab, v = view(bar)) {
     if (!tab || tab === v.pilot) return;
