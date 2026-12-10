@@ -7293,11 +7293,13 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 
 /* What a topic's ticket sessions reported to their pilot
    (ui/components/chat/pilotReports.js), above the pilot's composer. */
+/* Flush with the composer, like the crew's dock and the wait banner under
+   it: the cards stacked over the composer share one edge. */
 .chat-pilot-reports {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px 12px 2px;
+  margin: 0 0 8px;
   max-height: 40vh;
   overflow-y: auto;
 }
@@ -7718,12 +7720,63 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   display: none;
 }
 
+/* Drawn as a pilot's report card (.pilot-report), which sits right above
+   it: the same frame, the agent's face in the icon's column, who proposes
+   in the report's muted head and what it proposes as its title. */
 .chat-autopilot-card {
-  padding: 6px 10px;
+  padding: 6px 8px 6px 10px;
   border: 1px solid var(--border-color);
-  border-left: 2px solid var(--warning);
+  border-left: 3px solid var(--warning);
   border-radius: var(--radius);
   background: var(--bg-secondary);
+}
+
+/* One card, not a box inside a box. */
+.chat-autopilot-card .autopilot-suggestion {
+  gap: 6px 10px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+/* The face on the tile a report's icon has (.pilot-report-icon). */
+.chat-autopilot-card .autopilot-suggestion > .companion {
+  align-self: flex-start;
+  box-sizing: content-box;
+  padding: 2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
+
+.chat-autopilot-card .autopilot-lead {
+  color: var(--text-muted);
+}
+
+.chat-autopilot-card .autopilot-lead strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.chat-autopilot-card .autopilot-summary {
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+/* Aligned on the words, past the face's column (22px) and its gap. */
+.chat-autopilot-card .autopilot-steps,
+.chat-autopilot-card .autopilot-picks {
+  padding-left: 32px;
+}
+
+/* On the right, as on a report, whether beside the line or under it. */
+.chat-autopilot-card .autopilot-actions {
+  margin-left: auto;
+}
+
+.chat-autopilot-card .autopilot-btn {
+  padding: 4px 12px;
+  font-size: var(--font-xs);
 }
 
 /* Who watches this session, in the footer. */
