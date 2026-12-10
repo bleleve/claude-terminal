@@ -70,10 +70,10 @@ describe('pilot_report', () => {
   });
 
   test('naming a topic: the name goes with the question and the report', async () => {
-    const { pre, emitted, askChild } = setup({ child: { ticket: '', pilot: 'Switch Desktop', ticketSession: false } });
-    await pre('mcp__claude-terminal__pilot_report', { title: 'Factory run never dispatched', details: 'staging, session 3e4a036e', topic: 'Switch Desktop' });
-    expect(askChild).toHaveBeenCalledWith('t-12', { topic: 'Switch Desktop' });
-    expect(emitted[0].report.topic).toBe('Switch Desktop');
+    const { pre, emitted, askChild } = setup({ child: { ticket: '', pilot: 'Billing revamp', ticketSession: false } });
+    await pre('mcp__claude-terminal__pilot_report', { title: 'Nightly export never ran', details: 'staging, run 41', topic: 'Billing revamp' });
+    expect(askChild).toHaveBeenCalledWith('t-12', { topic: 'Billing revamp' });
+    expect(emitted[0].report.topic).toBe('Billing revamp');
   });
 
   test('from any other session: nothing is sent, and the tool says so', async () => {
@@ -110,12 +110,12 @@ describe('a ticket a topic\'s session files', () => {
 
   test('is the pilot\'s call: refused, and sent to the pilot as a report', async () => {
     const { pre, emitted, askChild } = setup();
-    const res = await pre(LINEAR, { title: 'Intake gate judges automated prompts', description: 'Seen while proving #8845.', team: 'XCP' });
+    const res = await pre(LINEAR, { title: 'Retry banner hides the error code', description: 'Seen while testing the checkout flow.', team: 'ENG' });
     expect(askChild).toHaveBeenCalledWith('t-12');
     expect(res.hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' });
     expect(res.hookSpecificOutput.permissionDecisionReason).toMatch(/pilot's decision \(Checkout plan\)/);
     expect(res.hookSpecificOutput.permissionDecisionReason).toMatch(/do not file it again/);
-    expect(emitted).toEqual([{ tabId: 't-12', report: { kind: 'report', title: 'Intake gate judges automated prompts', details: 'Seen while proving #8845.' } }]);
+    expect(emitted).toEqual([{ tabId: 't-12', report: { kind: 'report', title: 'Retry banner hides the error code', details: 'Seen while testing the checkout flow.' } }]);
   });
 
   test('any tracker\'s "create an issue" tool; an update, or a session without a pilot, goes through', async () => {
@@ -129,6 +129,36 @@ describe('a ticket a topic\'s session files', () => {
     const loose = setup({ child: null });
     expect(await loose.pre(LINEAR, { title: 'x' })).toEqual({});
     expect(loose.emitted).toEqual([]);
+  });
+});
+
+describe('a ticket the user decided in the session', () => {
+  const LINEAR = 'mcp__claude_ai_Linear__save_issue';
+  const TICKET = { title: 'Retry banner hides the error code', description: 'Found while testing the checkout flow.', team: 'ENG' };
+
+  test('goes through once the user has answered one of the session\'s questions: nothing sent to the pilot', async () => {
+    const { pre, emitted, askChild, guard } = setup();
+    guard.userAnswered('t-12');
+    expect(await pre(LINEAR, TICKET)).toEqual({});
+    expect(await pre('mcp__github__create_issue', { title: 'x', body: 'y' })).toEqual({});
+    expect(emitted).toEqual([]);
+    expect(askChild).not.toHaveBeenCalled();
+  });
+
+  test('until a message reaches the session: the next ticket is the pilot\'s call again', async () => {
+    const { pre, emitted, guard } = setup();
+    guard.userAnswered('t-12');
+    guard.messageReached('t-12');
+    expect((await pre(LINEAR, TICKET)).hookSpecificOutput.permissionDecision).toBe('deny');
+    expect(emitted).toHaveLength(1);
+  });
+
+  test('an answer in another tab decides nothing here', async () => {
+    const { pre, emitted, guard } = setup();
+    guard.userAnswered('t-13');
+    guard.userAnswered(null);
+    expect((await pre(LINEAR, TICKET)).hookSpecificOutput.permissionDecision).toBe('deny');
+    expect(emitted).toHaveLength(1);
   });
 });
 

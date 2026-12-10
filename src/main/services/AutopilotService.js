@@ -278,9 +278,11 @@ class AutopilotService {
     // The board and the session hear it from the cleared event, which carries
     // the proposal: resolvePermission settles it synchronously. A report is
     // dealt with in the renderer, which says so (reportSettled).
+    // `auto`: nobody answered for the user, so ChatService does not take this
+    // answer as the user's decision (PilotGuard: a ticket stays the user's).
     const applied = p.kind === A.REPORT_KIND
       ? this._applyReport(p)
-      : this.chat.resolvePermission(p.requestId, A.toPermissionResult(p.kind, p.input, p.proposal));
+      : this.chat.resolvePermission(p.requestId, A.toPermissionResult(p.kind, p.input, p.proposal), { auto: true });
     if (!applied) {
       p.appliedBy = null;
       return false;

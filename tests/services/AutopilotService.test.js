@@ -192,7 +192,8 @@ describe('AUTO', () => {
     auto(service);
     ask(service);
     await flush();
-    expect(chat.resolvePermission).toHaveBeenCalledWith('r1', { behavior: 'allow', updatedInput: { questions: question.questions, answers: { 'Which runner?': 'Jest' } } });
+    // Marked as the Navigator's: ChatService does not take it for the user's decision.
+    expect(chat.resolvePermission).toHaveBeenCalledWith('r1', { behavior: 'allow', updatedInput: { questions: question.questions, answers: { 'Which runner?': 'Jest' } } }, { auto: true });
     expect(service.state().proposals).toEqual([]);
     expect(service.store.log).toEqual([expect.objectContaining({ projectId: 'p1', agentId: 'navigator', kind: 'question', proposal: expect.objectContaining({ answers: { 'Which runner?': 'Jest' } }) })]);
     expect(service.store.stats['p1:navigator']).toBeUndefined();

@@ -102,7 +102,7 @@ describe('a report', () => {
     expect(Reports.answerFor('t-12', { topic: 'Billing' })).toMatchObject({ pilot: 'Checkout plan', ticketSession: true });
     // The pilot cannot report to itself.
     expect(Reports.answerFor('t-pilot', { topic: 'Checkout' })).toBeNull();
-    const res = Reports.deliver({ tabId: 't-loose', report: { kind: 'done', title: 'Factory run never dispatched', details: 'staging', topic: 'Checkout' } });
+    const res = Reports.deliver({ tabId: 't-loose', report: { kind: 'done', title: 'Nightly export never ran', details: 'staging', topic: 'Checkout' } });
     expect(res).toMatchObject({ targetId: 1, sent: true });
     expect(TM.sendToTab.mock.calls[0][1]).toContain('The session "Loose" of this topic reports that its work landed');
   });
