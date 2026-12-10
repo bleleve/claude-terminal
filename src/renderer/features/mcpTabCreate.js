@@ -19,6 +19,14 @@ const { topicForSpawn } = require('../ui/components/terminal/topics');
 const KEY_AT_START = /^\s*([A-Z][A-Z0-9]{0,9}-\d{1,7})\b/;
 
 /**
+ * How long the ticket lookup may hold the new tab back. The MCP tool gives up
+ * on its answer after 15 s and a tracker request has no timeout of its own,
+ * so a tracker that stopped answering would otherwise fail the call, have the
+ * agent try again, and open a second tab when the first lookup returned.
+ */
+const TICKET_LOOKUP_TIMEOUT_MS = 5000;
+
+/**
  * The ticket a new session works on, linked to it at once as the Tickets
  * tab would: the key the caller passed, else the one its name starts with.
  * Looked up in the caller's own tracker first, then in every one connected.
@@ -28,10 +36,26 @@ const KEY_AT_START = /^\s*([A-Z][A-Z0-9]{0,9}-\d{1,7})\b/;
  * ticket does not exist" call for different next steps.
  * @returns {Promise<{ link: { ref: string, connectionId: string, title: string }|null, key: string|null, note: string|null }>}
  */
-async function ticketFor(data, caller, issueTrackers) {
+async function ticketFor(data, caller, issueTrackers, { timeoutMs = TICKET_LOOKUP_TIMEOUT_MS } = {}) {
   const given = typeof data.ticket === 'string' ? data.ticket.trim().toUpperCase() : '';
   const key = given || (typeof data.name === 'string' ? (data.name.match(KEY_AT_START)?.[1] || '') : '');
   if (!key) return { link: null, key: null, note: null };
+  let timer = null;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({
+      link: null,
+      key,
+      note: given ? `Ticket ${key} could not be linked: the tracker did not answer within ${Math.round(timeoutMs / 1000)} s. The session was opened without it.` : null,
+    }), timeoutMs);
+  });
+  try {
+    return await Promise.race([lookUp(key, given, caller, issueTrackers), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function lookUp(key, given, caller, issueTrackers) {
   const bridge = issueTrackers?.getIssue ? issueTrackers : null;
   // Null when the list could not be read: then nothing says none is connected.
   let connections = bridge ? null : [];
@@ -118,4 +142,4 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
   };
 }
 
-module.exports = { createTabForMcp, ticketFor, KEY_AT_START };
+module.exports = { createTabForMcp, ticketFor, KEY_AT_START, TICKET_LOOKUP_TIMEOUT_MS };

@@ -674,7 +674,8 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
 
         // The saved index names the tab. The cwd cannot once several tabs share
         // the project folder (the last match won), and a wrong pick inside a
-        // folded topic would unfold it at every launch.
+        // folded topic would unfold it at every launch. The cwd stays the
+        // fallback for files written before the index was saved.
         const activeByIndex = Number.isInteger(saved.activeTabIndex) ? restoredIds[saved.activeTabIndex] : null;
         if (activeByIndex != null) {
           TerminalManager.setActiveTerminal(activeByIndex);
@@ -719,8 +720,11 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
   }
   // Re-enable explorer state capture after restore loop completes
   try {
-    const { setSkipExplorerCapture: clearSkip } = require('./src/renderer/services/TerminalSessionService');
+    const { setSkipExplorerCapture: clearSkip, setRestoreSettled } = require('./src/renderer/services/TerminalSessionService');
     clearSkip(false);
+    // Saves were held while the restore ran: write what it produced.
+    setRestoreSettled();
+    saveTerminalSessions();
   } catch (e) { /* ignore */ }
   // The restored tabs are there: a wait that came due while the app was
   // closed can be brought back without opening its tab a second time.

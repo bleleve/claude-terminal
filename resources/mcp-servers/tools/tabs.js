@@ -131,8 +131,9 @@ function findTab(tabs, tabId) {
 
 // What closed a tab, keyed by the `closedBy` code the renderer records, worded
 // to complete "Tab <id> was ... at <time>." The one place these codes are
-// spelled out. A build that closes tabs for a reason of its own adds an entry
-// here; a code with no entry is still reported, as the code itself.
+// spelled out. A new close path adds its code here (a test scans the renderer
+// for codes without a phrase); one that slips through is still reported, as
+// the code itself.
 const CLOSED_BY_PHRASES = {
   user: 'closed by the user',
   mcp: 'closed by an agent (tab_close)',
@@ -217,12 +218,15 @@ async function awaitResponse(requestId, { timeoutMs = RESPONSE_TIMEOUT_MS, inter
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (fs.existsSync(responseFile)) {
-      let data = null;
-      try {
-        data = JSON.parse(fs.readFileSync(responseFile, 'utf8'));
-      } catch (_) {}
-      try { fs.unlinkSync(responseFile); } catch (_) {}
-      return data || { ok: true };
+      let data;
+      try { data = JSON.parse(fs.readFileSync(responseFile, 'utf8')); } catch (_) { data = undefined; }
+      if (data !== undefined) {
+        try { fs.unlinkSync(responseFile); } catch (_) {}
+        return data || { ok: true };
+      }
+      // The app writes the file in one async write, not atomically: one that
+      // does not parse yet is still being written. Left for the next poll,
+      // never answered as an empty success.
     }
     await new Promise(r => setTimeout(r, intervalMs));
   }

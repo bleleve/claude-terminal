@@ -14,7 +14,7 @@ const UsageService = require('./UsageService');
 const chromeBridgeService = require('./ChromeBridgeService');
 const remoteControlService = require('./RemoteControlService');
 const { createPilotGuard } = require('./PilotGuard');
-const { createUserWaitGuard, mergeHooks, PROMPT: USER_WAIT_PROMPT } = require('./UserWaitGuard');
+const { createUserWaitGuard, mergeHooks, PROMPT: USER_WAIT_PROMPT, PROMPT_REMOTE: USER_WAIT_PROMPT_REMOTE } = require('./UserWaitGuard');
 const { createSessionWaitGuard } = require('./SessionWaitGuard');
 const { isUserActionTool } = require('../../shared/user-action');
 const { getSdkCliPath, getSdkCliVersion } = require('../utils/sdkCli');
@@ -855,17 +855,20 @@ class ChatService {
         // session has them: only a tab can be a ticket session, and only a
         // tab has someone to wait on.
         ...(session.tabId ? {
+          // A dated wait is recorded through session_wait_until, one of this
+          // app's MCP tools, which a remote CLI never has: asking a remote
+          // session for it would only cost it a turn. Its tab menu still sets one.
           hooks: mergeHooks(
             this._pilotGuard.hooksFor(() => ({ tabId: session.tabId, cwd: session.cwd || cwd })),
             this._userWaitGuard.hooks({ waitsElsewhere: () => this._pilotGuard.waitsOnPilot(session.tabId) }),
-            this._sessionWaitGuard.hooksFor(() => ({
+            remote ? null : this._sessionWaitGuard.hooksFor(() => ({
               tabId: session.tabId,
               cwd: session.cwd || cwd,
               projectId: session.projectId || null,
               cliSessionId: session.sdkSessionId || session.resumedCliSessionId || null,
             })),
           ),
-          systemPrompt: this._appendSystemPrompt(systemPrompt || { type: 'preset', preset: 'claude_code' }, USER_WAIT_PROMPT),
+          systemPrompt: this._appendSystemPrompt(systemPrompt || { type: 'preset', preset: 'claude_code' }, remote ? USER_WAIT_PROMPT_REMOTE : USER_WAIT_PROMPT),
         } : {}),
         // MCP elicitation: a server requests structured input (form) or browser auth (url).
         // Forwarded to the renderer, which renders a form from the JSON schema.
@@ -1305,9 +1308,10 @@ class ChatService {
    * that has nothing left to resolve. `reason` is 'answered' | 'timeout' | 'aborted'.
    */
   _notifyPermissionResolved(sessionId, requestId, toolName, reason, result = null) {
-    // A question answered somewhere else (the Autopilot, Control Tower, the
-    // remote) carries its answers, so the session's card closes onto them as
-    // it does when the user answers it there, instead of freezing open.
+    // A question answered somewhere else (the Autopilot, Control Tower,
+    // claude.ai, the remote) carries its answers, so the session's card closes
+    // onto them as it does when the user answers it there, instead of freezing
+    // open or only saying "Answered elsewhere".
     const answers = reason === 'answered' && toolName === 'AskUserQuestion' && result?.behavior === 'allow'
       ? plainAnswers(result.updatedInput?.answers)
       : null;

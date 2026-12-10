@@ -252,6 +252,26 @@ describe('a session a pilot opens for a ticket has the ticket linked', () => {
     expect(res.ticketNote).toMatch(/ENG-142 was not found/);
   });
 
+  test('a tracker that never answers does not hold the tab back past the timeout', async () => {
+    jest.useFakeTimers();
+    try {
+      const { ticketFor } = require('../../src/renderer/features/mcpTabCreate');
+      const issueTrackers = trackers();
+      issueTrackers.getIssue.mockImplementation(() => new Promise(() => {}));
+      const pending = ticketFor({ ticket: 'ENG-312' }, null, issueTrackers, { timeoutMs: 5000 });
+      await jest.advanceTimersByTimeAsync(5000);
+      const res = await pending;
+      expect(res).toMatchObject({ link: null, key: 'ENG-312' });
+      expect(res.note).toMatch(/did not answer within 5 s\. The session was opened without it\./);
+      // A key only read off the name is not worth a note, late or not.
+      const named = ticketFor({ name: 'ENG-312 Canary pin' }, null, issueTrackers, { timeoutMs: 5000 });
+      await jest.advanceTimersByTimeAsync(5000);
+      expect((await named).note).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('a plain terminal told to link a ticket says it did not; one only named like a ticket says nothing', async () => {
     const { deps } = fakeTerminals([pilot()]);
     const issueTrackers = trackers();

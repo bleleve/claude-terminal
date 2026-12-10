@@ -98,14 +98,22 @@ describe('ChatService permission prompts', () => {
   test('a question answered elsewhere is announced with its answers, a tool prompt without', async () => {
     const p = request('AskUserQuestion');
     const requestId = lastRequestId();
-    const answers = { 'Which design?': 'A · Two linked levels', 'Where?': ['Here', 'There'], junk: 3 };
+    const answers = { 'Which design?': 'Two linked levels', 'Where?': ['Here', 'There'], junk: 3 };
     expect(chatService.resolvePermission(requestId, { behavior: 'allow', updatedInput: { questions: [], answers } })).toBe(true);
     await p;
-    expect(settled().at(-1)).toEqual({ sessionId: 's1', requestId, toolName: 'AskUserQuestion', reason: 'answered', answers: { 'Which design?': 'A · Two linked levels', 'Where?': ['Here', 'There'] } });
+    expect(settled().at(-1)).toEqual({
+      sessionId: 's1', requestId, toolName: 'AskUserQuestion', reason: 'answered',
+      answers: { 'Which design?': 'Two linked levels', 'Where?': ['Here', 'There'] },
+    });
+
     const q = request('AskUserQuestion');
-    const second = lastRequestId();
-    chatService.resolvePermission(second, { behavior: 'deny', message: 'no' });
+    chatService.resolvePermission(lastRequestId(), { behavior: 'deny', message: 'no' });
     await q;
+    expect(settled().at(-1).answers).toBeUndefined();
+
+    const b = request('Bash');
+    chatService.resolvePermission(lastRequestId(), { behavior: 'allow', updatedInput: { answers } });
+    await b;
     expect(settled().at(-1).answers).toBeUndefined();
   });
 

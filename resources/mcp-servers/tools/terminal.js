@@ -80,10 +80,15 @@ async function awaitTabResponse(requestId, { timeoutMs = 10000, intervalMs = 150
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (fs.existsSync(responseFile)) {
-      let data = null;
-      try { data = JSON.parse(fs.readFileSync(responseFile, 'utf8')); } catch (_) {}
-      try { fs.unlinkSync(responseFile); } catch (_) {}
-      return data || { ok: true };
+      let data;
+      try { data = JSON.parse(fs.readFileSync(responseFile, 'utf8')); } catch (_) { data = undefined; }
+      if (data !== undefined) {
+        try { fs.unlinkSync(responseFile); } catch (_) {}
+        return data || { ok: true };
+      }
+      // The app writes the file in one async write, not atomically: one that
+      // does not parse yet is still being written. Left for the next poll,
+      // never answered as an empty success.
     }
     await new Promise(r => setTimeout(r, intervalMs));
   }
@@ -105,7 +110,7 @@ const tools = [
   },
   {
     name: 'terminal_create',
-    description: 'Open a new terminal tab in Claude Terminal for a project. Returns the newly created tab\'s stable `tabId` that can be passed to tab_send / tab_status / tab_close. When `skipPermissions` is omitted, the user\'s global setting is used (same behavior as creating a tab from the UI). Called from a session that belongs to a topic (a group of sessions in the tab bar), the new tab joins that topic unless `topic` says otherwise, so sessions you start to relaunch or split your work stay grouped with you; the result says which topic it joined.',
+    description: 'Open a new terminal tab in Claude Terminal for a project. Returns the newly created tab\'s stable `tabId` that can be passed to tab_send / tab_status / tab_close. When `skipPermissions` is omitted, the user\'s global setting is used (same behavior as creating a tab from the UI). Called from a session that belongs to a topic (a group of sessions in the tab bar), the new tab joins that topic unless `topic` says otherwise, so sessions you start to relaunch or split your work stay grouped with you; the result says which topic it joined. A chat tab can be named, started on a first message and linked to a ticket in the same call (`name`, `prompt`, `ticket`), so a session you open is recognisable in the tab bar and already at work.',
     inputSchema: {
       type: 'object',
       properties: {
