@@ -154,6 +154,11 @@ function suggestionHtml(p) {
   const missing = p.proposal?.missing?.length || 0;
   const left = missing ? `<span class="autopilot-held">${escapeHtml(t('autopilot.proposal.leftToYou', { count: missing }))}</span>` : '';
   const picks = pickable(p) ? picksHtml(p) : '';
+  // An agent tried to wake one of its finished sessions (AutopilotCrew.refuseSend):
+  // the moment the user is reminded the closing waits for them.
+  const raised = p.raised?.at
+    ? `<span class="autopilot-held">${escapeHtml(t('autopilot.land.raised', { session: (p.raised.sessions || []).join(', '), time: new Date(p.raised.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) }))}</span>`
+    : '';
   // Every session unticked: nothing left to close, Dismiss says it.
   const none = picks && (p.proposal?.sessions?.length || 0) === 0;
   const apply = missing
@@ -161,7 +166,7 @@ function suggestionHtml(p) {
     : `<button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}"${none ? ' disabled data-empty="true"' : ''}>${escapeHtml(confirmLabel)}</button>`;
   return `<div class="autopilot-suggestion" data-status="ready"${held ? ' data-held="true"' : ''} title="${escapeHtml(p.proposal?.reason || '')}">
     ${face}
-    <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${left}${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}</span>
+    <span class="autopilot-text"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} <span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${left}${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}${raised}</span>
     ${picks}
     ${steps.length ? `<ul class="autopilot-steps">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
     <span class="autopilot-actions">

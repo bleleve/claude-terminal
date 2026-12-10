@@ -109,6 +109,28 @@ describe('tab_send', () => {
     expect(textOf(res)).toBe('Tab t-456 was closed by the user at 09:05:00. Nothing was sent. Use tab_list to see the open tabs.');
     expect(triggers()).toEqual([]);
   });
+
+  // An open session whose work is over (AutopilotCrew.refuseSend): the app's
+  // own sentence reaches the model as it is, not as a failure to deliver.
+  it('passes on the refusal of a finished session as the app words it', async () => {
+    const refusal = 'Not sent: "ENG-12 Address form" is finished: its tickets (ENG-12) are all done or canceled.';
+    const [res, trigger] = await Promise.all([
+      tabs.handle('tab_send', { tabId: 't-open', content: 'resume' }),
+      answerNextTrigger({ ok: false, refused: 'finished', error: refusal }),
+    ]);
+
+    expect(trigger).toMatchObject({ action: 'send', tabId: 't-open' });
+    expect(res.isError).toBe(true);
+    expect(textOf(res)).toBe(refusal);
+  });
+
+  it('still says "Failed to send" for an error that is not a refusal', async () => {
+    const [res] = await Promise.all([
+      tabs.handle('tab_send', { tabId: 't-open', content: 'resume' }),
+      answerNextTrigger({ ok: false, error: 'Chat view not ready yet' }),
+    ]);
+    expect(textOf(res)).toBe('Failed to send: Chat view not ready yet');
+  });
 });
 
 describe('tab_wait', () => {
