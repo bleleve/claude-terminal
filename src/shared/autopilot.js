@@ -16,6 +16,8 @@
 
 'use strict';
 
+const { MODEL_OPTIONS } = require('./model-options');
+
 /**
  * What a model-run agent (a template's or the user's own) can take: the
  * prompts a session waits on. Tool permissions are Claude Code's own `auto`
@@ -169,6 +171,28 @@ const AGENT_REF = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 
 /** Where the Autopilot keeps the editable copy of a template agent, in the app's data dir. */
 const AGENTS_SUBDIR = ['agents', 'autopilot'];
+
+/**
+ * The models an agent of the Autopilot may run on, as the Navigator's picker
+ * lists them: models by id. Not "the session's model", which was whatever the
+ * CLI defaulted to (Opus), on a fresh session per proposal; not an alias
+ * either, which names no model and resolves differently from one CLI to the
+ * next.
+ */
+const AGENT_MODEL_OPTIONS = MODEL_OPTIONS.filter((o) => o.value.startsWith('claude-'));
+
+/** The model an agent runs on when its file names none: the newest Sonnet the app lists. */
+const AGENT_DEFAULT_MODEL = AGENT_MODEL_OPTIONS.find((o) => o.value.startsWith('claude-sonnet-')).value;
+
+/**
+ * The model an agent file's `model:` runs it on. Empty, `inherit` and
+ * `default` mean AGENT_DEFAULT_MODEL here, for the Autopilot only: a proposal
+ * is a fresh session, and the session's model would be the CLI's default.
+ */
+function agentModel(model) {
+  const m = typeof model === 'string' ? model.trim() : '';
+  return /^(inherit|default)?$/i.test(m) ? AGENT_DEFAULT_MODEL : m;
+}
 
 /**
  * An agent file as Claude Code writes them: a `---` header of `key: value`
@@ -683,6 +707,9 @@ module.exports = {
   agentFileText,
   templateAgentFile,
   AGENTS_SUBDIR,
+  AGENT_MODEL_OPTIONS,
+  AGENT_DEFAULT_MODEL,
+  agentModel,
   AGENT_REF,
   statsKey,
   lessonsFor,

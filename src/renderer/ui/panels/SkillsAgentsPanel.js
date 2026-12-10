@@ -12,7 +12,6 @@ const { loadAgents: loadAgentsService, getAgents, writeAgentContent } = require(
 const { renderReadmeMarkdown } = require('../../utils/markdown');
 const { highlight } = require('../../utils/syntaxHighlight');
 const A = require('../../../shared/autopilot');
-const { MODEL_OPTIONS } = require('../../../shared/model-options');
 const { companionSvg } = require('../components/companion');
 
 class SkillsAgentsPanel extends BasePanel {
@@ -317,7 +316,7 @@ class SkillsAgentsPanel extends BasePanel {
     const current = (await this._readNavigatorCopy()) || {
       name: t('autopilot.template.navigator.name'),
       description: t('autopilot.template.navigator.description'),
-      model: '',
+      model: A.AGENT_DEFAULT_MODEL,
       instructions: A.TEMPLATES.navigator.instructions,
     };
     const next = typeof change === 'string' ? change : A.agentFileText({ ...current, ...change });
@@ -336,9 +335,12 @@ class SkillsAgentsPanel extends BasePanel {
     }
     if (list?.parentNode && host.nextElementSibling !== list) list.parentNode.insertBefore(host, list);
     const own = await this._readNavigatorCopy();
-    const model = own?.model || '';
-    const modelOptions = MODEL_OPTIONS.map((o) => `<option value="${escapeHtml(o.value)}"${o.value === model ? ' selected' : ''}>${escapeHtml(o.value ? o.label : t('skillsAgents.autopilot.modelDefault'))}</option>`).join('')
-      + (model && !MODEL_OPTIONS.some((o) => o.value === model) ? `<option value="${escapeHtml(model)}" selected>${escapeHtml(model)}</option>` : '');
+    // The model it runs on, by name: with no copy, or one that says nothing
+    // or `inherit`, that is Sonnet (A.agentModel). A model the list does not
+    // carry (an alias, an id typed in the file) is shown as written.
+    const model = A.agentModel(own?.model);
+    const modelOptions = A.AGENT_MODEL_OPTIONS.map((o) => `<option value="${escapeHtml(o.value)}"${o.value === model ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')
+      + (!A.AGENT_MODEL_OPTIONS.some((o) => o.value === model) ? `<option value="${escapeHtml(model)}" selected>${escapeHtml(model)}</option>` : '');
     const rule = (id) => `
       <div class="ap-agents-card" data-agent-id="${id}">
         <div class="ap-agents-face">${companionSvg({ template: id, id, size: 40 })}</div>

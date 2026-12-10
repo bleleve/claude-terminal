@@ -5,7 +5,8 @@
  *
  * A session reports to its topic's pilot with the Claude Terminal MCP
  * server's `pilot_report` tool: that its own work landed (`done`, the
- * handoff), or work it found outside its own (a bug, a follow-up). The MCP
+ * handoff), a decision it waits on that only the user can make
+ * (`question`), or work it found outside its own (a bug, a follow-up). The MCP
  * server cannot tell which session called it; an SDK hook on every chat
  * session can. On `pilot_report` the hook asks the renderer, which knows the
  * topics, whether the tab has a pilot to report to (its topic's, or for a
@@ -30,6 +31,23 @@
  * is refused, and what it would have filed goes to the pilot as a report,
  * where the user (or the Navigator) decides.
  *
+ * Unless the user already decided, in the session: once the user has answered
+ * one of its questions (userAnswered), a ticket it files before another
+ * message reaches it goes through. A pilot may well brief a session to put
+ * the ticket to the user itself, and the user said yes there; refusing it
+ * then sent the same ticket to the pilot as found work, so the user decided
+ * it twice, and the card's "new ticket and session" offered a second session
+ * for a fix the first was already making. The Navigator answering in AUTO
+ * does not count: a ticket is only ever the user's (AutopilotService).
+ *
+ * A question sent through the pilot is answered once, there. Until a message
+ * reaches the session again (the pilot relaying the answer, or the user
+ * typing in the tab: messageReached), its own AskUserQuestion is refused and
+ * the session told to wait for the pilot. A session used to send the
+ * question up and then ask it in its own tab as well: the user answered it
+ * in the pilot, and then again in the session, whose prompt the pilot's
+ * relayed answer sat queued behind.
+ *
  * Whether a tab has a pilot is asked of the renderer when it matters, not
  * fixed at start: a topic can get its pilot after its sessions started. A
  * failure here never blocks a session: the hook then lets the call through,
@@ -38,6 +56,7 @@
 
 /** Only these reach the hook; the CLI matches the pattern against the tool name. */
 const MATCHER = 'mcp__.*';
+const ASK_MATCHER = 'AskUserQuestion';
 const REPORT_TOOL = /^mcp__.+__pilot_report$/;
 const CREATE_TOOL = /^mcp__.+__terminal_create$/;
 /**
@@ -78,6 +97,19 @@ const stamp = (updatedInput) => ({ hookSpecificOutput: { hookEventName: 'PreTool
  */
 function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }) {
   /**
+   * Tabs whose session put a question to the user through its pilot and has
+   * not heard back since: tab id -> { title, at, topic }.
+   * @type {Map<string, { title: string, at: number, topic: string }>}
+   */
+  const waiting = new Map();
+  /**
+   * Tabs whose user answered one of the session's questions since the last
+   * message reached it: tab id -> when.
+   * @type {Map<string, number>}
+   */
+  const answered = new Map();
+
+  /**
    * The hooks for one session.
    * @param {() => { tabId: string|null, cwd: string|null }} getContext read when a hook runs
    */
@@ -96,8 +128,10 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
           return stamp({ ...toolInput, callerTabId: ctx.tabId });
         }
 
-        // A ticket filed by a topic's session: the pilot's call, sent to it.
+        // A ticket filed by a topic's session: the pilot's call, sent to it,
+        // unless the user just decided it in this session.
         if (filesTicket(toolName, toolInput)) {
+          if (answered.has(ctx.tabId)) return {};
           const child = await askChild(ctx.tabId);
           if (!child) return {};
           const title = clip(String(toolInput.title || toolInput.summary || ''), 200);
@@ -113,8 +147,10 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         const child = await askChild(ctx.tabId, topic ? { topic } : undefined);
         // No pilot to report to: the tool itself says so.
         if (!child) return {};
-        const done = toolInput.done === true;
-        emit({ tabId: ctx.tabId, report: { kind: done ? 'done' : 'report', title: clip(String(toolInput.title || ''), 200), details: clip(String(toolInput.details || '')), ...(topic ? { topic } : {}) } });
+        const kind = toolInput.done === true ? 'done' : toolInput.question === true ? 'question' : 'report';
+        const title = clip(String(toolInput.title || ''), 200);
+        emit({ tabId: ctx.tabId, report: { kind, title, details: clip(String(toolInput.details || '')), ...(topic ? { topic } : {}) } });
+        if (kind === 'question') waiting.set(ctx.tabId, { title, at: Date.now(), topic });
         return allow({ ...toolInput, delivered: true, pilot: child.pilot || '' });
       } catch (e) {
         log('[PilotGuard] PreToolUse failed, letting the call through:', e?.message || e);
@@ -122,12 +158,62 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
       }
     }
 
+    // The session asks the user while a question it sent through its pilot
+    // is still unanswered: most often the same one, asked twice.
+    async function ask() {
+      try {
+        const ctx = getContext() || {};
+        const open = ctx.tabId ? waiting.get(ctx.tabId) : null;
+        if (!open) return {};
+        // A pilot that left will relay nothing: the session asks for itself.
+        const child = await askChild(ctx.tabId, open.topic ? { topic: open.topic } : undefined);
+        if (!child) {
+          waiting.delete(ctx.tabId);
+          return {};
+        }
+        const minutes = Math.max(0, Math.round((Date.now() - open.at) / 60000));
+        const when = minutes < 1 ? 'just now' : `${minutes} min ago`;
+        return deny(`Not asked: you sent the user a question through your pilot${child.pilot ? ` (${child.pilot})` : ''} ${when}${open.title ? `: "${open.title}"` : ''}. The pilot puts it to the user, who answers it once, there, and the pilot sends you the answer as a message. Do not ask it here as well: carry on with what does not depend on the answer, or end your turn. Another question for the user goes the same way, with pilot_report and question: true.`);
+      } catch (e) {
+        log('[PilotGuard] PreToolUse on AskUserQuestion failed, letting the call through:', e?.message || e);
+        return {};
+      }
+    }
+
     return {
-      PreToolUse: [{ matcher: MATCHER, hooks: [pre] }],
+      PreToolUse: [{ matcher: MATCHER, hooks: [pre] }, { matcher: ASK_MATCHER, hooks: [ask] }],
     };
   }
 
-  return { hooksFor };
+  /**
+   * A message reached the tab's session: the pilot relaying the answer, or
+   * the user writing in the tab. Either way it no longer waits on the pilot.
+   * @param {string|null} tabId
+   */
+  function messageReached(tabId) {
+    if (!tabId) return;
+    waiting.delete(tabId);
+    answered.delete(tabId);
+  }
+
+  /**
+   * The user (not the Navigator in AUTO) answered one of the tab's questions:
+   * until the next message, the session acts on what the user decided.
+   * @param {string|null} tabId
+   */
+  function userAnswered(tabId) {
+    if (tabId) answered.set(tabId, Date.now());
+  }
+
+  /**
+   * Whether the tab's session waits on its pilot for the user's answer.
+   * @param {string|null} tabId
+   */
+  function waitsOnPilot(tabId) {
+    return !!tabId && waiting.has(tabId);
+  }
+
+  return { hooksFor, messageReached, userAnswered, waitsOnPilot };
 }
 
-module.exports = { createPilotGuard, isReportTool, filesTicket, MATCHER };
+module.exports = { createPilotGuard, isReportTool, filesTicket, MATCHER, ASK_MATCHER };

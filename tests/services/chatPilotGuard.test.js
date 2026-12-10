@@ -108,12 +108,86 @@ test('a member of the topic the pilot did not start from a ticket is answered to
 
 test('a report naming a topic: the name goes to the renderer with the question', async () => {
   const { service, sent } = load();
-  const pending = service._askChild('t-loose', { topic: 'Switch Desktop' });
+  const pending = service._askChild('t-loose', { topic: 'Billing revamp' });
   await new Promise((r) => setImmediate(r));
   const q = sent.find((e) => e.channel === 'chat-pilot-child-query');
-  expect(q.data).toMatchObject({ tabId: 't-loose', topic: 'Switch Desktop' });
+  expect(q.data).toMatchObject({ tabId: 't-loose', topic: 'Billing revamp' });
   service.resolveChildQuery(q.data.requestId, null);
   expect(await pending).toBeNull();
+});
+
+test('a question sent through the pilot: the tab\'s own AskUserQuestion is refused, and its prose wait left alone, until a message reaches the session', async () => {
+  const { service, query, sent } = load();
+  await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
+  const { hooks } = query.mock.calls[0][0].options;
+  const pre = hooks.PreToolUse[0].hooks[0];
+  const ask = hooks.PreToolUse.find((m) => m.matcher === 'AskUserQuestion').hooks[0];
+  const stop = hooks.Stop[0].hooks[0];
+  const CHILD = { ticket: 'ENG-12', pilot: 'Checkout plan' };
+  // Each hook that needs the tab's topic asks the renderer: answer it.
+  const answered = async (promise) => {
+    await new Promise((r) => setImmediate(r));
+    const q = sent.filter((e) => e.channel === 'chat-pilot-child-query').pop();
+    service.resolveChildQuery(q.data.requestId, CHILD);
+    return promise;
+  };
+  const WAIT = { stop_hook_active: false, last_assistant_message: 'On part sur le découpage ?' };
+  const ASK = { tool_name: 'AskUserQuestion', tool_input: { questions: [] } };
+
+  await answered(pre({ tool_name: 'mcp__claude-terminal__pilot_report', tool_input: { title: 'Split the export change?', details: 'Recommended: split.', question: true } }));
+  expect(sent.find((e) => e.channel === 'chat-pilot-report').data.report.kind).toBe('question');
+  expect((await answered(ask(ASK))).hookSpecificOutput.permissionDecision).toBe('deny');
+  expect(await stop(WAIT)).toEqual({});
+
+  // The pilot relays the user's answer: the session waits on nobody, so
+  // neither hook needs to ask the renderer anything.
+  service.sendMessage('s1', 'Pilot: the user chose the split.');
+  const queries = sent.filter((e) => e.channel === 'chat-pilot-child-query').length;
+  expect(await stop(WAIT)).toMatchObject({ decision: 'block' });
+  expect(await ask(ASK)).toEqual({});
+  expect(sent.filter((e) => e.channel === 'chat-pilot-child-query')).toHaveLength(queries);
+});
+
+test('a ticket filed after the user answered the session\'s question goes through; after the Navigator answered alone in AUTO, it goes to the pilot', async () => {
+  const { service, query, sent } = load();
+  const LINEAR = 'mcp__claude_ai_Linear__save_issue';
+  const TICKET = { title: 'Retry banner hides the error code', description: 'Found while testing the checkout flow.' };
+  const QUESTION = { questions: [{ question: 'File a ticket for the retry banner?', options: [{ label: 'File it (Recommended)' }, { label: 'Not now' }] }] };
+  const ANSWER = { behavior: 'allow', updatedInput: { ...QUESTION, answers: { 'File a ticket for the retry banner?': 'File it (Recommended)' } } };
+  const preOf = async (sessionId, tabId) => {
+    await service.startSession({ cwd: dir, prompt: 'hi', sessionId, tabId });
+    return query.mock.calls.at(-1)[0].options.hooks.PreToolUse[0].hooks[0];
+  };
+  const askedRequest = () => sent.filter((e) => e.channel === 'chat-permission-request').pop().data.requestId;
+  const childQueries = () => sent.filter((e) => e.channel === 'chat-pilot-child-query');
+
+  // The user answers in the tab: the ticket is theirs, and the pilot is not even asked about.
+  const pre = await preOf('s1', 't-12');
+  const answered = service._handlePermission('s1', 'AskUserQuestion', QUESTION, {});
+  expect(service.resolvePermission(askedRequest(), ANSWER)).toBe(true);
+  await expect(answered).resolves.toEqual(ANSWER);
+  expect(await pre({ tool_name: LINEAR, tool_input: TICKET })).toEqual({});
+  expect(childQueries()).toHaveLength(0);
+  expect(sent.find((e) => e.channel === 'chat-pilot-report')).toBeUndefined();
+
+  // The Navigator answers alone: the ticket still goes to the pilot.
+  const preAuto = await preOf('s2', 't-13');
+  service._handlePermission('s2', 'AskUserQuestion', QUESTION, {});
+  expect(service.resolvePermission(askedRequest(), ANSWER, { auto: true })).toBe(true);
+  const pending = preAuto({ tool_name: LINEAR, tool_input: TICKET });
+  await new Promise((r) => setImmediate(r));
+  service.resolveChildQuery(childQueries().pop().data.requestId, { ticket: 'ENG-13', pilot: 'Checkout plan' });
+  expect((await pending).hookSpecificOutput.permissionDecision).toBe('deny');
+  expect(sent.find((e) => e.channel === 'chat-pilot-report').data).toMatchObject({ tabId: 't-13', report: { kind: 'report', title: TICKET.title } });
+
+  // A permission granted is not a question answered.
+  const preTool = await preOf('s3', 't-14');
+  service._handlePermission('s3', 'Bash', { command: 'ls' }, {});
+  service.resolvePermission(askedRequest(), { behavior: 'allow', updatedInput: { command: 'ls' } });
+  const pendingTool = preTool({ tool_name: LINEAR, tool_input: TICKET });
+  await new Promise((r) => setImmediate(r));
+  service.resolveChildQuery(childQueries().pop().data.requestId, { ticket: 'ENG-14', pilot: 'Checkout plan' });
+  expect((await pendingTool).hookSpecificOutput.permissionDecision).toBe('deny');
 });
 
 describe('a tab session waits on the user through a tool (UserWaitGuard)', () => {
@@ -121,8 +195,8 @@ describe('a tab session waits on the user through a tool (UserWaitGuard)', () =>
     const { service, query } = load();
     await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
     const { hooks, systemPrompt } = query.mock.calls[0][0].options;
-    // PilotGuard, UserWaitGuard, then SessionWaitGuard (with its own Stop check).
-    expect(hooks.PreToolUse.map((m) => m.matcher)).toEqual(['mcp__.*', 'mcp__.*', 'mcp__.*']);
+    // PilotGuard (MCP tools, then AskUserQuestion), UserWaitGuard, then SessionWaitGuard (with its own Stop check).
+    expect(hooks.PreToolUse.map((m) => m.matcher)).toEqual(['mcp__.*', 'AskUserQuestion', 'mcp__.*', 'mcp__.*']);
     expect(hooks.Stop).toHaveLength(2);
     expect(systemPrompt).toMatchObject({ type: 'preset', preset: 'claude_code' });
     expect(systemPrompt.append).toMatch(/request_user_action/);

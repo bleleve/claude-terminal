@@ -786,6 +786,8 @@ class ChatService {
         session_id: sessionId,
         ...(userMessageUuid ? { uuid: userMessageUuid } : {})
       });
+      // A message reached the tab's session: it no longer waits on its pilot.
+      this._pilotGuard.messageReached(session.tabId);
       // Relay initial user message to remote clients. The uuid travels with it:
       // it is the transcript identity of this prompt, and the claude.ai mirror
       // needs it to recognise its own write when the relay echoes it back.
@@ -855,7 +857,7 @@ class ChatService {
         ...(session.tabId ? {
           hooks: mergeHooks(
             this._pilotGuard.hooksFor(() => ({ tabId: session.tabId, cwd: session.cwd || cwd })),
-            this._userWaitGuard.hooks(),
+            this._userWaitGuard.hooks({ waitsElsewhere: () => this._pilotGuard.waitsOnPilot(session.tabId) }),
             this._sessionWaitGuard.hooksFor(() => ({
               tabId: session.tabId,
               cwd: session.cwd || cwd,
@@ -1094,6 +1096,9 @@ class ChatService {
         session_id: sessionId,
         ...(userMessageUuid ? { uuid: userMessageUuid } : {})
       });
+      // The pilot relaying the user's answer, or the user writing here: the
+      // session no longer waits on its pilot (PilotGuard).
+      this._pilotGuard.messageReached(session.tabId);
       // Relay user message to remote clients so mobile sees it. See startSession
       // for why the uuid rides along.
       this._emitEvent('chat-user-message', { sessionId, text, images: images.length, uuid: userMessageUuid || null });
@@ -1358,7 +1363,7 @@ class ChatService {
     return true;
   }
 
-  resolvePermission(requestId, result) {
+  resolvePermission(requestId, result, { auto = false } = {}) {
     const pending = this.pendingPermissions.get(requestId);
     if (!pending) return false;
     this.pendingPermissions.delete(requestId);
@@ -1369,6 +1374,13 @@ class ChatService {
     if (!session) {
       console.warn(`[ChatService] Permission ${requestId} resolved but session ${pending.sessionId} already closed, ignoring`);
       return false;
+    }
+    // The user answered the session's question (here, from the Navigator's
+    // card, the Control Tower or the remote): a ticket it files on that answer
+    // is the user's decision, not one for its pilot (PilotGuard). The
+    // Navigator answering alone in AUTO (`auto`) is not the user.
+    if (!auto && pending.toolName === 'AskUserQuestion' && result?.behavior === 'allow') {
+      this._pilotGuard.userAnswered(session.tabId);
     }
     pending.resolve(result);
     this._notifyPermissionResolved(pending.sessionId, requestId, pending.toolName, 'answered', result);

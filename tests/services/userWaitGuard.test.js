@@ -69,6 +69,15 @@ describe('the hooks of a tab session', () => {
     expect(await stop({ stop_hook_active: false })).toEqual({});
   });
 
+  test('a session waiting on its pilot for the user\'s answer is not sent back: its question already reached the user', async () => {
+    let elsewhere = true;
+    const hooksOf = createUserWaitGuard({ log: () => {} }).hooks({ waitsElsewhere: () => elsewhere });
+    const stopOf = hooksOf.Stop[0].hooks[0];
+    expect(await stopOf({ stop_hook_active: false, last_assistant_message: 'On part sur le découpage ?' })).toEqual({});
+    elsewhere = false;
+    expect(await stopOf({ stop_hook_active: false, last_assistant_message: 'On part sur le découpage ?' })).toEqual({ decision: 'block', reason: BLOCK_REASON });
+  });
+
   test('the prompt names both tools', () => {
     expect(PROMPT).toMatch(/AskUserQuestion/);
     expect(PROMPT).toMatch(/request_user_action/);
