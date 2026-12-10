@@ -1176,8 +1176,10 @@ class TerminalManager extends BaseComponent {
       e.dataTransfer.dropEffect = 'move';
 
       if (!self._draggedTab || self._draggedTab === tab) return;
-      // Pinned and unpinned tabs live in separate zones, like browser tabs
-      if (self._draggedTab.classList.contains('pinned-tab') !== tab.classList.contains('pinned-tab')) return;
+      // Pinned tabs outside topics live in a zone of their own, like browser
+      // tabs. A pinned tab in a topic moves within it, and its row puts it
+      // back behind the pilot on dragend.
+      if (self._pinnedOutsideTopics(self._draggedTab) !== self._pinnedOutsideTopics(tab)) return;
 
       const rect = tab.getBoundingClientRect();
       const side = e.clientX < rect.left + rect.width / 2 ? 'drag-over-left' : 'drag-over-right';
@@ -1201,8 +1203,8 @@ class TerminalManager extends BaseComponent {
       tab.classList.remove('drag-over-left', 'drag-over-right');
 
       if (!self._draggedTab || self._draggedTab === tab) return;
-      // No dropping across the pinned/unpinned boundary
-      if (self._draggedTab.classList.contains('pinned-tab') !== tab.classList.contains('pinned-tab')) return;
+      // No dropping across the boundary of the pinned zone
+      if (self._pinnedOutsideTopics(self._draggedTab) !== self._pinnedOutsideTopics(tab)) return;
 
       const tabsContainer = document.getElementById('terminals-tabs');
       const rect = tab.getBoundingClientRect();
@@ -1572,18 +1574,37 @@ class TerminalManager extends BaseComponent {
       pinIcon.remove();
     }
 
-    // Re-cluster. The same anchor serves both directions: right after the last
-    // other pinned tab — the end of the pinned zone when pinning, the start of
-    // the unpinned zone when unpinning.
-    const tabsContainer = document.getElementById('terminals-tabs');
-    const otherPinned = Array.from(tabsContainer.querySelectorAll('.terminal-tab.pinned-tab')).filter(el => el !== tab);
-    const lastPinned = otherPinned[otherPinned.length - 1] || null;
-    tabsContainer.insertBefore(tab, lastPinned ? lastPinned.nextSibling : tabsContainer.firstChild);
-    // Pinned tabs sit outside groups, as in a browser.
+    // A tab in a topic stays in it: its row puts the pinned ones right behind
+    // the pilot (_sortTopicRows). One outside any re-clusters.
+    if (!tabTopics.normalizeTopic(termData.topic)) this._toPinnedZoneEnd(tab);
     this._refreshTopicGroups();
 
     const TerminalSessionService = require('../../services/TerminalSessionService');
     TerminalSessionService.saveTerminalSessions();
+  }
+
+  /**
+   * A pinned tab outside any topic. It sits in no group, as in a browser: it
+   * shows whatever group is open, in a zone of its own at the start of the
+   * bar. A pinned tab in a topic stays in its topic, behind the pilot, and
+   * shows with it only: pinning is about the topic's row, not every row.
+   */
+  _pinnedOutsideTopics(tab) {
+    return tab.classList.contains('pinned-tab')
+      && !tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic);
+  }
+
+  /**
+   * Put a tab right after the last other pinned tab outside topics. The same
+   * anchor serves both directions: the end of the pinned zone when pinning,
+   * the start of the unpinned rest when unpinning.
+   */
+  _toPinnedZoneEnd(tab) {
+    const bar = document.getElementById('terminals-tabs');
+    const others = Array.from(bar.querySelectorAll('.terminal-tab.pinned-tab'))
+      .filter(el => el !== tab && this._pinnedOutsideTopics(el));
+    const last = others[others.length - 1] || null;
+    bar.insertBefore(tab, last ? last.nextSibling : bar.firstChild);
   }
 
   /**
@@ -1653,6 +1674,15 @@ class TerminalManager extends BaseComponent {
     // A role is in a topic: a tab that changes topic, or leaves it, drops it.
     updateTerminal(id, prev?.id === next?.id ? { topic: next } : { topic: next, topicRole: null });
     if (!next && prev) this._rememberSessionTopic(getTerminal(id));
+    // A pinned tab out of its topic goes back to the zone of pinned tabs
+    // outside any; one joining a topic from that zone goes to its topic's
+    // tabs, rather than pull the topic to the start of the bar.
+    const tabEl = termData.pinned && document.querySelector(`#terminals-tabs .terminal-tab[data-id="${id}"]`);
+    if (tabEl && !next) this._toPinnedZoneEnd(tabEl);
+    if (tabEl && next && !prev) {
+      const mates = this._groupTabEls(next.id).filter(el => el !== tabEl);
+      if (mates.length) tabEl.parentNode.insertBefore(tabEl, mates[mates.length - 1].nextSibling);
+    }
     this._refreshTopicGroups();
     const TerminalSessionService = require('../../services/TerminalSessionService');
     TerminalSessionService.saveTerminalSessions();
@@ -1666,25 +1696,23 @@ class TerminalManager extends BaseComponent {
    * chip per topic, then a "No topic" chip for the sessions outside any. The
    * sessions bar shows the open group only, the active tab's: a topic's
    * sessions, its pilot first, or the sessions outside any topic; pinned tabs
-   * show whatever is open. With no topic at all the topics bar is not drawn
-   * and the sessions bar shows every session, as it did before topics.
+   * outside any topic show whatever is open. With no topic at all the topics
+   * bar is not drawn and the sessions bar shows every session, as it did
+   * before topics.
    *
    * Every tab element stays in #terminals-tabs, where the code that orders,
    * saves, filters and splits tabs reads it: a tab of another group is only
    * hidden (`out-of-group`). A topic's tabs are still pulled together behind
-   * the first one (pinned tabs excepted, as in a browser), the pilot ahead of
-   * the others and the sessions that need the user right behind it
-   * (_sortTopicRows), so the bar's order is the topics'. Cheap enough to run
-   * after anything that adds, removes, moves or hides a tab, or changes the
-   * active one's group.
+   * the first one, the pilot ahead of the others, then its pinned tabs and
+   * the sessions that need the user (_sortTopicRows), so the bar's order is
+   * the topics'. Cheap enough to run after anything that adds, removes, moves
+   * or hides a tab, or changes the active one's group.
    */
   _refreshTopicGroups() {
     const bar = document.getElementById('terminals-tabs');
     if (!bar) return;
-    const topicOf = (tab) => {
-      if (tab.classList.contains('pinned-tab')) return null;
-      return tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic);
-    };
+    const topicOf = (tab) => tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic);
+    const pinnedOutside = (tab, topic) => !topic && tab.classList.contains('pinned-tab');
 
     // Pull together. Moving a tab never reorders the ones not yet visited.
     const last = new Map();
@@ -1702,27 +1730,31 @@ class TerminalManager extends BaseComponent {
       const pilot = tabs.find(tab => getTerminal(this._resolveTabId(tab.dataset.id))?.topicRole === 'pilot');
       if (pilot && tabs[0] !== pilot) bar.insertBefore(pilot, tabs[0]);
     }
-    // Then what needs the user: waiting sessions, then unread results.
+    // Then its pinned tabs and what needs the user: waiting sessions, then
+    // unread results.
     this._sortTopicRows();
 
     // The groups as the user sees them: a tab hidden by the project filter
-    // counts in none, a pinned tab in none either.
+    // counts in none, a pinned tab outside any topic in none either.
     const tabs = Array.from(bar.querySelectorAll('.terminal-tab'));
     const groups = new Map();
     for (const tab of tabs) {
-      if (tab.style.display === 'none' || tab.classList.contains('pinned-tab')) continue;
+      if (tab.style.display === 'none') continue;
       const topic = topicOf(tab);
+      if (pinnedOutside(tab, topic)) continue;
       const key = topic ? topic.id : NO_TOPIC;
       if (!groups.has(key)) groups.set(key, { topic, tabIds: [] });
       groups.get(key).tabIds.push(this._resolveTabId(tab.dataset.id));
     }
     const hasTopics = [...groups.keys()].some(key => key !== NO_TOPIC);
 
-    // The open group is the active tab's. A pinned active tab, or one the
-    // filter hides, keeps the group that was open, else the first there is.
+    // The open group is the active tab's. An active pinned tab outside any
+    // topic, or one the filter hides, keeps the group that was open, else the
+    // first there is.
     const activeEl = bar.querySelector(`.terminal-tab[data-id="${getActiveTerminal()}"]`);
-    let openKey = activeEl && activeEl.style.display !== 'none' && !activeEl.classList.contains('pinned-tab')
-      ? (topicOf(activeEl)?.id || NO_TOPIC)
+    const activeTopic = activeEl && topicOf(activeEl);
+    let openKey = activeEl && activeEl.style.display !== 'none' && !pinnedOutside(activeEl, activeTopic)
+      ? (activeTopic?.id || NO_TOPIC)
       : null;
     if (openKey == null || !groups.has(openKey)) {
       openKey = groups.has(this._openGroupKey) ? this._openGroupKey : (groups.keys().next().value ?? NO_TOPIC);
@@ -1738,7 +1770,7 @@ class TerminalManager extends BaseComponent {
         tab.classList.add('in-topic');
         tab.dataset.topicColor = topic.color || '';
       }
-      if (hasTopics && !tab.classList.contains('pinned-tab') && (topic?.id || NO_TOPIC) !== openKey) tab.classList.add('out-of-group');
+      if (hasTopics && !pinnedOutside(tab, topic) && (topic?.id || NO_TOPIC) !== openKey) tab.classList.add('out-of-group');
     }
     this._renderTopicBar(hasTopics ? groups : null, openKey);
     this._strip.refresh();
@@ -1746,8 +1778,9 @@ class TerminalManager extends BaseComponent {
 
   /**
    * Order each topic's row by what it needs from the user, as its chip reads
-   * it (moves.js topicRowRank): the pilot, then the sessions waiting on the
-   * user (a question, a plan, a permission, an action only they can do, an
+   * it (moves.js topicRowRank): the pilot, then the tabs the user pinned
+   * there (a pin never goes ahead of the pilot), then the sessions waiting on
+   * the user (a question, a plan, a permission, an action only they can do, an
    * error: the blinking mark), then those with a result nobody has read (the
    * ring), then the rest. So an open topic starts with what needs the user.
    *
@@ -1770,17 +1803,17 @@ class TerminalManager extends BaseComponent {
     const { terminals } = terminalsState.get();
     const byTopic = new Map();
     for (const tab of bar.querySelectorAll('.terminal-tab')) {
-      if (tab.classList.contains('pinned-tab')) continue;
       const td = terminals.get(this._resolveTabId(tab.dataset.id));
       const topic = tabTopics.normalizeTopic(td?.topic);
       if (!topic) continue;
       if (!byTopic.has(topic.id)) byTopic.set(topic.id, []);
-      byTopic.get(topic.id).push({ tab, td });
+      byTopic.get(topic.id).push({ tab, td, pinned: tab.classList.contains('pinned-tab') });
     }
     const reorders = [];
     for (const members of byTopic.values()) {
-      // A stable sort: the pilot ahead of every tier, each tier in bar order.
-      const rankOf = (m) => (m.td?.topicRole === 'pilot' ? -1 : topicRowRank(m.td));
+      // A stable sort: the pilot ahead of every tier, then the pinned tabs,
+      // each tier in bar order.
+      const rankOf = (m) => (m.td?.topicRole === 'pilot' ? -2 : m.pinned ? -1 : topicRowRank(m.td));
       const want = members.map((m, i) => ({ m, i, rank: rankOf(m) }))
         .sort((a, b) => a.rank - b.rank || a.i - b.i)
         .map(x => x.m);
@@ -1981,9 +2014,9 @@ class TerminalManager extends BaseComponent {
     return document.querySelector(`#terminals-tabs .terminal-tab[data-id="${id}"]`) || document.querySelector(`.terminal-tab[data-id="${id}"]`);
   }
 
-  /** A tab dragged over a chip: it will join that topic. */
+  /** A tab dragged over a chip: it will join that topic. A pinned one too: it stays pinned there. */
   _tabDragOverChip(e, label) {
-    if (!this._draggedTab || this._draggedGroup || this._draggedTab.classList.contains('pinned-tab')) return false;
+    if (!this._draggedTab || this._draggedGroup) return false;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     if (!label.classList.contains('drop-into')) label.classList.add('drop-into');
@@ -2227,8 +2260,7 @@ class TerminalManager extends BaseComponent {
   _groupTabEls(topicId) {
     const bar = document.getElementById('terminals-tabs');
     return Array.from(bar?.querySelectorAll('.terminal-tab') || [])
-      .filter(tab => !tab.classList.contains('pinned-tab')
-        && tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic)?.id === topicId);
+      .filter(tab => tabTopics.normalizeTopic(getTerminal(this._resolveTabId(tab.dataset.id))?.topic)?.id === topicId);
   }
 
   /**
@@ -2238,7 +2270,7 @@ class TerminalManager extends BaseComponent {
    * stepped over whole.
    */
   _groupDropRef(el, before) {
-    if (!this._draggedGroup || el.classList.contains('pinned-tab')) return undefined;
+    if (!this._draggedGroup || this._pinnedOutsideTopics(el)) return undefined;
     // The No topic chip is not a place for a topic.
     if (el.classList.contains('tab-group-label') && el.dataset.group === 'none') return undefined;
     const topicId = el.classList.contains('tab-group-label')
@@ -2527,17 +2559,17 @@ class TerminalManager extends BaseComponent {
     const tabsContainer = document.getElementById('terminals-tabs');
     // Only act on tabs belonging to the same project as the target tab and,
     // with topics, to the group the sessions bar shows: its topic, or the
-    // sessions outside any. Pinned tabs show with every group.
+    // sessions outside any. Pinned tabs outside topics show with every group.
     const termData = getTerminal(id);
     const thisProjectId = termData?.project?.id;
     const thisTab = tabsContainer.querySelector(`.terminal-tab[data-id="${id}"]`);
-    const groupOf = (tab) => tab.classList.contains('pinned-tab') ? null
+    const groupOf = (tab) => self._pinnedOutsideTopics(tab) ? null
       : (tabTopics.normalizeTopic(getTerminal(self._resolveTabId(tab.dataset.id))?.topic)?.id || NO_TOPIC);
     const grouped = document.body.classList.contains('has-topic-bar');
     const ownGroup = (thisTab && groupOf(thisTab)) || self._openGroupKey || NO_TOPIC;
     const allTabs = Array.from(tabsContainer.querySelectorAll('.terminal-tab'))
       .filter(tab => getTerminal(tab.dataset.id)?.project?.id === thisProjectId)
-      .filter(tab => !grouped || tab.classList.contains('pinned-tab') || groupOf(tab) === ownGroup);
+      .filter(tab => !grouped || self._pinnedOutsideTopics(tab) || groupOf(tab) === ownGroup);
     const thisIndex = allTabs.indexOf(thisTab);
     const tabsToLeft = thisIndex > 0 ? allTabs.slice(0, thisIndex) : [];
     const tabsToRight = allTabs.slice(thisIndex + 1);
@@ -2644,7 +2676,7 @@ class TerminalManager extends BaseComponent {
     // Its topic's row comes up (Ctrl+Tab, a notification, Control Tower, a
     // chip), on this session next time the chip is clicked.
     const reachedEl = document.querySelector(`#terminals-tabs .terminal-tab[data-id="${id}"]`);
-    const pinned = !!reachedEl?.classList.contains('pinned-tab');
+    const pinned = !!reachedEl && this._pinnedOutsideTopics(reachedEl);
     const reached = pinned ? null : tabTopics.normalizeTopic(getTerminal(id)?.topic);
     if (!pinned) (this._topicLastTab ||= new Map()).set(reached?.id || NO_TOPIC, id);
     if (!pinned && (reached?.id || NO_TOPIC) !== (this._openGroupKey || NO_TOPIC)) this._refreshTopicGroups();
@@ -2927,19 +2959,19 @@ class TerminalManager extends BaseComponent {
    * successorInGroup: the group's other tabs shown, the ones beside it, its
    * pilot, the project's activation history. Null without a topics bar (no
    * topic anywhere: the project's last used tab is the group's) and for a
-   * pinned tab, which sits in no group.
+   * pinned tab outside any topic, which sits in no group.
    * @returns {{ candidates: Array, history: Array, pilot: *, after: *, before: * }|null}
    */
   _closingGroup(id, termData) {
     if (!document.body.classList.contains('has-topic-bar')) return null;
     const bar = document.getElementById('terminals-tabs');
     const el = bar?.querySelector(`.terminal-tab[data-id="${id}"]`);
-    if (!el || el.classList.contains('pinned-tab')) return null;
+    if (!el || this._pinnedOutsideTopics(el)) return null;
     const keyOf = (td) => tabTopics.normalizeTopic(td?.topic)?.id || NO_TOPIC;
     const key = keyOf(termData);
     const tabs = Array.from(bar.querySelectorAll('.terminal-tab'));
     const at = tabs.indexOf(el);
-    const inGroup = (tab) => tab !== el && tab.style.display !== 'none' && !tab.classList.contains('pinned-tab')
+    const inGroup = (tab) => tab !== el && tab.style.display !== 'none' && !this._pinnedOutsideTopics(tab)
       && keyOf(getTerminal(this._resolveTabId(tab.dataset.id))) === key;
     const idOf = (tab) => (tab ? this._resolveTabId(tab.dataset.id) : null);
     const candidates = tabs.filter(inGroup).map(idOf);
@@ -4672,11 +4704,12 @@ class TerminalManager extends BaseComponent {
       restoredIds.push(id ?? null);
       if (id == null) continue;
       restored++;
+      if (tab.topic) this.setTabTopic(id, tab.topic, { restore: true });
+      if (tab.topic && tab.topicRole === 'pilot') this.setTopicPilot(id, { restore: true });
+      // After the topic: a pinned tab in one stays in its place there.
       if (tab.pinned) {
         try { this.setTabPinned(id, true); } catch (e) { /* ignore */ }
       }
-      if (tab.topic) this.setTabTopic(id, tab.topic, { restore: true });
-      if (tab.topic && tab.topicRole === 'pilot') this.setTopicPilot(id, { restore: true });
       if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
       if (Array.isArray(tab.pilotReports) && tab.pilotReports.length) updateTerminal(id, { pilotReports: tab.pilotReports });
       if (tab.doneReportAt) updateTerminal(id, { doneReportAt: tab.doneReportAt });

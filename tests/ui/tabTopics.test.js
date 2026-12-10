@@ -252,7 +252,7 @@ describe('TerminalManager tab topics', () => {
     const out = [];
     let run = null;
     for (const el of document.getElementById('terminals-tabs').children) {
-      const topic = el.classList.contains('pinned-tab') ? null : state.getTerminal(el.dataset.id)?.topic;
+      const topic = state.getTerminal(el.dataset.id)?.topic;
       if (topic && topic.id !== run) out.push(`[${topic.name}]`);
       run = topic?.id || null;
       out.push(el.dataset.id);
@@ -342,13 +342,13 @@ describe('TerminalManager tab topics', () => {
       expect(manager.listTopics()).toEqual([]);
     });
 
-    test('a pinned tab sits outside its group, as in a browser', () => {
-      seedTab('t1'); seedTab('t2');
+    test('a pinned tab outside any topic sits at the start of the bar, as in a browser', () => {
+      seedTab('t1'); seedTab('t2'); seedTab('t3');
       manager.setTabTopic('t1', A);
-      manager.setTabTopic('t2', A);
-      manager.setTabPinned('t2', true);
-      expect(bar()).toEqual(['t2', '[Auth]', 't1']);
-      expect(state.getTerminal('t2').topic.id).toBe('a'); // still in the topic
+      manager.setTabPinned('t3', true);
+      expect(bar()).toEqual(['t3', '[Auth]', 't1', 't2']);
+      manager.setTabPinned('t3', false);
+      expect(bar()).toEqual(['t3', '[Auth]', 't1', 't2']);
     });
 
     test('a tab hidden by the project filter is left out, and its topic keeps one chip', () => {
@@ -952,6 +952,69 @@ describe('TerminalManager tab topics', () => {
       expect(manager._sortTopicRows()).toBe(true);
       expect(bar()).toEqual(['[Auth]', 't1', 't4', 't2', 't3']);
       expect(manager._sortTopicRows()).toBe(false); // nothing left to move
+    });
+  });
+
+  describe('a session pinned in a topic', () => {
+    const frame = () => new Promise(r => setTimeout(r, 0));
+    const ask = { pendingPermission: { tool: 'AskUserQuestion' } };
+    /** Auth: t1 its pilot, t2 to t4; Billing: t5; t0 in no topic. */
+    const seed = () => {
+      seedTab('t0', { mode: 'chat' });
+      for (const id of ['t1', 't2', 't3', 't4']) { seedTab(id, { mode: 'chat' }); manager.setTabTopic(id, A); }
+      manager.setTopicPilot('t1');
+      seedTab('t5', { mode: 'chat' }); manager.setTabTopic('t5', B);
+    };
+
+    test('stays behind the pilot, ahead of the others, even those waiting on the user', async () => {
+      seed();
+      manager.setTabPinned('t3', true);
+      expect(bar()).toEqual(['t0', '[Auth]', 't1', 't3', 't2', 't4', '[Billing]', 't5']);
+      state.updateTerminal('t4', ask);
+      await frame();
+      expect(bar()).toEqual(['t0', '[Auth]', 't1', 't3', 't4', 't2', '[Billing]', 't5']);
+      // Pinning the pilot keeps it first.
+      manager.setTabPinned('t1', true);
+      expect(bar()).toEqual(['t0', '[Auth]', 't1', 't3', 't4', 't2', '[Billing]', 't5']);
+      expect(tabEl('t1').classList.contains('topic-pilot')).toBe(true);
+    });
+
+    test('shows with its topic only, and counts in its chip', () => {
+      seed();
+      manager.setTabPinned('t3', true);
+      manager.setActiveTerminal('t5');
+      expect(chips()).toEqual(['Auth', 'Billing*', 'No topic']);
+      expect(shownIds()).toEqual(['t5']);
+      manager.setActiveTerminal('t0');
+      expect(shownIds()).toEqual(['t0']);
+      // Reaching it opens its topic.
+      manager.setActiveTerminal('t3');
+      expect(chips()).toEqual(['Auth*', 'Billing', 'No topic']);
+      expect(shownIds()).toEqual(['t1', 't3', 't2', 't4']);
+      const count = document.querySelector('#topic-bar .tab-group-label[data-topic-id="a"] .topic-chip-count');
+      expect(count.textContent).toBe('4');
+    });
+
+    test('unpinned, it falls back among the others', () => {
+      seed();
+      manager.setTabPinned('t4', true);
+      expect(bar()).toEqual(['t0', '[Auth]', 't1', 't4', 't2', 't3', '[Billing]', 't5']);
+      manager.setTabPinned('t4', false);
+      expect(bar()).toEqual(['t0', '[Auth]', 't1', 't4', 't2', 't3', '[Billing]', 't5']);
+      expect(tabEl('t4').classList.contains('pinned-tab')).toBe(false);
+    });
+
+    test('out of its topic it joins the pinned zone; from that zone it joins a topic behind its pilot', () => {
+      seed();
+      manager.setTabPinned('t3', true);
+      manager.setTabTopic('t3', null);
+      expect(bar()).toEqual(['t3', 't0', '[Auth]', 't1', 't2', 't4', '[Billing]', 't5']);
+      seedTab('t6', { mode: 'chat' }); manager.setTabTopic('t6', B);
+      manager.setTopicPilot('t5');
+      manager.setTabTopic('t3', B);
+      expect(bar()).toEqual(['t0', '[Auth]', 't1', 't2', 't4', '[Billing]', 't5', 't3', 't6']);
+      expect(tabEl('t3').classList.contains('pinned-tab')).toBe(true);
+      expect(chips()[0]).toMatch(/^Auth/); // Billing was not pulled to the start
     });
   });
 
