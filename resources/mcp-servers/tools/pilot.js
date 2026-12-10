@@ -30,7 +30,7 @@ const tools = [
         details: { type: 'string', description: 'For done: what was merged and deployed, how it was checked, and what it unblocks. For question: the question, its options and your recommendation, with what the user needs to decide. Otherwise: what you found and where (files, symptoms, how to reproduce), enough for another session to pick it up' },
         done: { type: 'boolean', description: 'True when reporting that your own work landed, so the pilot takes the next step' },
         question: { type: 'boolean', description: 'True when this is a decision for the user that your work waits on: the pilot asks the user and relays the answer to you' },
-        topic: { type: 'string', description: 'Only for a session that is not in a topic: the name of the topic whose pilot this is for (e.g. "Switch Desktop"). Ignored when the session is in a topic, which goes to its own pilot' },
+        topic: { type: 'string', description: 'Only for a session that is not in a topic: the name of the topic whose pilot this is for (e.g. "Billing revamp"). Ignored when the session is in a topic, which goes to its own pilot' },
       },
       required: ['title', 'details'],
     },

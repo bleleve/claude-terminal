@@ -1363,7 +1363,7 @@ class ChatService {
     return true;
   }
 
-  resolvePermission(requestId, result) {
+  resolvePermission(requestId, result, { auto = false } = {}) {
     const pending = this.pendingPermissions.get(requestId);
     if (!pending) return false;
     this.pendingPermissions.delete(requestId);
@@ -1374,6 +1374,13 @@ class ChatService {
     if (!session) {
       console.warn(`[ChatService] Permission ${requestId} resolved but session ${pending.sessionId} already closed, ignoring`);
       return false;
+    }
+    // The user answered the session's question (here, from the Navigator's
+    // card, the Control Tower or the remote): a ticket it files on that answer
+    // is the user's decision, not one for its pilot (PilotGuard). The
+    // Navigator answering alone in AUTO (`auto`) is not the user.
+    if (!auto && pending.toolName === 'AskUserQuestion' && result?.behavior === 'allow') {
+      this._pilotGuard.userAnswered(session.tabId);
     }
     pending.resolve(result);
     this._notifyPermissionResolved(pending.sessionId, requestId, pending.toolName, 'answered', result);

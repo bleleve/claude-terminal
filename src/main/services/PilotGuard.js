@@ -31,6 +31,15 @@
  * is refused, and what it would have filed goes to the pilot as a report,
  * where the user (or the Navigator) decides.
  *
+ * Unless the user already decided, in the session: once the user has answered
+ * one of its questions (userAnswered), a ticket it files before another
+ * message reaches it goes through. A pilot may well brief a session to put
+ * the ticket to the user itself, and the user said yes there; refusing it
+ * then sent the same ticket to the pilot as found work, so the user decided
+ * it twice, and the card's "new ticket and session" offered a second session
+ * for a fix the first was already making. The Navigator answering in AUTO
+ * does not count: a ticket is only ever the user's (AutopilotService).
+ *
  * A question sent through the pilot is answered once, there. Until a message
  * reaches the session again (the pilot relaying the answer, or the user
  * typing in the tab: messageReached), its own AskUserQuestion is refused and
@@ -93,6 +102,12 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
    * @type {Map<string, { title: string, at: number, topic: string }>}
    */
   const waiting = new Map();
+  /**
+   * Tabs whose user answered one of the session's questions since the last
+   * message reached it: tab id -> when.
+   * @type {Map<string, number>}
+   */
+  const answered = new Map();
 
   /**
    * The hooks for one session.
@@ -113,8 +128,10 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
           return stamp({ ...toolInput, callerTabId: ctx.tabId });
         }
 
-        // A ticket filed by a topic's session: the pilot's call, sent to it.
+        // A ticket filed by a topic's session: the pilot's call, sent to it,
+        // unless the user just decided it in this session.
         if (filesTicket(toolName, toolInput)) {
+          if (answered.has(ctx.tabId)) return {};
           const child = await askChild(ctx.tabId);
           if (!child) return {};
           const title = clip(String(toolInput.title || toolInput.summary || ''), 200);
@@ -174,7 +191,18 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
    * @param {string|null} tabId
    */
   function messageReached(tabId) {
-    if (tabId) waiting.delete(tabId);
+    if (!tabId) return;
+    waiting.delete(tabId);
+    answered.delete(tabId);
+  }
+
+  /**
+   * The user (not the Navigator in AUTO) answered one of the tab's questions:
+   * until the next message, the session acts on what the user decided.
+   * @param {string|null} tabId
+   */
+  function userAnswered(tabId) {
+    if (tabId) answered.set(tabId, Date.now());
   }
 
   /**
@@ -185,7 +213,7 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
     return !!tabId && waiting.has(tabId);
   }
 
-  return { hooksFor, messageReached, waitsOnPilot };
+  return { hooksFor, messageReached, userAnswered, waitsOnPilot };
 }
 
 module.exports = { createPilotGuard, isReportTool, filesTicket, MATCHER, ASK_MATCHER };
