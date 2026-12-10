@@ -667,6 +667,22 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
     expect(getTerminal(1).pilotReports).toEqual([]);
   });
 
+  test('a held question outlives a flood of found work past the card limit; the oldest found work goes', () => {
+    updateTerminal(1, { pendingPermission: ACTION });
+    const question = Reports.deliver({ tabId: 't-12', report: { kind: 'question', title: 'Ship the export before the billing change?', details: 'Recommended: export first.' } }).entry;
+    const found = [];
+    for (let i = 0; i < 25; i++) found.push(Reports.deliver({ tabId: 't-12', report: { ...REPORT, title: `Finding ${i}` } }).entry);
+
+    const ids = Reports.reportsOf(1).map((r) => r.id);
+    expect(ids).toHaveLength(20);
+    expect(ids[0]).toBe(question.id);
+    expect(ids.slice(1)).toEqual(found.slice(-19).map((r) => r.id));
+
+    updateTerminal(1, { pendingPermission: null });
+    Reports.releaseHeld();
+    expect(TM.sendToTab.mock.calls[0][1]).toContain('**Ship the export before the billing change?**');
+  });
+
   test('several go as one message, in the order they came; a send that fails keeps them all held', () => {
     const a = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
     const b = Reports.deliver({ tabId: 't-12', report: { ...REPORT, title: 'Second finding' } }).entry;
@@ -680,7 +696,7 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
     expect(TM.sendToTab).toHaveBeenCalledTimes(1);
     expect(Reports.reportsOf(1).map((r) => [r.id, r.held])).toEqual([[a.id, true], [b.id, true]]);
 
-    // One send: a second one into a chat tab still busy with the first is lost.
+    // One send: one turn of the pilot for all of them.
     Reports.releaseHeld();
     expect(TM.sendToTab).toHaveBeenCalledTimes(2);
     const text = TM.sendToTab.mock.calls[1][1];

@@ -164,8 +164,9 @@ describe('a ticket the user decided in the session', () => {
 
 describe('a question for the user, sent through the pilot', () => {
   const REPORT_TOOL = 'mcp__claude-terminal__pilot_report';
-  const QUESTION = { title: 'Split the export change in three pull requests?', details: 'The patch is 30 files, over the limit of 20. Options: split, or hold. Recommended: split.', question: true };
-  const ASK = { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Split the export change?', options: [{ label: 'Split (Recommended)' }, { label: 'Hold' }] }] } };
+  // A decision about the topic's plan: the only kind that goes up.
+  const QUESTION = { title: 'Ship the export change before the billing one?', details: 'ENG-14 builds on the new export format. Options: export first, or billing first. Recommended: export first.', question: true };
+  const ASK = { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Ship the export change first?', options: [{ label: 'Export first (Recommended)' }, { label: 'Billing first' }] }] } };
   const askHook = (hooks) => hooks.PreToolUse.find((m) => m.matcher === ASK_MATCHER).hooks[0];
 
   afterEach(() => jest.restoreAllMocks());
@@ -185,6 +186,13 @@ describe('a question for the user, sent through the pilot', () => {
     expect(reply.content[0].text).toContain('Do not ask the user this yourself');
   });
 
+  test('only one that changes the topic\'s plan: a question about the session\'s own ticket is asked in the session', () => {
+    const { description, inputSchema } = pilotTool.tools[0];
+    expect(description).toContain('a decision for the user that changes the topic\'s plan or another session\'s work');
+    expect(description).toContain('A question about your own ticket alone (how to do it, which of two fixes) is not for the pilot: ask the user in this session with AskUserQuestion');
+    expect(inputSchema.properties.question.description).toContain('Not for a question about your own ticket alone');
+  });
+
   test('the session asking the user as well is refused, until a message reaches it', async () => {
     const t0 = 1_800_000_000_000;
     const now = jest.spyOn(Date, 'now').mockReturnValue(t0);
@@ -200,7 +208,7 @@ describe('a question for the user, sent through the pilot', () => {
     const reason = res.hookSpecificOutput.permissionDecisionReason;
     expect(reason).toContain(`through your pilot (Checkout plan) 12 min ago: "${QUESTION.title}"`);
     expect(reason).toContain('Do not ask it here as well');
-    expect(reason).toContain('pilot_report and question: true');
+    expect(reason).toContain('here if it is about your own ticket, with pilot_report and question: true if it changes the topic\'s plan');
 
     // The pilot relays the answer, or the user writes in the tab.
     guard.messageReached('t-12');

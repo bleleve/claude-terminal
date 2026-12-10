@@ -108,13 +108,16 @@ describe('launching a ticket\'s session', () => {
     expect(opts.initialPrompt).not.toContain('pilot_report');
   });
 
-  test('in a topic with a pilot: as many pull requests as the ticket needs, work outside it reported, the landing handed off', async () => {
+  test('in a topic with a pilot: as many pull requests as the ticket needs, its questions asked here, work outside it reported, the landing handed off', async () => {
     TM.pilotOf.mockReturnValueOnce(1);
     await TicketSessions.launch({ project, topic: { id: 'tp1', name: 'Checkout', color: 'blue' }, connectionId: 'c1', ref: 'linear:ENG-12' });
     const brief = TM.createTerminal.mock.calls[0][1].initialPrompt;
     expect(brief).toContain('Open as many pull requests as this ticket needs');
     expect(brief).not.toContain('refused');
     expect(brief).toContain('report it to the topic\'s pilot session with the `mcp__claude-terminal__pilot_report` tool');
+    expect(brief).toContain('Ask the user what this ticket needs decided here, with AskUserQuestion');
+    expect(brief).toContain('Only a decision that changes the topic\'s plan or another session\'s work');
+    expect(brief).toContain('`question: true`');
     expect(brief).toContain('`done: true`');
     expect(brief).toContain('Keep the ticket open until then');
     expect(TM.pilotOf).toHaveBeenCalledWith('tp1');
