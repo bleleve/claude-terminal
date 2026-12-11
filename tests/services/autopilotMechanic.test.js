@@ -225,6 +225,22 @@ describe('the Mechanic and a session at work', () => {
   });
 });
 
+describe('the Mechanic and a session its pilot put on hold (terminal/sessionHold.js)', () => {
+  test('nothing is sent while it holds, even in AUTO: the fix would be the change it was told not to make', async () => {
+    overviews.s1 = session(pr(221, { mergeableState: 'dirty' }));
+    setup({ mode: 'auto', tabs: [tab(1, { onHold: { kind: 'hold', reason: 'A review reads its worktree', by: 'tab-9', byName: 'Pilot', at: 1 } })] });
+    await Crew.evaluate();
+    expect(TerminalManager.sendToTab).not.toHaveBeenCalled();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/221')).toBeNull();
+    expect(Crew.mechanicWaits('https://github.com/o/r/pull/221')).toMatchObject({ code: 'conflicts' });
+
+    // Lifted (a message reached it): the Mechanic takes it up again.
+    setup({ mode: 'auto', tabs: [tab(1)] });
+    await Crew.evaluate();
+    expect(TerminalManager.sendToTab).toHaveBeenCalledTimes(1);
+  });
+});
+
 
 describe('the Mechanic and the pull requests of a session\'s tickets', () => {
   // As SessionGitService.overview returns them: no worktree, the pull request

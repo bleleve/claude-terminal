@@ -63,6 +63,7 @@ const { showConfirm, showPrompt } = require('./Modal');
 const tabTopics = require('./terminal/topics');
 const { showNewTopicDialog } = require('./terminal/topicDialog');
 const sessionWait = require('./terminal/sessionWait');
+const sessionHold = require('./terminal/sessionHold');
 const { isDue: isWaitDue } = require('../../../shared/session-wait');
 const { waitTitle, cronTitle } = sessionWait;
 /** The group of the sessions outside any topic, on the topics bar. */
@@ -2101,25 +2102,33 @@ class TerminalManager extends BaseComponent {
   /**
    * A conversation on hold until a date (services/SessionWaits.js): a clock
    * instead of the dot while it waits, the "waits on you" ring once the date
-   * has come, and the date and reason on the dot's tooltip.
+   * has come, and the date and reason on the dot's tooltip. One put on hold by
+   * its pilot, or waiting for its answer (terminal/sessionHold.js): a pause
+   * mark, and who it waits on and why.
    */
   _markWait(tab, td) {
     const wait = td?.wait || null;
     const due = !!wait && isWaitDue(wait);
     const waiting = !!wait && !due;
+    // A date says when it comes back, so a dated wait wins over a hold.
+    const held = !wait && td?.onHold ? td.onHold : null;
     // Jobs it scheduled (shared/session-cron.js) put the same clock on it: a
-    // wait says more, so it wins when there are both.
-    const crons = !wait && Array.isArray(td?.crons) && td.crons.length > 0;
+    // wait says more, so it wins when there are both, and so does a hold,
+    // which is why the session sits idle.
+    const crons = !wait && !held && Array.isArray(td?.crons) && td.crons.length > 0;
     if (tab.classList.contains('waits-until') !== waiting) tab.classList.toggle('waits-until', waiting);
     if (tab.classList.contains('wait-due') !== due) tab.classList.toggle('wait-due', due);
+    if (tab.classList.contains('on-hold') !== !!held) tab.classList.toggle('on-hold', !!held);
     if (tab.classList.contains('has-crons') !== crons) tab.classList.toggle('has-crons', crons);
     const dot = tab.querySelector('.status-dot');
     if (!dot) return;
     // A question or an error says more than the date: its tooltip stays
     // (setTerminalAttention), and only a tooltip of ours is ever removed.
     const blocked = tab.classList.contains('attention-input') || tab.classList.contains('attention-error');
-    if ((wait || crons) && !blocked) {
-      const title = wait ? waitTitle(wait, due) : cronTitle(td.crons);
+    if ((wait || held || crons) && !blocked) {
+      const title = wait ? waitTitle(wait, due)
+        : held ? sessionHold.holdTitle(held, sessionHold.holderName(held, terminalsState.get().terminals))
+          : cronTitle(td.crons);
       if (dot.title !== title) dot.title = title;
       dot.dataset.waitTitle = '1';
     } else if (dot.dataset.waitTitle) {
@@ -4866,6 +4875,10 @@ class TerminalManager extends BaseComponent {
       if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
       if (Array.isArray(tab.pilotReports) && tab.pilotReports.length) updateTerminal(id, { pilotReports: tab.pilotReports });
       if (tab.doneReportAt) updateTerminal(id, { doneReportAt: tab.doneReportAt });
+      if (tab.onHold) {
+        const onHold = sessionHold.makeHold(tab.onHold);
+        if (onHold) updateTerminal(id, { onHold });
+      }
     }
     this.restoreSplitLayout(project.id, saved.split, restoredIds);
     return restored;
@@ -6329,7 +6342,12 @@ class TerminalManager extends BaseComponent {
     return getTerminalByTabId(tabId);
   }
 
-  sendToTab(tabId, content, { background = false } = {}) {
+  /**
+   * @param {{ background?: boolean, hold?: Object|null }} [opts] `hold`: the
+   *   message puts the chat session on hold (terminal/sessionHold.js), shown
+   *   on its tab from the moment it goes out until the next one does
+   */
+  sendToTab(tabId, content, { background = false, hold = null } = {}) {
     const { markTabSend } = require('../../state/terminals.state');
     const found = getTerminalByTabId(tabId);
     if (!found) return { ok: false, error: `Tab not found: ${tabId}` };
@@ -6340,7 +6358,7 @@ class TerminalManager extends BaseComponent {
       if (!data.chatView) return { ok: false, error: 'Chat view not ready yet' };
       try {
         if (typeof data.chatView.sendMessage === 'function') {
-          data.chatView.sendMessage(text, [], [], { background });
+          data.chatView.sendMessage(text, [], [], { background, ...(hold ? { hold } : {}) });
         } else if (typeof data.chatView.submit === 'function') {
           data.chatView.submit(text);
         } else if (typeof data.chatView.send === 'function') {

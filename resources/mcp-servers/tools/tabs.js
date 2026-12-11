@@ -260,12 +260,13 @@ const tools = [
   },
   {
     name: 'tab_send',
-    description: 'Send content to a specific tab by its stable tabId. For chat tabs the content is submitted as a user message; for terminal tabs it is typed as a command with a trailing newline, and refused while the tab shows a permission prompt (typing would approve it) unless the user turned on "Let an agent grant another tab\'s permissions". Refused for a session whose work is over (the Autopilot\'s Ground crew proposed closing it): open a new session with a brief instead. A session\'s first message (its brief) is as long as its work needs; after that, keep what you send short: the answer, the decision or the next step in a few lines, without repeating what it already knows or pasting logs it can read itself, since it re-reads every line on each turn after. Fire-and-forget with a short response confirmation (~2-5s).',
+    description: 'Send content to a specific tab by its stable tabId. For chat tabs the content is submitted as a user message; for terminal tabs it is typed as a command with a trailing newline, and refused while the tab shows a permission prompt (typing would approve it) unless the user turned on "Let an agent grant another tab\'s permissions". Refused for a session whose work is over (the Autopilot\'s Ground crew proposed closing it): open a new session with a brief instead. A session\'s first message (its brief) is as long as its work needs; after that, keep what you send short: the answer, the decision or the next step in a few lines, without repeating what it already knows or pasting logs it can read itself, since it re-reads every line on each turn after. When the message puts a chat session on hold (stop, change nothing, wait until you write again), say why in `hold`: the app shows the session as held by you until your next message or the user\'s reaches it, so it does not look dead meanwhile. Fire-and-forget with a short response confirmation (~2-5s).',
     inputSchema: {
       type: 'object',
       properties: {
         tabId: { type: 'string', description: 'Stable tab identifier (see tab_list)' },
         content: { type: 'string', description: 'Text to send (prompt for chat, command for terminal)' },
+        hold: { type: 'string', description: 'Only when this message puts the session on hold until you write again: what it waits for, in one short line, as the user will read it on its tab (e.g. "A review reads its worktree"). Chat tabs only. Leave it out to send without holding; your next message lifts the hold.' },
       },
       required: ['tabId', 'content'],
     },
@@ -355,6 +356,7 @@ function formatTabLine(t) {
   if (t.projectName) parts.push(`  project: ${t.projectName}`);
   if (t.title && t.title !== t.projectName) parts.push(`  title:   ${t.title}`);
   if (t.lastActivityAt) parts.push(`  active:  ${t.lastActivityAt}`);
+  if (t.details?.held) parts.push(`  on hold: ${t.details.held.kind === 'question' ? 'waits for the answer to its question' : t.details.held.reason || 'until its next message'}`);
   return parts.join('\n');
 }
 
@@ -403,8 +405,18 @@ async function handle(name, args) {
         return fail(`Tab not found: ${args.tabId}. Use tab_list to see available tabs.`);
       }
 
-      const requestId = writeTrigger('send', { tabId: args.tabId, content: args.content });
+      // On hold: who asks is the caller's tab, stamped by the app's hook on
+      // the calling session (main/services/PilotGuard.js), since this server
+      // cannot tell its callers apart.
+      const hold = typeof args.hold === 'string' ? args.hold.trim() : '';
+      const requestId = writeTrigger('send', {
+        tabId: args.tabId,
+        content: args.content,
+        ...(hold ? { hold } : {}),
+        ...(hold && typeof args.callerTabId === 'string' && args.callerTabId ? { callerTabId: args.callerTabId } : {}),
+      });
       const resp = await awaitResponse(requestId);
+      if (resp.ok && resp.held) return ok(`Sent to tab ${args.tabId} (${resp.mode || 'tab'}). It shows as on hold until your next message, or the user's, reaches it.`);
       if (resp.ok) return ok(`Sent to tab ${args.tabId} (${resp.mode || 'tab'}).`);
       // Refused on purpose (a finished session): the app's sentence says why and what instead.
       if (resp.refused) return fail(resp.error);

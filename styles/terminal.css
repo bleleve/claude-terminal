@@ -1362,6 +1362,21 @@ body.has-topic-bar:not(.ct-layout-focus) .terminals-tabs-row.no-topic-open {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 6.5V12l3.5 2.2'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
+/* Put on hold by its pilot, or waiting for the pilot's answer
+   (terminal/sessionHold.js): a grey pause mark, the hourglass's colour since
+   both wait on someone other than the user. Not the hourglass itself: a hold
+   has no date and ends when a message reaches the session. */
+.terminal-tab.on-hold:not(.status-working):not(.background-running):not(.attention-input):not(.attention-error):not(.has-reports) .status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+  background: var(--text-secondary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Crect x='5' y='3.5' width='5' height='17' rx='1.4'/%3E%3Crect x='14' y='3.5' width='5' height='17' rx='1.4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Crect x='5' y='3.5' width='5' height='17' rx='1.4'/%3E%3Crect x='14' y='3.5' width='5' height='17' rx='1.4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
 /* Its date has come: the user resumes it, so it reads as a tab waiting on them. */
 .terminal-tab.wait-due:not(.status-working) .status-dot {
   position: relative;

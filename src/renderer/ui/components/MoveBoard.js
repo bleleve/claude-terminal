@@ -31,6 +31,7 @@ const { autopilotState, proposalFor } = require('../../state/autopilot.state');
 const { proposalForTopic, proposalForPr, mechanicWaits } = require('../../services/AutopilotCrew');
 const { companionSvg } = require('./companion');
 const { waitDateLabel } = require('./terminal/sessionWait');
+const { holdHead, holderName } = require('./terminal/sessionHold');
 
 const PR_TTL_MS = 60 * 1000;
 const REDRAW_MS = 300;
@@ -113,6 +114,11 @@ function reasonText(reason) {
     const head = t('dashboard.moves.until', { date: waitDateLabel(reason.at) });
     return reason.reason ? `${head} · ${reason.reason}` : head;
   }
+  if (reason.kind === 'held') {
+    // Its holder's name as its tab has it now.
+    const head = holdHead(reason.held, holderName(reason.held, require('../../state/terminals.state').terminalsState.get().terminals));
+    return reason.held.reason ? `${head} · ${reason.held.reason}` : head;
+  }
   if (reason.kind === 'session') {
     if (reason.reason === 'permission') return t('dashboard.moves.reason.permission', { tool: reason.tool || '?' });
     if (reason.reason === 'due' && reason.title) return t('dashboard.moves.reason.dueTitled', { title: reason.title });
@@ -125,14 +131,14 @@ function reasonText(reason) {
 }
 
 function reasonHtml(reason, now) {
-  const tone = reason.kind === 'until' ? 'muted'
+  const tone = reason.kind === 'until' || reason.kind === 'held' ? 'muted'
     : reason.kind === 'session' ? (reason.reason === 'error' ? 'danger' : 'accent')
       : (reason.verdict.group === 'action' ? 'danger' : reason.verdict.group === 'ready' ? 'success' : 'muted');
-  const when = reason.kind === 'session' ? age(reason.since, now) : '';
+  const when = reason.kind === 'session' || reason.kind === 'held' ? age(reason.since, now) : '';
   const target = reason.kind === 'pr' && reason.pr?.url
     ? `data-url="${escapeHtml(reason.pr.url)}"`
     : `data-tab-id="${escapeHtml(String(reason.tabId))}"`;
-  const who = (reason.kind === 'session' || reason.kind === 'until') && reason.tabName ? `<span class="move-reason-tab">${escapeHtml(reason.tabName)}</span>` : '';
+  const who = (reason.kind === 'session' || reason.kind === 'until' || reason.kind === 'held') && reason.tabName ? `<span class="move-reason-tab">${escapeHtml(reason.tabName)}</span>` : '';
   // What an Autopilot agent proposes for this prompt or pull request, Confirm on the card itself.
   const suggestion = suggestionHtml(reason.kind === 'session' ? proposalFor(reason.requestId) : proposalForPr(reason.pr?.url));
   // Or, its session being at work, that the Mechanic waits for it to rest:

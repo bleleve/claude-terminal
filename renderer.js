@@ -671,6 +671,11 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
           if (tab.ticketRef && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
           if (Array.isArray(tab.pilotReports) && tab.pilotReports.length && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { pilotReports: tab.pilotReports });
           if (tab.doneReportAt && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { doneReportAt: tab.doneReportAt });
+          // On hold by its pilot, or waiting for its answer (terminal/sessionHold.js).
+          if (tab.onHold && restoredId != null) {
+            const onHold = require('./src/renderer/ui/components/terminal/sessionHold').makeHold(tab.onHold);
+            if (onHold) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { onHold });
+          }
         }
 
         // The saved index names the tab. The cwd cannot once several tabs share
@@ -1982,6 +1987,11 @@ function _buildTabsSnapshot() {
           contextWindow: typeof td.contextWindow === 'number' ? td.contextWindow : null,
           pendingPermission: td.pendingPermission
             ? { requestId: td.pendingPermission.requestId || null, tool: td.pendingPermission.tool || null, summary: td.pendingPermission.summary || null }
+            : null,
+          // Put on hold (tab_send `hold`) or waiting for its pilot's answer,
+          // until a message reaches it (terminal/sessionHold.js).
+          held: td.onHold
+            ? { kind: td.onHold.kind, reason: td.onHold.reason || '', byTabId: td.onHold.by || null, since: td.onHold.at || null }
             : null,
         }
       : {

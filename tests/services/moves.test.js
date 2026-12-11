@@ -222,3 +222,32 @@ describe('a session on hold until a date (services/SessionWaits.js)', () => {
     expect(topicActivity(terminals, [1, 2])).toEqual({ sessions: 2, waiting: 1, error: false, working: 0, unread: 0 });
   });
 });
+
+describe('a session another one put on hold (terminal/sessionHold.js)', () => {
+  const held = { kind: 'hold', reason: 'A review reads its worktree', by: 'tab-pilot', byName: 'Pilot', at: 1000 };
+
+  test('waits on its pilot, not on the user, even with a result nobody read', () => {
+    expect(sessionMove(tab({ onHold: held, unseenResultAt: 9 }))).toEqual({ column: 'resting', onHold: held });
+    // A turn running, background work, a question, an error still say more.
+    expect(sessionMove(tab({ onHold: held, status: 'working' }))).toEqual({ column: 'working' });
+    expect(sessionMove(tab({ onHold: held, backgroundTasks: 1 })).column).toBe('working');
+    expect(sessionMove(tab({ onHold: held, pendingPermission: { tool: 'AskUserQuestion' } }))).toMatchObject({ reason: 'question' });
+    expect(sessionMove(tab({ onHold: held, status: 'error' }))).toMatchObject({ reason: 'error' });
+  });
+
+  test('its card waits on others, named after the session, ahead of a dated wait', () => {
+    const cards = buildCards(new Map([
+      [1, tab({ name: 'dated', wait: { at: new Date(Date.now() + 86400e3).toISOString(), reason: 'a' } })],
+      [2, tab({ name: 'held', onHold: held, unseenResultAt: 9 })],
+    ]));
+    expect(cards.map((c) => [c.title, c.column])).toEqual([['held', 'others'], ['dated', 'others']]);
+    expect(cards[0].waiting).toEqual([{ kind: 'held', held, since: 1000, tabId: 2, tabName: 'held' }]);
+    expect(moveCount(cards)).toBe(0);
+  });
+
+  test("it does not count on its topic's chip as waiting on the user nor as unread", () => {
+    const terminals = new Map([[1, tab({ onHold: held, unseenResultAt: 9 })]]);
+    expect(topicActivity(terminals, [1])).toEqual({ sessions: 1, waiting: 0, error: false, working: 0, unread: 0 });
+    expect(topicRowRank(terminals.get(1))).toBe(2);
+  });
+});

@@ -229,6 +229,21 @@ describe('saving a tab topic', () => {
     expect(worker.doneReportAt).toBe(1234);
     expect(pilot).not.toHaveProperty('doneReportAt');
   });
+
+  test('a session put on hold is saved with its hold, so it still says so after a restart; one not held without the key', async () => {
+    const onHold = { kind: 'hold', reason: 'A review reads its worktree', by: 't-pilot', byName: 'Export plan', at: 1234 };
+    terminalsState.set({
+      terminals: new Map([
+        ['chat-a', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, onHold }],
+        ['chat-b', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, onHold: null }],
+      ]),
+      activeTerminal: 'chat-a',
+    });
+    await service.saveTerminalSessionsImmediate();
+    const [held, free] = savedFile().projects.p1.tabs;
+    expect(held.onHold).toEqual(onHold);
+    expect(free).not.toHaveProperty('onHold');
+  });
 });
 
 describe('saving synchronously when the app quits', () => {

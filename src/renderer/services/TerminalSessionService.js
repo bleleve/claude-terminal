@@ -186,6 +186,9 @@ function _snapshotSessions() {
       ...(td.topicRole === 'pilot' && Array.isArray(td.pilotReports) && td.pilotReports.length ? { pilotReports: td.pilotReports } : {}),
       // That it reported its own work done, which the Ground crew reads after a restart too.
       ...(td.doneReportAt ? { doneReportAt: td.doneReportAt } : {}),
+      // Put on hold by its pilot, or waiting for its answer: still so after a
+      // restart, until a message reaches it (terminal/sessionHold.js).
+      ...(td.onHold ? { onHold: td.onHold } : {}),
       // A remote tab's ssh session key: its tmux session reattaches under it.
       ...(td.remoteSessionKey ? { remoteSessionKey: td.remoteSessionKey } : {}),
     };
