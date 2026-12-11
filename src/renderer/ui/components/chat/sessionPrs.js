@@ -94,9 +94,10 @@ function workspacesOf(s) {
 }
 
 /**
- * Every row of a summary: a pull request each (its worktree's, or one the
- * session opened elsewhere), and the worktrees that need a pull request or
- * a push. `wsIndex` is the worktree an action runs in.
+ * Every row of a summary: a pull request each (its worktree's, one the
+ * session opened elsewhere, or one attached to a ticket linked to it, with
+ * `viaTicket`), and the worktrees that need a pull request or a push.
+ * `wsIndex` is the worktree an action runs in.
  */
 function rowsOf(s) {
   if (!s?.isRepo) return [];
@@ -112,7 +113,7 @@ function rowsOf(s) {
   });
   for (const entry of s.mode === 'session' ? s.createdPrs : []) {
     const pr = entry.pullRequest;
-    if (pr) rows.push({ kind: 'pr', key: pr.url || `#${pr.number}`, pr, ws: null, wsIndex: null, createdHere: true, verdict: prVerdict(pr) });
+    if (pr) rows.push({ kind: 'pr', key: pr.url || `#${pr.number}`, pr, ws: null, wsIndex: null, createdHere: !entry.viaTicket, viaTicket: entry.viaTicket || null, verdict: prVerdict(pr) });
   }
   return rows;
 }
@@ -241,7 +242,19 @@ function intro(pr, what, dir) {
   const branch = pr.headRef ? ` (branch \`${pr.headRef}\`)` : '';
   const lines = [`Pull request #${pr.number}${branch} of ${pr.repo} ${what}`];
   if (dir) lines.push(`The branch is checked out in \`${dir}\`.`);
+  const via = viaTicketLine(pr);
+  if (via) lines.push(via);
   return lines;
+}
+
+/**
+ * For a pull request this session did not open but its ticket carries: where
+ * it comes from, so the session knows it is its work without having opened
+ * it, and that the branch may not be on this machine.
+ */
+function viaTicketLine(pr) {
+  if (!pr?.viaTicket?.key) return null;
+  return `It is attached to ${pr.viaTicket.key}, a ticket linked to this session, and was opened outside it: work on its branch wherever you can, or hand this on to whoever carries it.`;
 }
 
 /** Conflicts with the base: merged in, so nothing already pushed is rewritten. */
@@ -309,4 +322,5 @@ module.exports = {
   conflictsPrompt,
   behindPrompt,
   reviewPrompt,
+  viaTicketLine,
 };

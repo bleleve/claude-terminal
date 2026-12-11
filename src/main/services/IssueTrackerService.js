@@ -40,6 +40,17 @@ const METADATA_TTL_MS = 10 * 60 * 1000;
 
 const keychainAccount = (connectionId) => `issue-tracker:${connectionId}`;
 
+const PULL_REQUEST_STATES = ['open', 'draft', 'merged', 'closed'];
+const PULL_REQUEST_URL = /^https:\/\/([^/\s]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/;
+
+/** A pull request URL as `{ host, owner, repo, number, url }`, or null. */
+function pullRequestOf(url) {
+  const m = typeof url === 'string' ? PULL_REQUEST_URL.exec(url.trim()) : null;
+  if (!m) return null;
+  const [, host, owner, repo, number] = m;
+  return { host, owner, repo, number: Number(number), url: `https://${host}/${owner}/${repo}/pull/${number}` };
+}
+
 /**
  * A connection id the store does not have: disconnected, or never there. Not
  * one of the adapter codes, which describe what a provider answered: here no
@@ -345,6 +356,34 @@ function createIssueTrackerService({
       report(connectionId, `issue ${key}`, problems);
       if (!issue) throw trackerError('PROVIDER', `${entry.provider} returned an unusable issue for ${key}`);
       return issue;
+    },
+
+    /**
+     * The pull requests attached to the tickets of `keys` still in progress,
+     * by ticket. Empty for a tracker that cannot say. Only a URL that reads
+     * as a pull request on a code host gets through: each becomes a GitHub
+     * lookup and a link on screen.
+     */
+    async pullRequests(connectionId, keys) {
+      const { client } = await resolve(connectionId);
+      if (typeof client.pullRequests !== 'function') return [];
+      const wanted = (Array.isArray(keys) ? keys : []).filter((k) => typeof k === 'string' && k && k.length <= LIMITS.key);
+      if (!wanted.length) return [];
+      const raw = await client.pullRequests(wanted);
+      const out = [];
+      let dropped = 0;
+      for (const ticket of Array.isArray(raw) ? raw : []) {
+        if (typeof ticket?.key !== 'string' || !ticket.key || ticket.key.length > LIMITS.key) { dropped++; continue; }
+        const pullRequests = [];
+        for (const p of Array.isArray(ticket.pullRequests) ? ticket.pullRequests : []) {
+          const pr = pullRequestOf(p?.url);
+          if (!pr) { dropped++; continue; }
+          pullRequests.push({ ...pr, state: PULL_REQUEST_STATES.includes(p.state) ? p.state : null });
+        }
+        out.push({ key: ticket.key, pullRequests });
+      }
+      report(connectionId, 'pull requests', dropped ? [`${dropped} unusable entr${dropped === 1 ? 'y' : 'ies'}`] : []);
+      return out;
     },
 
     /**

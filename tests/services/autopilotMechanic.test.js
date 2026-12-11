@@ -224,3 +224,68 @@ describe('the Mechanic and a session at work', () => {
   });
 });
 
+
+describe('the Mechanic and the pull requests of a session\'s tickets', () => {
+  // As SessionGitService.overview returns them: no worktree, the pull request
+  // found on a ticket linked to the session, which opened it elsewhere.
+  const viaTicket = (p, source = 'tool', key = 'ENG-142') => ({
+    isRepo: true, mode: 'session', workspaces: [],
+    createdPrs: [{ url: p.url, number: p.number, repo: p.repo, authenticated: true, viaTicket: { key, source }, pullRequest: { ...p, viaTicket: { key, source } } }],
+  });
+
+  test('a red check on a ticket\'s pull request: proposed to the session, which is told where it comes from', async () => {
+    overviews.s1 = viaTicket(pr(240, { checks: red(), mergeableState: 'unstable' }));
+    setup();
+    await Crew.evaluate();
+    const p = Crew.proposalForPr('https://github.com/o/r/pull/240');
+    expect(p).toMatchObject({ status: 'ready', proposal: { code: 'ciFailed', session: 'Tab 1' }, plan: { tabId: 1 } });
+    expect(p.plan.prompt).toContain('The CI check "test" failed on pull request #240 (branch `feat/240`) of o/r.');
+    expect(p.plan.prompt).toContain('It is attached to ENG-142, a ticket linked to this session, and was opened outside it');
+    expect(p.plan.prompt).not.toContain('checked out in');
+  });
+
+  test('two sessions show it: the one that opened it, else the one started from the ticket, never the pilot first', async () => {
+    const red240 = pr(240, { checks: red(), mergeableState: 'unstable' });
+    // Tab 1 created the ticket and handed it on; tab 2 was started from it; tab 3 opened the pull request.
+    overviews.s1 = viaTicket(red240, 'tool');
+    overviews.s2 = viaTicket(red240, 'start');
+    overviews.s3 = session(red240);
+    setup({ tabs: [tab(1), tab(2), tab(3)] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red240.url).plan.tabId).toBe(3);
+
+    Crew._reset();
+    setup({ tabs: [tab(1), tab(2)] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red240.url).plan.tabId).toBe(2);
+
+    // The pilot that planned the topic, started from the ticket too: its session answers.
+    Crew._reset();
+    overviews.s1 = viaTicket(red240, 'start');
+    setup({ tabs: [tab(1, { topicRole: 'pilot' }), tab(2)] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red240.url).plan.tabId).toBe(2);
+  });
+
+  test('a proposal made before the closer session\'s overview was read moves to it', async () => {
+    const red240 = pr(240, { checks: red(), mergeableState: 'unstable' });
+    overviews.s1 = viaTicket(red240, 'tool');
+    setup({ tabs: [tab(1), tab(2)] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red240.url).plan.tabId).toBe(1);
+    overviews.s2 = viaTicket(red240, 'start');
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red240.url).plan.tabId).toBe(2);
+    expect(api.autopilot.crewRecord.mock.calls.filter(([c]) => c.outcome === 'proposed')).toHaveLength(1);
+  });
+
+  test('the closer session at work: the other one does not take the pull request meanwhile', async () => {
+    const red240 = pr(240, { checks: red(), mergeableState: 'unstable' });
+    overviews.s1 = viaTicket(red240, 'tool');
+    overviews.s2 = viaTicket(red240, 'start');
+    setup({ tabs: [tab(1), tab(2, { status: 'working' })] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red240.url)).toBeNull();
+    expect(Crew.mechanicWaits(red240.url)).toMatchObject({ code: 'ciFailed' });
+  });
+});
