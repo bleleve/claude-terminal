@@ -119,6 +119,22 @@ describe('a session writing to another (tab_send)', () => {
   });
 });
 
+describe('a session putting another on hold (tab_send with hold)', () => {
+  const SEND = 'mcp__claude-terminal__tab_send';
+
+  test('the call is stamped with the calling tab, so the held tab names who it waits on, and decides nothing', async () => {
+    const { pre, askChild } = setup();
+    const out = await pre(SEND, { tabId: 'tab-7', content: 'Hold: change nothing until I write again.', hold: 'A review reads its worktree' });
+    expect(out).toEqual({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { tabId: 'tab-7', content: 'Hold: change nothing until I write again.', hold: 'A review reads its worktree', callerTabId: 't-12' } } });
+    expect(askChild).not.toHaveBeenCalled();
+    // A caller the model wrote is replaced.
+    const forged = await pre(SEND, { tabId: 'tab-7', content: 'x', hold: 'y', callerTabId: 'forged' });
+    expect(forged.hookSpecificOutput.updatedInput.callerTabId).toBe('t-12');
+  });
+
+});
+
+
 describe('a ticket a topic\'s session files', () => {
   const LINEAR = 'mcp__claude_ai_Linear__save_issue';
 

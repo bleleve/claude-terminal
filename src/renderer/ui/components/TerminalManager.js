@@ -61,7 +61,9 @@ const { isMissingFile } = require('../../utils/fsErrors');
 const { showContextMenu } = require('./ContextMenu');
 const { showConfirm, showPrompt } = require('./Modal');
 const tabTopics = require('./terminal/topics');
+const { showNewTopicDialog } = require('./terminal/topicDialog');
 const sessionWait = require('./terminal/sessionWait');
+const sessionHold = require('./terminal/sessionHold');
 const { isDue: isWaitDue } = require('../../../shared/session-wait');
 const { waitTitle, cronTitle } = sessionWait;
 /** The group of the sessions outside any topic, on the topics bar. */
@@ -1683,8 +1685,8 @@ class TerminalManager extends BaseComponent {
     const prev = tabTopics.normalizeTopic(termData.topic);
     if (next && !next.color) {
       // Its own colour if the tab already carries it, else the open topic's,
-      // else one no other topic uses (this tab's current one is about to go).
-      const others = this.listTopics().filter(tp => !(tp.tabIds.length === 1 && String(tp.tabIds[0]) === String(id)));
+      // else one no other topic uses.
+      const others = this._topicsBesides(id);
       const open = others.find(tp => tp.id === next.id);
       const color = (prev?.id === next.id && prev.color) || open?.color || tabTopics.pickColor(others);
       next = { ...next, color };
@@ -2100,25 +2102,33 @@ class TerminalManager extends BaseComponent {
   /**
    * A conversation on hold until a date (services/SessionWaits.js): a clock
    * instead of the dot while it waits, the "waits on you" ring once the date
-   * has come, and the date and reason on the dot's tooltip.
+   * has come, and the date and reason on the dot's tooltip. One put on hold by
+   * its pilot, or waiting for its answer (terminal/sessionHold.js): a pause
+   * mark, and who it waits on and why.
    */
   _markWait(tab, td) {
     const wait = td?.wait || null;
     const due = !!wait && isWaitDue(wait);
     const waiting = !!wait && !due;
+    // A date says when it comes back, so a dated wait wins over a hold.
+    const held = !wait && td?.onHold ? td.onHold : null;
     // Jobs it scheduled (shared/session-cron.js) put the same clock on it: a
-    // wait says more, so it wins when there are both.
-    const crons = !wait && Array.isArray(td?.crons) && td.crons.length > 0;
+    // wait says more, so it wins when there are both, and so does a hold,
+    // which is why the session sits idle.
+    const crons = !wait && !held && Array.isArray(td?.crons) && td.crons.length > 0;
     if (tab.classList.contains('waits-until') !== waiting) tab.classList.toggle('waits-until', waiting);
     if (tab.classList.contains('wait-due') !== due) tab.classList.toggle('wait-due', due);
+    if (tab.classList.contains('on-hold') !== !!held) tab.classList.toggle('on-hold', !!held);
     if (tab.classList.contains('has-crons') !== crons) tab.classList.toggle('has-crons', crons);
     const dot = tab.querySelector('.status-dot');
     if (!dot) return;
     // A question or an error says more than the date: its tooltip stays
     // (setTerminalAttention), and only a tooltip of ours is ever removed.
     const blocked = tab.classList.contains('attention-input') || tab.classList.contains('attention-error');
-    if ((wait || crons) && !blocked) {
-      const title = wait ? waitTitle(wait, due) : cronTitle(td.crons);
+    if ((wait || held || crons) && !blocked) {
+      const title = wait ? waitTitle(wait, due)
+        : held ? sessionHold.holdTitle(held, sessionHold.holderName(held, terminalsState.get().terminals))
+          : cronTitle(td.crons);
       if (dot.title !== title) dot.title = title;
       dot.dataset.waitTitle = '1';
     } else if (dot.dataset.waitTitle) {
@@ -2176,7 +2186,11 @@ class TerminalManager extends BaseComponent {
   /**
    * Make a tab its topic's pilot: the session that plans the topic and hands
    * each ticket to a session of its own. One per topic: the previous pilot
-   * becomes a session like the others.
+   * becomes a session like the others, under the name it has.
+   *
+   * The pilot goes by its topic's name. A custom name, so the AI naming of its
+   * next turn does not take it back. Not on restore: the saved tab comes back
+   * under the name it was saved with.
    * @returns {boolean} whether it is the pilot now
    */
   setTopicPilot(id, { restore = false } = {}) {
@@ -2189,6 +2203,7 @@ class TerminalManager extends BaseComponent {
       if (String(tabId) !== String(id) && getTerminal(tabId)?.topicRole === 'pilot') updateTerminal(tabId, { topicRole: null });
     }
     updateTerminal(id, { topicRole: 'pilot' });
+    if (!restore) this.updateTerminalTabName(id, topic.name, { custom: true });
     this._refreshTopicGroups();
     if (!restore) require('../../services/TerminalSessionService').saveTerminalSessions();
     return true;
@@ -2402,12 +2417,19 @@ class TerminalManager extends BaseComponent {
     return true;
   }
 
-  /** Rename a topic on every tab that carries it. Its colour stays. */
+  /**
+   * Rename a topic on every tab that carries it. Its colour stays. Its pilot,
+   * which goes by the topic's name, follows, unless the user has named it
+   * otherwise since.
+   */
   renameTopic(topicId, name) {
     const topic = this.listTopics().find(tp => tp.id === topicId);
     const next = tabTopics.normalizeTopic({ id: topicId, name, color: topic?.color });
     if (!topic || !next) return false;
+    const pilot = topic.tabIds.find(tabId => getTerminal(tabId)?.topicRole === 'pilot');
+    const pilotFollows = pilot !== undefined && getTerminal(pilot).name === topic.name;
     for (const tabId of topic.tabIds) this.setTabTopic(tabId, next);
+    if (pilotFollows) this.updateTerminalTabName(pilot, next.name, { custom: true });
     return true;
   }
 
@@ -2479,18 +2501,29 @@ class TerminalManager extends BaseComponent {
     return this.createTerminal(project, { topic: stored, skipPermissions: getSetting('skipPermissions') });
   }
 
-  /** Ask for a name, then start a topic holding this tab. */
+  /**
+   * The open topics, minus the one this tab holds alone: that one ends as the
+   * tab leaves it, so its colour is free again.
+   */
+  _topicsBesides(id) {
+    return this.listTopics().filter(tp => !(tp.tabIds.length === 1 && String(tp.tabIds[0]) === String(id)));
+  }
+
+  /**
+   * Ask for a name and a colour (the first one no open topic uses, offered),
+   * then start a topic holding this tab.
+   */
   async _newTopicFromTab(id) {
     const termData = getTerminal(id);
     if (!termData) return;
-    const name = await showPrompt({
-      title: t('topics.newTitle'),
-      message: t('topics.newMessage'),
-      defaultValue: termData.name || '',
-      placeholder: t('topics.namePlaceholder'),
+    const picked = await showNewTopicDialog({
+      name: termData.name || '',
+      color: tabTopics.pickColor(this._topicsBesides(id)),
+      pilot: tabTopics.canPilot(termData),
     });
-    const topic = name ? tabTopics.newTopic(name) : null;
-    // The session a topic is made from runs it: it is the pilot.
+    const topic = picked ? tabTopics.newTopic(picked.name, picked.color) : null;
+    // The session a topic is made from runs it: it is the pilot, so it goes by
+    // the topic's name (setTopicPilot).
     if (topic && this.setTabTopic(id, topic)) this.setTopicPilot(id);
     return topic ? tabTopics.normalizeTopic(getTerminal(id)?.topic) : null;
   }
@@ -4842,6 +4875,10 @@ class TerminalManager extends BaseComponent {
       if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
       if (Array.isArray(tab.pilotReports) && tab.pilotReports.length) updateTerminal(id, { pilotReports: tab.pilotReports });
       if (tab.doneReportAt) updateTerminal(id, { doneReportAt: tab.doneReportAt });
+      if (tab.onHold) {
+        const onHold = sessionHold.makeHold(tab.onHold);
+        if (onHold) updateTerminal(id, { onHold });
+      }
     }
     this.restoreSplitLayout(project.id, saved.split, restoredIds);
     return restored;
@@ -6305,7 +6342,12 @@ class TerminalManager extends BaseComponent {
     return getTerminalByTabId(tabId);
   }
 
-  sendToTab(tabId, content, { background = false } = {}) {
+  /**
+   * @param {{ background?: boolean, hold?: Object|null }} [opts] `hold`: the
+   *   message puts the chat session on hold (terminal/sessionHold.js), shown
+   *   on its tab from the moment it goes out until the next one does
+   */
+  sendToTab(tabId, content, { background = false, hold = null } = {}) {
     const { markTabSend } = require('../../state/terminals.state');
     const found = getTerminalByTabId(tabId);
     if (!found) return { ok: false, error: `Tab not found: ${tabId}` };
@@ -6316,7 +6358,7 @@ class TerminalManager extends BaseComponent {
       if (!data.chatView) return { ok: false, error: 'Chat view not ready yet' };
       try {
         if (typeof data.chatView.sendMessage === 'function') {
-          data.chatView.sendMessage(text, [], [], { background });
+          data.chatView.sendMessage(text, [], [], { background, ...(hold ? { hold } : {}) });
         } else if (typeof data.chatView.submit === 'function') {
           data.chatView.submit(text);
         } else if (typeof data.chatView.send === 'function') {

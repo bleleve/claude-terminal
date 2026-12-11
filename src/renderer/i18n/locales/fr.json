@@ -79,6 +79,16 @@
     "notifNoProject": "Son projet n’est plus dans Claude Terminal : rouvre-la depuis la liste des sessions.",
     "late": "arrivée pendant que l’app était fermée"
   },
+  "sessionHold": {
+    "hold": "Mise en attente par {name}",
+    "holdNoName": "Mise en attente par une autre session",
+    "question": "Attend la réponse de {name}",
+    "questionNoName": "Attend la réponse de son pilote",
+    "resumes": "Elle reprend au prochain message qu’elle reçoit, de son pilote ou de toi.",
+    "since": "depuis {time}",
+    "open": "Voir",
+    "openTitle": "Aller à {name}"
+  },
   "sessionCron": {
     "next": "Prochain envoi {date}",
     "due": "À envoyer : part dès que la conversation est libre",
@@ -3489,6 +3499,8 @@
     "noTopicTooltip": "Les sessions hors de tout topic : cliquer pour les afficher, déposer une session ici pour la sortir de son topic",
     "newMessage": "Un topic regroupe les sessions qui travaillent sur une même chose. Il disparaît quand sa dernière session se ferme.",
     "namePlaceholder": "ex. Refonte du checkout",
+    "nameLabel": "Nom",
+    "pilotTakesName": "Cette session devient la pilote du topic et prend son nom.",
     "renameTitle": "Renommer le topic",
     "closeTitle": "Fermer le topic",
     "closeMessage": "Fermer toutes les sessions de « {name} » ({count}) ? Le topic disparaît avec elles.",

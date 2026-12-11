@@ -26,7 +26,9 @@
  * and on `tab_send`, so the session receiving a message is told who sent it and
  * the chat draws it apart from the user's prompts (renderer/features/mcpTabSend.js):
  * the server cannot tell that either. The stamp changes the input only; the
- * call still goes through the session's permissions.
+ * call still goes through the session's permissions. The same stamp lets a
+ * session put on hold (`tab_send` with `hold`) say who it waits on
+ * (renderer/ui/components/terminal/sessionHold.js).
  *
  * A topic's session does not create tickets either: whether found work
  * becomes a ticket, and a session on it, is the pilot's call. A tracker's
@@ -126,9 +128,9 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         const toolInput = input?.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
 
         // A session opening another, or writing to one: say which tab asks,
-        // so the new one can join its topic and a message can say who it is
-        // from. Stamped, never allowed: either stays subject to this
-        // session's permissions.
+        // so the new one can join its topic, a message can say who it is
+        // from, and a session put on hold names who it waits on. Stamped,
+        // never allowed: either stays subject to this session's permissions.
         if (typeof toolName === 'string' && (CREATE_TOOL.test(toolName) || SEND_TOOL.test(toolName))) {
           return stamp({ ...toolInput, callerTabId: ctx.tabId });
         }

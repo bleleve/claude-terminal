@@ -114,6 +114,12 @@ describe('finished sessions', () => {
     expect(Crew.proposalForTopic('tp1')).toBeNull();
   });
 
+  test('not finished either: put on hold by its pilot, its next step is ahead of it whatever its ticket says', async () => {
+    setup({ tabs: [tab(1, { topicRole: 'pilot' }), tab(2, { onHold: { kind: 'hold', reason: 'A review reads its worktree', by: 'tab-1', byName: 'Checkout plan', at: 1 } })] });
+    await Crew.evaluate();
+    expect(Crew.proposalForTopic('tp1')).toBeNull();
+  });
+
   test('a merged pull request is not enough while a ticket stays open: nothing closes, no ticket moves', async () => {
     // A ticket held open on purpose (checks due on a date) keeps its session.
     ticketStates['ENG-12'] = 'started';

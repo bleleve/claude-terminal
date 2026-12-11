@@ -46,6 +46,7 @@
 
 const { t } = require('../i18n');
 const { formatReport } = require('../ui/components/chat/relayedReports');
+const { makeHold } = require('../ui/components/terminal/sessionHold');
 
 const api = () => window.electron_api;
 const TM = () => require('../ui/components/TerminalManager');
@@ -170,6 +171,14 @@ function deliver({ tabId, report } = {}) {
   // reports to nobody, so its own closing still goes by its tickets.
   if (entry.kind === 'done' && child) {
     updateTerminal(found.id, { doneReportAt: entry.at });
+    save();
+  }
+  // A question sent up: the session waits for the pilot's answer, however the
+  // pilot gets it (a message, or a card when it cannot take one now). Its tab
+  // says so until a message reaches it, or it looks dead meanwhile
+  // (terminal/sessionHold.js).
+  if (entry.kind === 'question' && child && target) {
+    updateTerminal(found.id, { onHold: makeHold({ kind: 'question', reason: entry.title, by: target.tabId || null, bySession: target.claudeSessionId || null, byName: target.name || '', at: entry.at }) });
     save();
   }
   // The handoff: a session whose work landed tells its pilot, which carries

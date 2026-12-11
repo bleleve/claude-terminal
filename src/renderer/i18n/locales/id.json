@@ -79,6 +79,16 @@
     "notifNoProject": "Proyeknya tidak lagi ada di Claude Terminal: buka kembali dari daftar sesi.",
     "late": "tiba saat aplikasi ditutup"
   },
+  "sessionHold": {
+    "hold": "Ditahan oleh {name}",
+    "holdNoName": "Ditahan oleh sesi lain",
+    "question": "Menunggu jawaban {name}",
+    "questionNoName": "Menunggu jawaban pilotnya",
+    "resumes": "Sesi ini lanjut saat menerima pesan berikutnya, dari pilotnya atau darimu.",
+    "since": "sejak {time}",
+    "open": "Lihat",
+    "openTitle": "Buka {name}"
+  },
   "sessionCron": {
     "next": "Kirim berikutnya {date}",
     "due": "Jatuh tempo: dikirim saat percakapan senggang",
@@ -3489,6 +3499,8 @@
     "noTopicTooltip": "Sesi di luar topik mana pun: klik untuk menampilkannya, jatuhkan sesi di sini untuk mengeluarkannya dari topiknya",
     "newMessage": "Topik mengelompokkan sesi yang mengerjakan satu hal. Topik berakhir saat sesi terakhirnya ditutup.",
     "namePlaceholder": "mis. Desain ulang checkout",
+    "nameLabel": "Nama",
+    "pilotTakesName": "Sesi ini menjadi pilot topik dan memakai namanya.",
     "renameTitle": "Ganti nama topik",
     "closeTitle": "Tutup topik",
     "closeMessage": "Tutup semua sesi di “{name}” ({count})? Topik berakhir bersama sesi-sesi itu.",

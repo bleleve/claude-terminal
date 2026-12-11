@@ -1362,6 +1362,21 @@ body.has-topic-bar:not(.ct-layout-focus) .terminals-tabs-row.no-topic-open {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 6.5V12l3.5 2.2'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
+/* Put on hold by its pilot, or waiting for the pilot's answer
+   (terminal/sessionHold.js): a grey pause mark, the hourglass's colour since
+   both wait on someone other than the user. Not the hourglass itself: a hold
+   has no date and ends when a message reaches the session. */
+.terminal-tab.on-hold:not(.status-working):not(.background-running):not(.attention-input):not(.attention-error):not(.has-reports) .status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+  background: var(--text-secondary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Crect x='5' y='3.5' width='5' height='17' rx='1.4'/%3E%3Crect x='14' y='3.5' width='5' height='17' rx='1.4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Crect x='5' y='3.5' width='5' height='17' rx='1.4'/%3E%3Crect x='14' y='3.5' width='5' height='17' rx='1.4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
 /* Its date has come: the user resumes it, so it reads as a tab waiting on them. */
 .terminal-tab.wait-due:not(.status-working) .status-dot {
   position: relative;
@@ -1734,6 +1749,63 @@ body.ct-layout-focus #terminals-tabs .terminal-tab.out-of-group {
 
 .terminal-wrapper .xterm-viewport {
   overflow-y: auto !important;
+}
+
+/* ── New topic dialog (terminal/topicDialog.js) ──
+   Chrome's group editor: a name, then the palette, the colour offered being
+   the first one no open topic uses. */
+#topic-new-modal .modal {
+  width: 440px;
+}
+
+#topic-new-modal .modal-body > :last-child {
+  margin-bottom: 0;
+}
+
+.topic-dialog-intro {
+  margin: 0 0 18px;
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.topic-dialog-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.topic-dialog-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--topic-color);
+  background-clip: content-box;
+  cursor: pointer;
+  transition: border-color 0.15s, padding 0.15s;
+}
+
+.topic-dialog-swatch:hover {
+  border-color: var(--border-color);
+}
+
+.topic-dialog-swatch.selected {
+  border-color: var(--topic-color);
+  padding: 3px;
+}
+
+.topic-dialog-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.topic-dialog-pilot {
+  margin: 0;
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 
 /* ── Split view (terminal/splitLayout.js) ──

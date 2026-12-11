@@ -11,7 +11,9 @@
  *            one of its pull requests needs them or is ready to merge
  *   working  a session is running
  *   others   its pull requests wait on someone else (review, CI, a base), or
- *            a session is on hold until a date (services/SessionWaits.js)
+ *            a session is on hold until a date (services/SessionWaits.js), or
+ *            put on hold by its pilot, or waits for its answer
+ *            (terminal/sessionHold.js)
  *   resting  nothing is going on
  *
  * The user's move comes first even while another session of the topic works:
@@ -95,6 +97,10 @@ function sessionMove(td) {
     if (isWaitDue(td.wait)) return { column: 'you', reason: 'due', title: td.wait.reason || null, since: Date.parse(td.wait.at) || null };
     return { column: 'resting', until: td.wait.at, waitReason: td.wait.reason || '' };
   }
+  // On hold by its pilot, or waiting for its answer: the pilot's move, not
+  // the user's. Before an unread result for the same reason as a dated wait:
+  // its last turn only says it holds.
+  if (td.onHold) return { column: 'resting', onHold: td.onHold };
   if (td.unseenResultAt) return { column: 'you', reason: 'result', since: td.unseenResultAt };
   return { column: 'resting' };
 }
@@ -209,9 +215,14 @@ function card({ key, topic, title, sessions }, overviewOf) {
   const onHold = sessions.filter((s) => s.move.until)
     .map(({ tabId, td, move }) => ({ kind: 'until', at: move.until, reason: move.waitReason || '', tabId, tabName: td.name || '' }))
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  // Held by another session (its pilot): longest held first.
+  const heldBy = sessions.filter((s) => s.move.onHold)
+    .map(({ tabId, td, move }) => ({ kind: 'held', held: move.onHold, since: move.onHold.at || null, tabId, tabName: td.name || '' }))
+    .sort((a, b) => (a.since || 0) - (b.since || 0));
   const waiting = [
     ...prRows.filter((r) => r.verdict.group === 'waiting')
       .map((r) => ({ kind: 'pr', verdict: r.verdict, pr: r.pr ? { number: r.pr.number, url: r.pr.url || null, title: r.pr.title || '' } : null, tabId: r.tabId, key: r.key })),
+    ...heldBy,
     ...onHold,
   ];
   const waitingOnOthers = waiting.length;

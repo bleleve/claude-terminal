@@ -79,6 +79,16 @@
     "notifNoProject": "Su proyecto ya no está en Claude Terminal: vuelve a abrirla desde la lista de sesiones.",
     "late": "llegó mientras la app estaba cerrada"
   },
+  "sessionHold": {
+    "hold": "Puesta en espera por {name}",
+    "holdNoName": "Puesta en espera por otra sesión",
+    "question": "Espera la respuesta de {name}",
+    "questionNoName": "Espera la respuesta de su piloto",
+    "resumes": "Se reanuda con el próximo mensaje que reciba, de su piloto o tuyo.",
+    "since": "desde {time}",
+    "open": "Ver",
+    "openTitle": "Ir a {name}"
+  },
   "sessionCron": {
     "next": "Próximo envío {date}",
     "due": "Pendiente: se envía cuando la conversación esté libre",
@@ -3486,6 +3496,8 @@
     "noTopicTooltip": "Sesiones fuera de cualquier tema: clic para mostrarlas, suelta aquí una sesión para sacarla de su tema",
     "newMessage": "Un tema agrupa las sesiones que trabajan en lo mismo. Desaparece cuando se cierra su última sesión.",
     "namePlaceholder": "p. ej. Rediseño del checkout",
+    "nameLabel": "Nombre",
+    "pilotTakesName": "Esta sesión pasa a ser la piloto del tema y toma su nombre.",
     "renameTitle": "Renombrar tema",
     "closeTitle": "Cerrar tema",
     "closeMessage": "¿Cerrar todas las sesiones de «{name}» ({count})? El tema desaparece con ellas.",

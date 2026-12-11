@@ -152,6 +152,16 @@ describe('a report', () => {
     expect(getTerminal(2).doneReportAt).toBeUndefined();
     expect(api.autopilot.reportRaised).not.toHaveBeenCalled();
     expect(showToast.mock.calls[0][0].title).toBe('ENG-12 has a question for you: Checkout plan asks it');
+    // The session waits for the answer: its tab says whose (terminal/sessionHold.js).
+    expect(getTerminal(2).onHold).toEqual({ kind: 'question', reason: 'Split the export change in three pull requests?', by: 't-pilot', bySession: null, byName: 'Checkout plan', at: expect.any(Number) });
+  });
+
+  test('a report or a done report puts nothing on hold; a question with no pilot to take it neither', () => {
+    Reports.deliver({ tabId: 't-12', report: REPORT });
+    Reports.deliver({ tabId: 't-12', report: { kind: 'done', title: 'Landed', details: 'x' } });
+    Reports.deliver({ tabId: 't-loose', report: { kind: 'question', title: 'Split?', details: 'x' } });
+    expect(getTerminal(2).onHold).toBeUndefined();
+    expect(getTerminal(3).onHold).toBeUndefined();
   });
 
   test('a question the pilot cannot take: a card that hands it to Claude, with no ticket, not put to the Navigator', async () => {
@@ -163,6 +173,8 @@ describe('a report', () => {
     const { entry } = Reports.deliver({ tabId: 't-12', report: { kind: 'question', title: 'Split?', details: 'x' } });
     await new Promise((r) => setTimeout(r, 0));
     expect(api.autopilot.reportRaised).not.toHaveBeenCalled();
+    // On a card or not, the session waits for the pilot's answer.
+    expect(getTerminal(2).onHold).toMatchObject({ kind: 'question', reason: 'Split?', by: 't-pilot' });
     const card = host.querySelector(`[data-id="${entry.id}"]`);
     expect(card.dataset.kind).toBe('question');
     expect(card.querySelector('.pilot-report-head').textContent).toContain('asks you a question');
