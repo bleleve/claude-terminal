@@ -86,9 +86,10 @@ const {
   detectPermissionDialog,
   TITLE_SPINNER_RE,
 } = require('./terminal/claudeSignals');
-const { normalizeStoredKey, eventToNormalizedKey, isSplitShortcut } = require('./terminal/keyBindings');
+const { normalizeStoredKey, eventToNormalizedKey, isAppShortcut, NEXT_WAITING_SHORTCUT } = require('./terminal/keyBindings');
 const { createSplitLayout } = require('./terminal/splitLayout');
 const { createTabStrip } = require('./terminal/tabStrip');
+const { createYourTurn } = require('./terminal/yourTurn');
 const {
   truncateText,
   cleanSessionText,
@@ -239,12 +240,22 @@ class TerminalManager extends BaseComponent {
     this._remoteTabs = this._createRemoteTabs();
     // Several tabs of one project side by side (terminal/splitLayout.js).
     this._split = this._createSplitLayout();
-    // The sessions bar scrolls: the active tab kept in view, a session
-    // waiting on the user out of view marked at the edge (terminal/tabStrip.js).
-    this._strip = createTabStrip({
-      getBar: () => document.getElementById('terminals-tabs'),
-      waitingTabs: () => this._waitingTabsShown(),
+    // The sessions bar scrolls: the active tab kept in view (terminal/tabStrip.js).
+    this._strip = createTabStrip({ getBar: () => document.getElementById('terminals-tabs') });
+    // "Your turn" at the end of the row: every session waiting on the user,
+    // the one that has waited longest first, and back (terminal/yourTurn.js).
+    this._yourTurn = createYourTurn({
+      getRoot: () => document.getElementById('your-turn'),
+      getTerminals: () => terminalsState.get().terminals,
+      getActiveId: () => terminalsState.get().activeTerminal,
+      subscribe: (fn) => terminalsState.subscribe(fn),
+      reveal: (id) => this.revealTab(id),
       t,
+      shortcut: () => getSetting('shortcuts')?.nextWaiting || NEXT_WAITING_SHORTCUT,
+      showMenu: (opts) => showContextMenu(opts),
+      // Lazily: the board pulls in the Autopilot, which reaches back here.
+      reasonText: (reason) => require('./MoveBoard').reasonText(reason),
+      age: (since) => require('./MoveBoard').age(since),
     });
     // A group's chip says what its sessions are doing, folded or not: a
     // session starting, finishing or asking changes it (State notifies once
@@ -927,9 +938,10 @@ class TerminalManager extends BaseComponent {
     };
 
     return (e) => {
-      // The split shortcuts, as the user bound them, belong to the app: on any
-      // event type, so xterm never turns one into ^D, ^S or ESC ^D for the shell.
-      if (isSplitShortcut(e, getSetting('shortcuts'))) return false;
+      // The split shortcuts and the next waiting session's, as the user bound
+      // them, belong to the app: on any event type, so xterm never turns one
+      // into ^D, ^S, ^J or ESC ^D for the shell.
+      if (isAppShortcut(e, getSetting('shortcuts'))) return false;
 
       if (e.ctrlKey && e.type === 'keydown') {
         const ts = getSetting('terminalShortcuts') || {};
@@ -1801,8 +1813,9 @@ class TerminalManager extends BaseComponent {
    * Runs on every change to the tabs, so it reads first and moves nothing
    * when the order already holds, which is nearly always. When it does move
    * tabs, the bar scrolls by however far that pushed the active tab, so the
-   * user keeps their place while the row sorts itself around them; a waiting
-   * session that lands out of view gets a mark at the edge (tabStrip.js).
+   * user keeps their place while the row sorts itself around them. A waiting
+   * session that lands out of view is still one click away: the "your turn"
+   * button at the end of the row (terminal/yourTurn.js).
    * @returns {boolean} whether a tab moved
    */
   _sortTopicRows() {
@@ -1842,25 +1855,6 @@ class TerminalManager extends BaseComponent {
       }
       return moved;
     });
-  }
-
-  /**
-   * The tabs the sessions bar shows that wait on the user (the blinking mark:
-   * a question, a plan, a permission, an action, an error), for the marks at
-   * its edges. Read from the state and the tabs' classes, never from layout.
-   * @returns {HTMLElement[]}
-   */
-  _waitingTabsShown() {
-    const bar = document.getElementById('terminals-tabs');
-    if (!bar) return [];
-    const { terminals } = terminalsState.get();
-    const out = [];
-    for (const tab of bar.querySelectorAll('.terminal-tab')) {
-      if (tab.style.display === 'none' || tab.classList.contains('out-of-group') || tab.classList.contains('active')) continue;
-      const td = terminals.get(this._resolveTabId(tab.dataset.id));
-      if (td && topicRowRank(td) === 0) out.push(tab);
-    }
-    return out;
   }
 
   /**
@@ -5777,6 +5771,11 @@ class TerminalManager extends BaseComponent {
     return visibleTerminals;
   }
 
+  /** The next session waiting on the user, or back where the tour started (terminal/yourTurn.js). */
+  nextWaiting() {
+    return this._yourTurn.next();
+  }
+
   focusNextTerminal() {
     const visibleTerminals = this._getVisibleTerminalIds();
     if (visibleTerminals.length === 0) return;
@@ -6598,6 +6597,7 @@ module.exports = {
   updateAllTerminalsTheme: (themeId) => _getInstance().updateAllTerminalsTheme(themeId),
   updateAllTerminalsFontSize: (fontSize) => _getInstance().updateAllTerminalsFontSize(fontSize),
   focusNextTerminal: () => _getInstance().focusNextTerminal(),
+  nextWaiting: () => _getInstance().nextWaiting(),
   focusPrevTerminal: () => _getInstance().focusPrevTerminal(),
   openFileTab: (filePath, project) => _getInstance().openFileTab(filePath, project),
   createTypeConsole: (project, projectIndex) => _getInstance().createTypeConsole(project, projectIndex),

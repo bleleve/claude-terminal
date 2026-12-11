@@ -1,13 +1,13 @@
 /**
  * The sessions bar as a strip that scrolls (terminal/tabStrip.js): the active
- * tab kept in view past the sticky pilot, kept in place while its row sorts,
- * and a mark at the edge for a session waiting on the user out of view.
+ * tab kept in view past the sticky pilot, and kept in place while its row
+ * sorts.
  *
  * jsdom has no layout, so the geometry is given: each tab's box follows the
  * bar's scrollLeft, as it would on screen.
  */
 
-const { createTabStrip, revealScroll, outOfView } = require('../../src/renderer/ui/components/terminal/tabStrip');
+const { createTabStrip, revealScroll } = require('../../src/renderer/ui/components/terminal/tabStrip');
 
 describe('revealScroll', () => {
   const view = { viewLeft: 100, viewRight: 500 };
@@ -30,29 +30,8 @@ describe('revealScroll', () => {
   });
 });
 
-describe('outOfView', () => {
-  test('a tab half hidden or more is out, on its side, the nearest first', () => {
-    const items = [
-      { id: 'a', left: 0, right: 80 },
-      { id: 'b', left: 50, right: 130 },
-      { id: 'c', left: 90, right: 130 }, // its middle is past 100: in view
-      { id: 'd', left: 460, right: 540 }, // its middle is at 500: in view
-      { id: 'e', left: 620, right: 700 },
-      { id: 'f', left: 510, right: 590 },
-    ];
-    const out = outOfView(items, { viewLeft: 100, viewRight: 500 });
-    expect(out.left.map((x) => x.id)).toEqual(['b', 'a']);
-    expect(out.right.map((x) => x.id)).toEqual(['f', 'e']);
-  });
-
-  test("an item's own left edge wins: a pinned tab is not under the pilot", () => {
-    const out = outOfView([{ id: 'p', left: 10, right: 80, viewLeft: 0 }], { viewLeft: 100, viewRight: 500 });
-    expect(out.left).toEqual([]);
-  });
-});
-
 describe('createTabStrip', () => {
-  let bar, row, tabs, waiting, strip;
+  let bar, row, tabs, strip;
   const frame = () => new Promise((r) => setTimeout(r, 0));
   /**
    * A bar 400px wide at x=0, tabs 100px wide laid side by side from x=0 in
@@ -91,8 +70,7 @@ describe('createTabStrip', () => {
       get: () => scroll,
       set: (v) => { scroll = Math.max(0, Math.min(v, bar.scrollWidth - 400)); },
     });
-    waiting = [];
-    strip = createTabStrip({ getBar: () => bar, waitingTabs: () => waiting, t: (k, p) => `${k}:${p?.count}` });
+    strip = createTabStrip({ getBar: () => bar });
   });
 
   afterEach(() => strip.destroy());
@@ -132,31 +110,5 @@ describe('createTabStrip', () => {
     tabs.t2.classList.add('active');
     strip.keepInPlace(() => bar.insertBefore(tabs.t6, tabs.t4));
     expect(bar.scrollLeft).toBe(0);
-  });
-
-  test('a session waiting out of view gets a mark on its side; a click brings it in', async () => {
-    layout(['t1', 't2', 't3', 't4', 't5', 't6', 't7']);
-    tabs.t1.classList.add('active');
-    waiting = [tabs.t6];
-    strip.refresh();
-    await frame();
-    const right = row.querySelector('.tab-strip-waiting.right');
-    const left = row.querySelector('.tab-strip-waiting.left');
-    expect(right.hidden).toBe(false);
-    expect(left.hidden).toBe(true);
-    expect(right.title).toBe('tabs.waitingOutOfView:1');
-    right.click();
-    expect(bar.scrollLeft).toBe(200);
-    bar.dispatchEvent(new Event('scroll')); // jsdom scrolls without the event
-    await frame();
-    expect(right.hidden).toBe(true);
-  });
-
-  test('nothing waiting, or nothing to scroll: no mark', async () => {
-    layout(['t1', 't2', 't3']);
-    waiting = [tabs.t3];
-    strip.refresh();
-    await frame();
-    expect(Array.from(row.querySelectorAll('.tab-strip-waiting')).every((el) => el.hidden)).toBe(true);
   });
 });
