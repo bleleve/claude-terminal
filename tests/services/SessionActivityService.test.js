@@ -81,6 +81,70 @@ describe('what a transcript says', () => {
   });
 });
 
+describe('the pull requests of a remote session it drives', () => {
+  const PR = (n, repo = 'app') => `https://github.com/acme/${repo}/pull/${n}`;
+  const resultJson = (obj) => [{ type: 'text', text: JSON.stringify(obj, null, 1) }];
+
+  test('a call naming one session whose result lists a pull request in a "url" field', () => {
+    const s = read([
+      use('t1', 'mcp__builder__run', { tool: 'get_result', arguments: { sessionId: 'b298fbf0df91' } }),
+      result('t1', resultJson({ sessionId: 'b298fbf0df91', url: 'https://builder.example.com/session/b298fbf0df91', prs: [{ number: 57, url: PR(57), state: 'open' }] })),
+    ]);
+    expect(s.prs).toEqual([]);
+    expect(s.remotes).toEqual([{ host: 'github.com', owner: 'acme', repo: 'app', number: 57, url: PR(57), server: 'builder', tool: 'run', sessionId: 'b298fbf0df91', at: expect.any(Number) }]);
+  });
+
+  test('a script naming one session counts, even when its result comes back as an escaped string', () => {
+    const s = read([
+      use('t1', 'mcp__builder__execute', { code: 'const r = await tools.get_result({ sessionId: "93eec04e17d9" });\nreturn JSON.stringify(r);' }),
+      result('t1', [{ type: 'text', text: JSON.stringify(JSON.stringify({ pullRequests: [{ url: PR(58) }] })) }]),
+    ]);
+    expect(s.remotes.map((r) => [r.number, r.sessionId, r.tool])).toEqual([[58, '93eec04e17d9', 'execute']]);
+  });
+
+  test('a pull request an orchestrating session lists for one of its children is that child\'s', () => {
+    const s = read([
+      use('t1', 'mcp__builder__run', { tool: 'get_result', arguments: { sessionId: 'parent000001' } }),
+      result('t1', resultJson({
+        sessionId: 'parent000001',
+        pullRequests: [{ number: 57, url: PR(57) }],
+        childPullRequests: [{ childSessionId: 'child0000002', number: 58, url: PR(58), state: 'open' }],
+      })),
+    ]);
+    expect(s.remotes.map((r) => [r.number, r.sessionId])).toEqual([[57, 'parent000001'], [58, 'child0000002']]);
+  });
+
+  test('the latest read wins when two sessions name the same pull request', () => {
+    const s = read([
+      use('t1', 'mcp__builder__get', { sessionId: 'aaaaaaaa1111' }),
+      result('t1', resultJson({ prs: [{ url: PR(60) }, { url: PR(61) }] })),
+      use('t2', 'mcp__builder__get', { sessionId: 'bbbbbbbb2222' }),
+      result('t2', resultJson({ prs: [{ url: PR(60) }] })),
+    ]);
+    expect(s.remotes.map((r) => [r.number, r.sessionId])).toEqual([[61, 'aaaaaaaa1111'], [60, 'bbbbbbbb2222']]);
+  });
+
+  test.each([
+    ['a script about several sessions', 'mcp__builder__execute', { code: 'await get({ sessionId: "aaaaaaaa1111" }); await get({ sessionId: "bbbbbbbb2222" });' }],
+    ['a call naming no session', 'mcp__builder__list_sessions', { titlePrefix: 'ENG-142' }],
+    ["this app's own server, where a session is a local one", 'mcp__claude-terminal__session_replay', { sessionId: 'aaaaaaaa1111' }],
+    ['a tool that is not an MCP server\'s', 'Bash', { command: 'echo', sessionId: 'aaaaaaaa1111' }],
+  ])('nothing from %s', (_label, name, input) => {
+    const s = read([use('t1', name, input), result('t1', resultJson({ prs: [{ url: PR(70) }] }))]);
+    expect(s.remotes).toEqual([]);
+  });
+
+  test('nothing from a URL outside a "url" field, a comment link, or a failed call', () => {
+    const s = read([
+      use('t1', 'mcp__builder__get', { sessionId: 'aaaaaaaa1111' }),
+      result('t1', resultJson({ lastMessage: `Pushed to ${PR(80)}`, commentUrl: `${PR(81)}#issuecomment-1`, comment: { url: `${PR(82)}#issuecomment-2` } })),
+      use('t2', 'mcp__builder__get', { sessionId: 'aaaaaaaa1111' }),
+      result('t2', resultJson({ prs: [{ url: PR(83) }] }), true),
+    ]);
+    expect(s.remotes).toEqual([]);
+  });
+});
+
 describe('reading the file', () => {
   let root;
   let projectDir;

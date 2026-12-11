@@ -2373,6 +2373,7 @@
       "createdPrs": "Pull request yang dibuka di sesi ini",
       "createdHere": "Dibuka di sesi ini",
       "viaTicket": "Lewat tiket {key}",
+      "viaRemote": "Lewat sesi jarak jauh {id}",
       "commitsCount": "{count} commit sejak {base}",
       "prConnect": "Hubungkan GitHub",
       "prOnBase": "Tidak ada pull request di branch dasar.",

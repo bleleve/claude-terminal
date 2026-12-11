@@ -192,6 +192,9 @@ describe('the session\'s CI', () => {
 
   test('a log that itself holds a fence gets a longer one; no log points at the check', () => {
     expect(fixPrompt({ pr: pr(), check: { name: 'docs' }, logs: 'see ```js``` above' })).toContain('````\nsee ```js``` above\n````');
+    // Opened elsewhere, checked out here: the worktree it is fixed in.
+    const here = fixPrompt({ pr: pr({ viaTicket: { key: 'ENG-142', source: 'start' }, localDir: '/repo/.claude/worktrees/eng-142' }), check: { name: 'test' }, logs: 'x' });
+    expect(here).toContain('The branch is checked out in `/repo/.claude/worktrees/eng-142`.\nIt is attached to ENG-142, a ticket linked to this session, and was opened outside this session: fix it in that worktree.');
     const none = fixPrompt({ pr: pr(), check: { name: 'test', url: 'https://ci/test' }, logs: null });
     expect(none).toContain('could not be retrieved: https://ci/test');
     expect(none).not.toContain('```');
@@ -584,6 +587,18 @@ describe('a session that worked in its own worktrees', () => {
     const row = document.querySelector('[data-key="https://github.com/acme/app/pull/5"]');
     expect(row.closest('.session-git-group').dataset.group).toBe('action');
     expect(row.textContent).toContain(t('chat.git.stackedOn', { number: 2 }));
+  });
+
+  test('one opened elsewhere says where it comes from: its ticket, the remote session it comes from, or both', () => {
+    const remote = { server: 'builder', tool: 'run', sessionId: 'b298fbf0df91c29f' };
+    const o = overviewOf();
+    o.createdPrs[0] = { ...created(pull(3, { viaTicket: { key: 'ENG-142', source: 'start' }, remote })), viaTicket: { key: 'ENG-142', source: 'start' } };
+    o.createdPrs[3] = { ...created(pull(6, { remote })), viaRemote: remote };
+    document.body.innerHTML = sessionHtml(o, { view: { filter: null, expanded: new Set(['https://github.com/acme/app/pull/3', 'https://github.com/acme/app/pull/6']), doneOpen: false, worktreesOpen: false } });
+    const pills = (n) => [...document.querySelectorAll(`[data-key="https://github.com/acme/app/pull/${n}"] .session-git-pill.accent`)].map((p) => p.textContent);
+    expect(pills(3)).toEqual([t('chat.git.viaTicket', { key: 'ENG-142' }), t('chat.git.viaRemote', { id: 'b298fbf0' })]);
+    expect(pills(6)).toEqual([t('chat.git.viaRemote', { id: 'b298fbf0' })]);
+    expect(t('chat.git.viaRemote', { id: 'b298fbf0' })).toBe('Via remote session b298fbf0');
   });
 
   test('a fork and its upstream are told apart by owner', () => {

@@ -333,11 +333,11 @@ class AutopilotService {
   }
 
   /** A line in the journal for one of the Navigator's prompts. */
-  _journal(p, event) {
+  _journal(p, event, by = null) {
     A.journalAdd(this.store, {
       projectId: p.projectId, agentId: p.agentId, template: p.template, agentName: p.agentName,
       kind: p.kind, event, proposal: p.proposal || null, subject: A.subjectOf(p.kind, p.input),
-      tabId: p.tabId || null, held: p.held || null,
+      tabId: p.tabId || null, held: p.held || null, by,
     });
   }
 
@@ -349,7 +349,8 @@ class AutopilotService {
     if (p.status === 'ready' && reason === 'answered' && p.appliedBy !== 'auto') {
       const outcome = A.outcomeOf(p.kind, p.proposal, result);
       A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), outcome);
-      this._journal(p, outcome);
+      // Answered on the card by the user, the session got nothing from the agent.
+      this._journal(p, outcome, p.appliedBy === 'confirm' ? 'confirm' : 'user');
       this._changed();
     }
     // Who answered stays on the session's card once the prompt is gone.
@@ -446,7 +447,9 @@ class AutopilotService {
     if (!agent) return { success: false, error: 'No crew agent here' };
     A.recordStat(this.store.stats, A.statsKey(projectId, agentId), outcome);
     if (outcome !== 'proposed') for (const k of [key, ...(Array.isArray(seenKeys) ? seenKeys : [])]) if (k) A.markSeen(this.store, k);
-    this._crewJournal(agent, projectId, outcome === 'proposed' && entry?.held ? 'held' : outcome, entry);
+    // The crew's answers only ever come from its Confirm: it acted on the session.
+    const by = outcome === 'unchanged' || outcome === 'changed' ? 'confirm' : null;
+    this._crewJournal(agent, projectId, outcome === 'proposed' && entry?.held ? 'held' : outcome, entry, by);
     this._changed();
     return { success: true };
   }
@@ -455,12 +458,12 @@ class AutopilotService {
    * A line in the journal for the crew, from what the renderer says of the
    * proposal (`entry`: its kind, proposal, session tab, held reason).
    */
-  _crewJournal(agent, projectId, event, entry) {
+  _crewJournal(agent, projectId, event, entry, by = null) {
     A.journalAdd(this.store, {
       projectId, agentId: agent.id, template: agent.template, agentName: agent.name || null,
       kind: entry?.kind || agent.kinds.find((k) => A.CREW_KINDS.includes(k)) || null,
       event, proposal: entry?.proposal || null, subject: entry?.subject || null,
-      tabId: entry?.tabId || null, held: entry?.held || null,
+      tabId: entry?.tabId || null, held: entry?.held || null, by,
     });
   }
 
