@@ -5784,6 +5784,12 @@
     "toastPr": "{session} a tenté une 2e pull request : remontée à la pilote",
     "toastDone": "{session} a atterri : {pilot} prend la suite",
     "toastQuestion": "{session} a une question pour toi : {pilot} te la pose",
+    "relayed": {
+      "done": "Livré",
+      "question": "Question",
+      "report": "Travail trouvé",
+      "pr": "2e PR refusée"
+    },
     "show": "Voir",
     "head": "Remonté par {session}, hors de son ticket. Que fait la pilote ?",
     "headNoTicket": "Remonté par {session}, hors de son propre travail. Que fait la pilote ?",

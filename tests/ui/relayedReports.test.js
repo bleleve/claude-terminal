@@ -1,0 +1,54 @@
+const { formatReport, parseRelayed, relayedHtml } = require('../../src/renderer/ui/components/chat/relayedReports');
+
+const deps = {
+  escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+  renderMarkdown: (s) => `<p>${s}</p>`,
+  t: (key) => key,
+};
+
+describe('relayedReports', () => {
+  test('a report reads back as it was written, quotes and line breaks kept out of its attributes', () => {
+    const text = formatReport({ kind: 'done', from: 'Fix "the" export (ENG-12)', tab: 't-12', title: 'Export\nis live', lines: ['PR: https://github.com/acme/web/pull/41', '', 'Unblocks ENG-13.'] });
+    expect(text.split('\n')[0]).toBe('<pilot-report kind="done" from="Fix \'the\' export (ENG-12)" tab="t-12" title="Export is live">');
+    expect(parseRelayed(text)).toEqual([{ kind: 'done', from: 'Fix \'the\' export (ENG-12)', title: 'Export is live', body: 'PR: https://github.com/acme/web/pull/41\nUnblocks ENG-13.' }]);
+  });
+
+  test('several in one message: one each, in order', () => {
+    const text = [
+      formatReport({ kind: 'report', from: 'ENG-12', title: 'A', lines: ['x'] }),
+      formatReport({ kind: 'question', from: 'ENG-13', title: 'B', lines: ['y'] }),
+    ].join('\n\n');
+    expect(parseRelayed(text).map((r) => [r.kind, r.title])).toEqual([['report', 'A'], ['question', 'B']]);
+  });
+
+  test('anything else is drawn as written: a plain message, or a report with more around it', () => {
+    expect(parseRelayed('Please rebase on main')).toBeNull();
+    expect(parseRelayed('')).toBeNull();
+    expect(parseRelayed(`Also: ${formatReport({ kind: 'done', from: 'ENG-12', title: 'A', lines: ['x'] })}`)).toBeNull();
+  });
+
+  test('reports sent in prose before this format are folded too', () => {
+    const done = 'The session "ENG-12 Fix the export" of this topic reports that its work landed. Its report, as it wrote it:\n\n**Export is live**\n\nPR merged.\n\nTake it from here.';
+    const found = 'The session "Loose" (ENG-14) found work outside its own and reported it here instead of doing it.\n\n**Dates off by one**\n\nsrc/date.js:40';
+    expect(parseRelayed(done)).toEqual([{ kind: 'done', from: 'ENG-12 Fix the export', title: 'Export is live', body: done }]);
+    expect(parseRelayed(`${done}\n\n---\n\n${found}`).map((r) => [r.kind, r.from, r.title])).toEqual([
+      ['done', 'ENG-12 Fix the export', 'Export is live'],
+      ['report', 'Loose (ENG-14)', 'Dates off by one'],
+    ]);
+    // A rule in a plain message does not make it a report.
+    expect(parseRelayed(`${done}\n\n---\n\nAnd one more thing`)).toBeNull();
+  });
+
+  test('folded to one line per report, closed, its text escaped', () => {
+    const html = relayedHtml([{ kind: 'question', from: 'ENG-12 <b>', title: 'Split?', body: 'Options' }], deps);
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    const el = host.querySelector('details.chat-relayed-report');
+    expect(el.open).toBe(false);
+    expect(el.dataset.kind).toBe('question');
+    expect(el.querySelector('.chat-relayed-kind').textContent).toBe('pilotReports.relayed.question');
+    expect(el.querySelector('.chat-relayed-from').textContent).toBe('ENG-12 <b>');
+    expect(el.querySelector('.chat-relayed-title').textContent).toBe('Split?');
+    expect(el.querySelector('.chat-msg-content').innerHTML).toBe('<p>Options</p>');
+  });
+});
