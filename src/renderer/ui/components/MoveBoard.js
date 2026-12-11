@@ -352,6 +352,7 @@ module.exports = {
   mount,
   boardHtml,
   reasonText,
+  age,
   reveal,
   refreshOverviews,
   overviewOf,

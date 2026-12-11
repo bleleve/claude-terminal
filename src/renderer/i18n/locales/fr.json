@@ -928,7 +928,8 @@
     "terminalRightClickPaste": "Coller au clic droit",
     "terminalRightClickCopyPaste": "Copier/coller au clic droit (style Windows Terminal)",
     "splitRight": "Diviser à droite",
-    "splitDown": "Diviser en bas"
+    "splitDown": "Diviser en bas",
+    "nextWaiting": "Session suivante qui t’attend"
   },
   "contextMenu": {
     "newSubfolder": "Nouveau sous-dossier",
@@ -3513,7 +3514,15 @@
     "topicGroupTooltip": "{name} : cliquer pour afficher ses sessions, clic droit pour plus",
     "topicGroupSessions": "Sessions : {count}",
     "topicGroupWaiting": "En attente de votre réponse : {count}",
-    "waitingOutOfView": "En attente de votre réponse, hors de vue : {count}",
+    "yourTurn": {
+      "label": "À toi",
+      "next": "Ouvrir {name} · {reason}",
+      "back": "Revenir à {name}, ton point de départ",
+      "backTo": "Revenir à {name}",
+      "list": "Sessions qui t’attendent",
+      "menuTitle": "T’attendent : {count}",
+      "unnamed": "Session sans nom"
+    },
     "topicGroupWorking": "Au travail : {count}",
     "topicGroupUnread": "Résultats à lire : {count}",
     "topicGroupNewSession": "Nouvelle session dans le topic",

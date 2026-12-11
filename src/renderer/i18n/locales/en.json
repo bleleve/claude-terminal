@@ -833,7 +833,8 @@
     "terminalRightClickPaste": "Right-click paste",
     "terminalRightClickCopyPaste": "Right-click copy/paste (Windows Terminal style)",
     "splitRight": "Split right",
-    "splitDown": "Split down"
+    "splitDown": "Split down",
+    "nextWaiting": "Next session waiting on you"
   },
   "contextMenu": {
     "newSubfolder": "New subfolder",
@@ -3513,7 +3514,15 @@
     "topicGroupTooltip": "{name}: click to show its sessions, right-click for more",
     "topicGroupSessions": "Sessions: {count}",
     "topicGroupWaiting": "Waiting on you: {count}",
-    "waitingOutOfView": "Waiting on you, out of view: {count}",
+    "yourTurn": {
+      "label": "Your turn",
+      "next": "Open {name} · {reason}",
+      "back": "Back to {name}, where you started",
+      "backTo": "Back to {name}",
+      "list": "Sessions waiting on you",
+      "menuTitle": "Waiting on you: {count}",
+      "unnamed": "Untitled session"
+    },
     "topicGroupWorking": "Working: {count}",
     "topicGroupUnread": "Results to read: {count}",
     "topicGroupNewSession": "New session in topic",

@@ -833,7 +833,8 @@
     "terminalRightClickPaste": "右键粘贴",
     "terminalRightClickCopyPaste": "右键单击复制/粘贴（Windows 终端样式）",
     "splitRight": "向右拆分",
-    "splitDown": "向下拆分"
+    "splitDown": "向下拆分",
+    "nextWaiting": "下一个等待你的会话"
   },
   "contextMenu": {
     "newSubfolder": "新子文件夹",
@@ -3513,7 +3514,15 @@
     "topicGroupTooltip": "{name}：单击显示其会话，右键查看更多",
     "topicGroupSessions": "会话：{count}",
     "topicGroupWaiting": "等待你的回复：{count}",
-    "waitingOutOfView": "等待你的回复（不在视图中）：{count}",
+    "yourTurn": {
+      "label": "轮到你",
+      "next": "打开 {name} · {reason}",
+      "back": "返回 {name}（你的出发点）",
+      "backTo": "返回 {name}",
+      "list": "等待你的会话",
+      "menuTitle": "等待你：{count}",
+      "unnamed": "未命名会话"
+    },
     "topicGroupWorking": "工作中：{count}",
     "topicGroupUnread": "待读结果：{count}",
     "topicGroupNewSession": "在主题中新建会话",
