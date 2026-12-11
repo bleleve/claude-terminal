@@ -3489,6 +3489,8 @@
     "noTopicTooltip": "Sessions outside any topic: click to show them, drop a session here to take it out of its topic",
     "newMessage": "A topic groups the sessions working on one thing. It ends when its last session closes.",
     "namePlaceholder": "e.g. Checkout redesign",
+    "nameLabel": "Name",
+    "pilotTakesName": "This session becomes the topic's pilot and takes its name.",
     "renameTitle": "Rename topic",
     "closeTitle": "Close topic",
     "closeMessage": "Close every session in “{name}” ({count})? The topic ends with them.",
