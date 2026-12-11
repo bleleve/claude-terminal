@@ -84,6 +84,28 @@ Taken from the same autopilot, and kept whatever the agent:
   agent's card. Rules go into the prompt beside the instructions, above the
   session's words: they are the user's, so they are instructions, not data.
   How an agent gets better without code.
+- **Rules have words.** A question the session marks "(Recommended)" takes
+  that answer with no model call, which is most of what the Navigator saves.
+  A rule may go against a recommendation, so a rule used to send every
+  question to the model. Now a rule carries trigger words, matched as whole
+  words (accents and case aside, `*` for any ending) in the question, its
+  header and its options, or in a plan or report: only what a rule reaches
+  goes to the model, with the rules that reach it, and the rest keeps its
+  recommendation for free. A rule may also **leave what it reaches to the
+  user** (`handoff`): no model, no proposal, the question waits for them, in
+  AUTO too, and the card says which rule kept it. A rule without words
+  reaches everything, as before, and its card says so; a handoff needs words,
+  or it would switch the agent off.
+- **Learning from corrections.** When the user answers a question otherwise
+  than proposed, the question, its options, the recommendation, the proposal
+  and the answer are kept (`corrections`, a month). Every 5 new ones in a
+  project a toast offers to learn from them, and the rules list has the same
+  button: one call reads the latest 30, with no transcript and no tool, and
+  suggests up to 3 rules, each with its words and whether it hands off. The
+  user keeps, edits or unticks each; nothing is added without them. What the
+  user corrects is only half learnable: a question they answer with a
+  question of their own, or with something only they know, teaches nothing,
+  and the prompt says to leave those out.
 - **Caps.** An agent answers alone at most 10 times per hour, all projects
   together, so a bad rule cannot sweep everything at once. Past it, its
   proposals wait like ASK ones and say why.
@@ -248,7 +270,9 @@ ChatService._handlePermission ──▶ AutopilotService (main)
 unreadable file latches saving off for the session. `lessons` is keyed like
 `stats`, with `*` for every project; `log` keeps a week of answers given
 alone, which is what the strip's day and the hourly cap count; `seen` keeps
-for a month the states the crew settled.
+for a month the states the crew settled; `corrections` keeps for a month the
+questions answered otherwise than proposed, and `learntAt` when the agent
+last read them, keyed like `stats`.
 
 ```json
 {
@@ -262,7 +286,9 @@ for a month the states the crew settled.
     }
   },
   "stats": { "<projectId>:<agentId>": { "proposed": 0, "acceptedUnchanged": 0, "changed": 0, "rejected": 0, "streak": 0 } },
-  "lessons": { "<projectId>:<agentId>": [{ "id": "l-…", "text": "Never approve a plan that skips the tests", "at": 0 }], "*:<agentId>": [] },
+  "lessons": { "<projectId>:<agentId>": [{ "id": "l-…", "text": "Leave mockup reviews to me", "at": 0, "words": ["mockup", "screenshot*"], "handoff": true }], "*:<agentId>": [] },
+  "corrections": [{ "at": 0, "projectId": "…", "agentId": "navigator", "question": "Freeze the old module?", "options": ["Freeze it (Recommended)", "Remove it"], "recommended": "Freeze it (Recommended)", "proposed": "Freeze it (Recommended)", "given": "Remove it" }],
+  "learntAt": { "<projectId>:<agentId>": 0 },
   "log": [{ "at": 0, "projectId": "…", "agentId": "navigator", "kind": "question", "proposal": { "decision": "answer", "answers": { "Which runner?": "Jest" } } }],
   "seen": { "landed:<topicId>:<hash of the merged pull requests>": 0 }
 }

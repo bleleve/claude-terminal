@@ -4622,9 +4622,13 @@
   font-size: var(--font-sm);
 }
 
-.autopilot-lesson-body {
+.autopilot-lesson-main {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.autopilot-lesson-body {
+  display: block;
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
@@ -4673,6 +4677,84 @@
   margin-top: 8px;
   font-size: var(--font-sm);
   color: var(--text-secondary);
+}
+
+/* A rule's words: which questions and plans it is about */
+.autopilot-lesson-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+}
+
+.autopilot-lesson-field > span {
+  flex-shrink: 0;
+}
+
+.autopilot-lesson-words {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.autopilot-lesson-hint {
+  margin-top: 4px;
+  font-size: var(--font-xs);
+}
+
+.autopilot-lesson-reach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.autopilot-lesson-word,
+.autopilot-lesson-everything,
+.autopilot-lesson-handoff-tag {
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-2xs);
+  line-height: 1.6;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+/* No words: every question goes to the model, which is what it costs */
+.autopilot-lesson-everything {
+  color: var(--warning);
+}
+
+.autopilot-lesson-handoff-tag {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+/* Learning from the user's corrections */
+.autopilot-learn-host:not(:empty) {
+  margin-bottom: 12px;
+}
+
+.autopilot-learnts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.autopilot-learnt {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.autopilot-learnt-keep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .autopilot-agent-stats {

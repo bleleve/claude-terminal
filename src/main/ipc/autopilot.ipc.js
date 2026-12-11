@@ -35,6 +35,8 @@ function registerAutopilotHandlers() {
   ipcMain.handle('autopilot:decline-auto', guard((args) => autopilot.declineAuto(args)));
   ipcMain.handle('autopilot:add-lesson', guard((args) => autopilot.addLesson(args)));
   ipcMain.handle('autopilot:remove-lesson', guard((args) => autopilot.removeLesson(args)));
+  // Rules suggested from the user's corrections: returned, never added here.
+  ipcMain.handle('autopilot:suggest-lessons', guard((args) => autopilot.suggestLessons(args)));
   ipcMain.handle('autopilot:crew-record', guard((args) => autopilot.crewRecord(args)));
   ipcMain.handle('autopilot:crew-handled', guard((args) => autopilot.crewHandled(args)));
   ipcMain.handle('autopilot:crew-waiting', guard((args) => autopilot.crewWaiting(args)));
