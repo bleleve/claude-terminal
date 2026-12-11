@@ -5072,7 +5072,8 @@
         "held": "propose, en attente de ton accord",
         "abstained": "n’avait rien à proposer",
         "failed": "n’a pas pu répondre",
-        "waiting": "attend"
+        "waiting": "attend",
+        "notified": "t’a notifié"
       }
     },
     "land": {
@@ -5112,7 +5113,12 @@
       "changesRequested": "Demander à {session} de traiter la review",
       "behind": "Demander à {session} d’intégrer {base}",
       "inherited": "{agent} : {checks} échoue aussi sur {base}, ce n’est pas à cette branche de le corriger",
-      "sent": "{agent} a relancé {session}"
+      "sent": "{agent} a relancé {session}",
+      "notifyTitle": "#{number} à corriger ({session})",
+      "remoteOn": "Relaie aux sessions distantes",
+      "remoteOff": "Te notifie seulement",
+      "remoteOnTitle": "Une PR ouverte par une session distante, sans worktree sur cette machine : le Mécanicien demande la correction à cette session, via l’onglet qui la pilote. Cliquer pour être seulement notifié.",
+      "remoteOffTitle": "Une PR que seule une session distante peut corriger : le Mécanicien te notifie et ne relance aucune session. Cliquer pour relayer la correction à la session distante."
     },
     "autoInOne": "AUTO sur {project}",
     "autoInMany": "AUTO sur {count} projets",

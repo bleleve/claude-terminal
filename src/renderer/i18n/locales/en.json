@@ -5072,7 +5072,8 @@
         "held": "proposes, held for you",
         "abstained": "had nothing to propose",
         "failed": "could not answer",
-        "waiting": "waits"
+        "waiting": "waits",
+        "notified": "notified you"
       }
     },
     "land": {
@@ -5112,7 +5113,12 @@
       "changesRequested": "Ask {session} to address the review",
       "behind": "Ask {session} to bring {base} in",
       "inherited": "{agent}: {checks} fails on {base} too, not this branch’s to fix",
-      "sent": "{agent} sent {session} back to work"
+      "sent": "{agent} sent {session} back to work",
+      "notifyTitle": "#{number} needs a fix ({session})",
+      "remoteOn": "Relays to remote sessions",
+      "remoteOff": "Notifies you only",
+      "remoteOnTitle": "A pull request opened by a remote session, with no worktree on this machine: the Mechanic asks that session for the fix, through the tab that drives it. Click to only be notified instead.",
+      "remoteOffTitle": "A pull request only a remote session can fix: the Mechanic notifies you and asks no session. Click to relay the fix to the remote session."
     },
     "autoInOne": "AUTO on {project}",
     "autoInMany": "AUTO on {count} projects",

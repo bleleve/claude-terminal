@@ -29,7 +29,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   api = {
     setShift: jest.fn(), setAgentEnabled: jest.fn(), removeAgent: jest.fn(), addAgent: jest.fn(),
-    confirm: jest.fn(), dismiss: jest.fn(), setMode: jest.fn(), declineAuto: jest.fn(),
+    confirm: jest.fn(), dismiss: jest.fn(), setMode: jest.fn(), declineAuto: jest.fn(), setRemoteFixes: jest.fn(),
     addLesson: jest.fn().mockResolvedValue({ success: true }), removeLesson: jest.fn(),
   };
   window.electron_api = { autopilot: api };
@@ -100,6 +100,27 @@ describe('the pack on the dashboard', () => {
     jest.useRealTimers();
     expect(opened).toHaveBeenCalled();
     expect(asked).toEqual(['mechanic']);
+  });
+
+  test("the Mechanic's relay to remote sessions: shown on its card alone, switched for this project", () => {
+    const s = store();
+    s.projects.p1 = { overrides: { mechanic: { remoteFixes: false } }, agents: [] };
+    autopilotState.set({ store: s });
+    const host = document.getElementById('host');
+    Strip.mount(host, { projectId: 'p1' });
+    expect(host.querySelectorAll('.autopilot-remote')).toHaveLength(1);
+    const chip = host.querySelector('.autopilot-agent[data-agent-id="mechanic"] .autopilot-remote');
+    expect(chip.textContent).toBe('Notifies you only');
+    chip.click();
+    expect(api.setRemoteFixes).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'mechanic', enabled: true });
+    // The default pack relays.
+    document.body.innerHTML = '<section id="host2"></section>';
+    const other = document.getElementById('host2');
+    Strip.mount(other, { projectId: null });
+    const chip2 = other.querySelector('.autopilot-remote');
+    expect(chip2.textContent).toBe('Relays to remote sessions');
+    chip2.click();
+    expect(api.setRemoteFixes).toHaveBeenLastCalledWith({ projectId: null, agentId: 'mechanic', enabled: false });
   });
 
   test('hidden until the store has loaded', () => {

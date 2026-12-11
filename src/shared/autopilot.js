@@ -78,7 +78,7 @@ const SEEN_MAX = 500;
  */
 const JOURNAL_MAX = 400;
 const JOURNAL_DAYS = 7;
-const JOURNAL_EVENTS = ['proposed', 'unchanged', 'changed', 'rejected', 'handled', 'held', 'abstained', 'failed', 'waiting'];
+const JOURNAL_EVENTS = ['proposed', 'unchanged', 'changed', 'rejected', 'handled', 'held', 'abstained', 'failed', 'waiting', 'notified'];
 const SEEN_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -162,6 +162,9 @@ function normalizeAgent(raw) {
     mode: MODES.includes(raw.mode) ? raw.mode : 'ask',
   };
   if (agentRef && !template) agent.agentRef = agentRef;
+  // The Mechanic relays a fix to the remote session a pull request comes from
+  // unless told not to: kept only when off.
+  if (template === 'mechanic' && raw.remoteFixes === false) agent.remoteFixes = false;
   if (!template && (!agent.name || !(agent.agentRef || agent.instructions) || !agent.kinds.length)) return null;
   return agent;
 }
@@ -266,6 +269,7 @@ function normalizeStore(raw) {
       const clean = {};
       if (typeof o.enabled === 'boolean') clean.enabled = o.enabled;
       if (MODES.includes(o.mode)) clean.mode = o.mode;
+      if (typeof o.remoteFixes === 'boolean') clean.remoteFixes = o.remoteFixes;
       if (Object.keys(clean).length) overrides[aid] = clean;
     }
     projects[pid] = { overrides, agents: agents(p.agents) };
@@ -403,6 +407,14 @@ function packFor(store, projectId) {
 function agentFor(store, projectId, kind) {
   if (!store?.onShift || !projectId || !KINDS.includes(kind)) return null;
   return packFor(store, projectId).find((a) => a.enabled && a.kinds.includes(kind)) || null;
+}
+
+/**
+ * Whether the Mechanic asks the remote session a pull request comes from to
+ * fix it (through the session that drives it), or only tells the user.
+ */
+function relaysToRemote(agent) {
+  return agent?.remoteFixes !== false;
 }
 
 /** One agent of a project's pack, as it stands now (its mode may have moved), or null. */
@@ -694,6 +706,7 @@ module.exports = {
   questionsToAsk,
   isRule,
   markSeen,
+  relaysToRemote,
   journalAdd,
   journalFor,
   subjectOf,

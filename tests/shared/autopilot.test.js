@@ -67,6 +67,30 @@ describe('agents and packs', () => {
   });
 });
 
+describe("the Mechanic's relay to remote sessions", () => {
+  test('on unless switched off, per project through an override, and only the Mechanic keeps it', () => {
+    const store = A.normalizeStore({
+      defaults: { agents: [
+        { id: 'mechanic', template: 'mechanic', enabled: true, mode: 'ask', remoteFixes: true },
+        { id: 'navigator', template: 'navigator', enabled: true, mode: 'ask', remoteFixes: false },
+      ] },
+      projects: {
+        p1: { overrides: { mechanic: { remoteFixes: false } } },
+        p2: { overrides: { mechanic: { remoteFixes: 'no' } } },
+      },
+    });
+    const mech = store.defaults.agents.find((a) => a.id === 'mechanic');
+    expect(mech.remoteFixes).toBeUndefined();
+    expect(store.defaults.agents.find((a) => a.id === 'navigator').remoteFixes).toBeUndefined();
+    expect(A.relaysToRemote(mech)).toBe(true);
+    expect(store.projects.p1.overrides.mechanic).toEqual({ remoteFixes: false });
+    expect(store.projects.p2.overrides).toEqual({});
+    expect(A.relaysToRemote(A.agentFor(store, 'p1', 'pr'))).toBe(false);
+    expect(A.relaysToRemote(A.agentFor(store, 'p2', 'pr'))).toBe(true);
+    expect(A.normalizeAgent({ id: 'mechanic', template: 'mechanic', remoteFixes: false }).remoteFixes).toBe(false);
+  });
+});
+
 describe('asking the agent', () => {
   const agent = A.normalizeAgent({ id: 'navigator', template: 'navigator', enabled: true });
   const history = [{ role: 'user', text: 'Add a signup form, keep Jest' }, { role: 'assistant', text: 'Looking at the tests' }, { role: 'tool', text: 'ignored' }];

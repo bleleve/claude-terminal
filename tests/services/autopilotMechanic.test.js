@@ -40,11 +40,12 @@ function tab(id, extra = {}) {
   return [id, { project, mode: 'chat', status: 'ready', name: `Tab ${id}`, tabId: `tab-${id}`, claudeSessionId: `s${id}`, ...extra }];
 }
 
-function setup({ mode = 'ask', enabled = true, tabs = [tab(1)], log = [], seen = {} } = {}) {
+function setup({ mode = 'ask', enabled = true, tabs = [tab(1)], log = [], seen = {}, remoteFixes = true } = {}) {
   const store = A.emptyStore();
   const mech = store.defaults.agents.find((a) => a.id === 'mechanic');
   mech.enabled = enabled;
   mech.mode = mode;
+  if (!remoteFixes) store.projects.p1 = { overrides: { mechanic: { remoteFixes: false } }, agents: [] };
   store.log = log;
   store.seen = seen;
   autopilotState.set({ store, proposals: {}, handled: {} });
@@ -59,7 +60,7 @@ beforeEach(() => {
   Crew._reset();
   for (const k of Object.keys(overviews)) delete overviews[k];
   api = {
-    autopilot: { crewRecord: jest.fn(), crewHandled: jest.fn(), crewWaiting: jest.fn() },
+    autopilot: { crewRecord: jest.fn(), crewHandled: jest.fn(), crewWaiting: jest.fn(), crewNotified: jest.fn() },
     github: {
       checkRuns: jest.fn(async () => ({ success: true, authenticated: true, checkRuns: [{ name: 'test', conclusion: 'success' }, { name: 'lint', conclusion: 'failure' }] })),
       jobLogs: jest.fn(async () => ({ success: true, logs: 'FAIL src/form.test.js\n  expected 2, got 3' })),
@@ -336,5 +337,70 @@ describe('the Mechanic and the remote session a pull request comes from', () => 
     setup({ tabs: [tab(1), tab(2, { topicRole: 'pilot' })] });
     await Crew.evaluate();
     expect(Crew.proposalForPr(red252.url).plan.tabId).toBe(1);
+  });
+});
+
+
+describe('the Mechanic with its relay to remote sessions off', () => {
+  const REMOTE = { server: 'builder', tool: 'run', sessionId: 'b298fbf0df91' };
+  const viaRemote = (p) => ({
+    isRepo: true, mode: 'session', workspaces: [],
+    createdPrs: [{ url: p.url, number: p.number, repo: p.repo, authenticated: true, viaRemote: REMOTE, pullRequest: { ...p, remote: REMOTE } }],
+  });
+  const viaTicket = (p, extra = {}) => ({
+    isRepo: true, mode: 'session', workspaces: [],
+    createdPrs: [{ url: p.url, number: p.number, repo: p.repo, authenticated: true, viaTicket: { key: 'ENG-142', source: 'start' }, pullRequest: { ...p, viaTicket: { key: 'ENG-142', source: 'start' }, ...extra } }],
+  });
+  let notify;
+  beforeEach(() => {
+    notify = jest.fn(() => true);
+    Crew.start({ notify });
+    Crew.stop();
+  });
+
+  test('what only a remote session could fix: the user is notified once, no session is asked', async () => {
+    overviews.s1 = viaRemote(pr(260, { checks: red(), mergeableState: 'unstable' }));
+    setup({ mode: 'auto', remoteFixes: false });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/260')).toBeNull();
+    expect(TerminalManager.sendToTab).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith('info', expect.stringContaining('#260'), expect.stringContaining('b298fbf0'), 1);
+    expect(api.autopilot.crewNotified).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'mechanic', key: expect.stringContaining('ciFailed'), entry: expect.objectContaining({ subject: '#260 Change 260', tabId: 'tab-1' }) }));
+    await Crew.evaluate();
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  test('even while its session works: there is nothing to wait for', async () => {
+    overviews.s1 = viaTicket(pr(261, { checks: red(), mergeableState: 'unstable' }));
+    setup({ remoteFixes: false, tabs: [tab(1, { status: 'working' })] });
+    await Crew.evaluate();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(Crew.mechanicWaits('https://github.com/o/r/pull/261')).toBeNull();
+  });
+
+  test('a failure main has too is nobody\'s to fix: no notification', async () => {
+    overviews.s1 = viaRemote(pr(262, { checks: red('lint'), mergeableState: 'unstable' }));
+    setup({ remoteFixes: false });
+    await Crew.evaluate();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  test('a branch checked out here, or a pull request of its own: proposed as before', async () => {
+    overviews.s1 = viaTicket(pr(263, { checks: red(), mergeableState: 'unstable' }), { localDir: '/code/acme/.wt/eng-142' });
+    overviews.s2 = session(pr(264, { checks: red(), mergeableState: 'unstable' }));
+    setup({ remoteFixes: false, tabs: [tab(1), tab(2)] });
+    await Crew.evaluate();
+    expect(notify).not.toHaveBeenCalled();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/263')).toMatchObject({ status: 'ready', plan: { tabId: 1 } });
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/264')).toMatchObject({ status: 'ready', plan: { tabId: 2 } });
+  });
+
+  test('on in another project: that project\'s pull requests are still relayed', async () => {
+    overviews.s1 = viaRemote(pr(265, { checks: red(), mergeableState: 'unstable' }));
+    setup({ remoteFixes: true });
+    await Crew.evaluate();
+    expect(notify).not.toHaveBeenCalled();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/265')).toMatchObject({ status: 'ready' });
   });
 });

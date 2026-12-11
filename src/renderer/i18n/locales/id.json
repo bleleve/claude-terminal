@@ -5072,7 +5072,8 @@
         "held": "mengusulkan, menunggu persetujuan Anda",
         "abstained": "tidak punya usulan",
         "failed": "tidak bisa menjawab",
-        "waiting": "menunggu"
+        "waiting": "menunggu",
+        "notified": "memberi tahu Anda"
       }
     },
     "land": {
@@ -5112,7 +5113,12 @@
       "changesRequested": "Minta {session} menindaklanjuti review",
       "behind": "Minta {session} memasukkan {base}",
       "inherited": "{agent}: {checks} juga gagal di {base}, bukan tugas branch ini untuk memperbaikinya",
-      "sent": "{agent} meminta {session} bekerja lagi"
+      "sent": "{agent} meminta {session} bekerja lagi",
+      "notifyTitle": "#{number} perlu diperbaiki ({session})",
+      "remoteOn": "Meneruskan ke sesi jarak jauh",
+      "remoteOff": "Hanya memberi tahu Anda",
+      "remoteOnTitle": "Pull request yang dibuka oleh sesi jarak jauh, tanpa worktree di mesin ini: Mekanik meminta perbaikan ke sesi itu, lewat tab yang mengendalikannya. Klik agar hanya diberi tahu.",
+      "remoteOffTitle": "Pull request yang hanya bisa diperbaiki oleh sesi jarak jauh: Mekanik memberi tahu Anda dan tidak meminta sesi mana pun. Klik untuk meneruskan perbaikan ke sesi jarak jauh."
     },
     "autoInOne": "AUTO di {project}",
     "autoInMany": "AUTO di {count} proyek",

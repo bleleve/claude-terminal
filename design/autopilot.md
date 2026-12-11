@@ -188,6 +188,13 @@ to rest again.
   once per head commit, since a push is a new try; changes requested once
   per review, since the request stands until the reviewer looks again,
   whatever the session pushes meanwhile.
+- **Opened elsewhere**: a pull request attached to a linked ticket, or one a
+  remote session the tab drives opened, goes to the tab that drives that
+  session, which asks it for the fix. A worktree here with its branch means
+  the fix is made here instead. The relay can be switched off per project
+  (or for every project on the default pack): then a pull request only a
+  remote session could fix is a notification to the user, once per state,
+  and no session is asked.
 
 In ASK the proposal sits under the pull request's line on the board; in
 AUTO the prompt is sent within the hourly cap. It is a rule as well: no

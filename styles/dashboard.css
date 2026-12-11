@@ -4444,6 +4444,26 @@
   color: var(--bg-primary);
 }
 
+/* The Mechanic's relay to remote sessions: accent while it relays, plain once it only notifies. */
+.autopilot-remote {
+  padding: 0 5px;
+  border: none;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.autopilot-remote[data-on="true"] {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.autopilot-remote:hover {
+  outline: 1px solid rgba(var(--accent-rgb), 0.5);
+}
+
 .autopilot-auto-in {
   font-weight: 600;
   color: var(--accent);
