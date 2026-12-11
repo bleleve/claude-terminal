@@ -24,7 +24,9 @@
  * The same hook stamps the calling tab on `terminal_create`, so a session
  * another one opens joins its caller's topic (renderer/features/mcpTabCreate.js):
  * the server cannot tell that either. The stamp changes the input only; the
- * call still goes through the session's permissions.
+ * call still goes through the session's permissions. And on a `tab_send` that
+ * puts a session on hold (`hold`), so the held session's tab can say who it
+ * waits on (renderer/ui/components/terminal/sessionHold.js).
  *
  * A topic's session does not create tickets either: whether found work
  * becomes a ticket, and a session on it, is the pilot's call. A tracker's
@@ -60,6 +62,7 @@ const MATCHER = 'mcp__.*';
 const ASK_MATCHER = 'AskUserQuestion';
 const REPORT_TOOL = /^mcp__.+__pilot_report$/;
 const CREATE_TOOL = /^mcp__.+__terminal_create$/;
+const SEND_TOOL = /^mcp__.+__tab_send$/;
 /**
  * A tracker's tool that files a new ticket: `create_issue` and its kin
  * (GitHub, Jira, …), and Linear's `save_issue` without an `id` (with one, it
@@ -126,6 +129,11 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         // join its topic. Stamped, never allowed: opening a session stays
         // subject to this session's permissions.
         if (typeof toolName === 'string' && CREATE_TOOL.test(toolName)) {
+          return stamp({ ...toolInput, callerTabId: ctx.tabId });
+        }
+        // A session putting another on hold: say which, so the held tab names
+        // who it waits on. Only then: a plain send needs no stamp.
+        if (typeof toolName === 'string' && SEND_TOOL.test(toolName) && typeof toolInput.hold === 'string' && toolInput.hold.trim()) {
           return stamp({ ...toolInput, callerTabId: ctx.tabId });
         }
 

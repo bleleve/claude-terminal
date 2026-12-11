@@ -683,8 +683,10 @@ async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
     }
     // A session at work is on it already; it is looked at again once it
     // rests. Meanwhile the board says the Mechanic waits for that, and the
-    // journal hears it once per state, so it reads as on it, not idle.
-    if (isBusy(td)) {
+    // journal hears it once per state, so it reads as on it, not idle. A
+    // session its pilot put on hold waits the same way: a fix sent now would
+    // be the change it was told not to make (terminal/sessionHold.js).
+    if (isBusy(td) || td.onHold) {
       for (const row of rowsOf(tabId, td)) {
         const key = prKey(row.pr, row.verdict.code);
         if (settled(store, key) || !row.pr?.url) continue;
@@ -905,8 +907,9 @@ async function evaluate(now = Date.now()) {
     let untracked = 0;
     let ticketOpen = 0;
     for (const [id, td] of tabs) {
-      // A session on hold until a date has its next step ahead of it, whatever its tickets say.
-      if (td === pilot?.[1] || isBusy(td) || td.wait) continue;
+      // A session on hold until a date, or until its pilot writes again, has
+      // its next step ahead of it, whatever its tickets say.
+      if (td === pilot?.[1] || isBusy(td) || td.wait || td.onHold) continue;
       const done = await finishedBy(td, overviewOf, now);
       if (!done) continue;
       // Unticked on an earlier proposal: the user keeps it open in this state.

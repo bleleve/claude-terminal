@@ -10,9 +10,14 @@
  * when it runs next, once or repeating, what it will send, and Delete. Nothing
  * to switch there: a job always sends its prompt by itself.
  *
- * A sibling of ChatView like chat/pilotReports.js: reads the tab's `wait` and
- * `crons` (services/SessionWaits.js puts them there), owns its listeners and
- * its destroy().
+ * Above both, a hold (terminal/sessionHold.js): who put the session on hold,
+ * or whose answer it waits for, since when and why, and a way to that tab.
+ * Nothing to lift: the hold ends when a message reaches the session, which is
+ * what the session waits for, so writing to it is how the user lifts it.
+ *
+ * A sibling of ChatView like chat/pilotReports.js: reads the tab's `wait`,
+ * `crons` (services/SessionWaits.js puts them there) and `onHold`, owns its
+ * listeners and its destroy().
  */
 
 'use strict';
@@ -21,6 +26,17 @@ const { t } = require('../../../i18n');
 const { escapeHtml } = require('../../../utils');
 const S = require('../../../../shared/session-wait');
 const { CLOCK_ICON, HOURGLASS_ICON, REPEAT_ICON, waitDateLabel, openWaitDialog } = require('../terminal/sessionWait');
+const H = require('../terminal/sessionHold');
+
+/** "17:37" today, the date as well before that. */
+function sinceLabel(at, now = Date.now()) {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return '';
+  if (date.toDateString() === new Date(now).toDateString()) {
+    return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+  return waitDateLabel(at, { now });
+}
 
 /**
  * @param {Object} deps
@@ -63,6 +79,27 @@ function createWaitBanner({ hostEl, getTerminalId }) {
     </div>`;
   }
 
+  function holdHtml(held) {
+    const all = terminals().terminalsState.get().terminals;
+    const holder = H.holderOf(held, all);
+    const name = H.holderName(held, all);
+    const since = sinceLabel(held.at);
+    const by = since ? `<span class="chat-wait-by">${escapeHtml(t('sessionHold.since', { time: since }))}</span>` : '';
+    // The reason the pilot gave; without one, what ends the hold.
+    const line = held.reason || t('sessionHold.resumes');
+    const open = holder
+      ? `<div class="chat-wait-actions"><button class="chat-wait-btn" data-hold-action="open" title="${escapeHtml(t('sessionHold.openTitle', { name: name || '' }))}">${escapeHtml(t('sessionHold.open'))}</button></div>`
+      : '';
+    return `<div class="chat-wait-card chat-wait-card--hold" title="${escapeHtml(H.holdTitle(held, name))}">
+      <span class="chat-wait-icon">${H.PAUSE_ICON}</span>
+      <div class="chat-wait-body">
+        <div class="chat-wait-head">${escapeHtml(H.holdHead(held, name))}${by}</div>
+        <div class="chat-wait-reason">${escapeHtml(line)}</div>
+      </div>
+      ${open}
+    </div>`;
+  }
+
   function cronHtml(job) {
     const head = job.dueAt ? t('sessionCron.due') : t('sessionCron.next', { date: waitDateLabel(job.nextAt) });
     const kind = t(job.recurring ? 'sessionCron.repeats' : 'sessionCron.once');
@@ -83,15 +120,25 @@ function createWaitBanner({ hostEl, getTerminalId }) {
     const data = td();
     const wait = data?.wait || null;
     const crons = Array.isArray(data?.crons) ? data.crons : [];
-    const key = (wait ? `${wait.at}|${wait.dueAt || ''}|${wait.auto}|${wait.reason}|${wait.setBy}|${S.isDue(wait)}` : '')
+    const held = data?.onHold || null;
+    // The holder's name and whether its tab is still open are read live: a
+    // renamed or closed pilot changes the card without this tab changing.
+    const all = held ? terminals().terminalsState.get().terminals : null;
+    const key = (held ? `hold:${held.kind}|${held.at}|${held.reason}|${H.holderName(held, all)}|${!!H.holderOf(held, all)}|` : '')
+      + (wait ? `${wait.at}|${wait.dueAt || ''}|${wait.auto}|${wait.reason}|${wait.setBy}|${S.isDue(wait)}` : '')
       + crons.map((j) => `#${j.id}|${j.nextAt}|${j.dueAt || ''}`).join('');
     if (key === last) return;
     last = key;
-    hostEl.innerHTML = (wait ? html(wait) : '') + crons.map(cronHtml).join('');
-    hostEl.hidden = !wait && !crons.length;
+    hostEl.innerHTML = (held ? holdHtml(held) : '') + (wait ? html(wait) : '') + crons.map(cronHtml).join('');
+    hostEl.hidden = !held && !wait && !crons.length;
   }
 
   async function onClick(e) {
+    if (e.target.closest('[data-hold-action="open"]')) {
+      const holder = H.holderOf(td()?.onHold, terminals().terminalsState.get().terminals);
+      if (holder) require('../TerminalManager').revealTab(holder.id);
+      return;
+    }
     const cronBtn = e.target.closest('[data-cron-action="delete"]');
     if (cronBtn) {
       cronBtn.disabled = true;

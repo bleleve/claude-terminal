@@ -79,6 +79,16 @@
     "notifNoProject": "它的项目已不在 Claude Terminal 中：请从会话列表重新打开。",
     "late": "在应用关闭期间到期"
   },
+  "sessionHold": {
+    "hold": "已被 {name} 暂停",
+    "holdNoName": "已被另一个会话暂停",
+    "question": "等待 {name} 的答复",
+    "questionNoName": "等待其领航会话的答复",
+    "resumes": "收到下一条消息（来自领航会话或你）后继续。",
+    "since": "自 {time} 起",
+    "open": "查看",
+    "openTitle": "前往 {name}"
+  },
   "sessionCron": {
     "next": "下次发送 {date}",
     "due": "已到期：对话空闲时发送",

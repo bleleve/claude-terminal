@@ -79,6 +79,16 @@
     "notifNoProject": "Su proyecto ya no está en Claude Terminal: vuelve a abrirla desde la lista de sesiones.",
     "late": "llegó mientras la app estaba cerrada"
   },
+  "sessionHold": {
+    "hold": "Puesta en espera por {name}",
+    "holdNoName": "Puesta en espera por otra sesión",
+    "question": "Espera la respuesta de {name}",
+    "questionNoName": "Espera la respuesta de su piloto",
+    "resumes": "Se reanuda con el próximo mensaje que reciba, de su piloto o tuyo.",
+    "since": "desde {time}",
+    "open": "Ver",
+    "openTitle": "Ir a {name}"
+  },
   "sessionCron": {
     "next": "Próximo envío {date}",
     "due": "Pendiente: se envía cuando la conversación esté libre",
