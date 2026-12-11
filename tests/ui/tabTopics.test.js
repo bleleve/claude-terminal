@@ -595,6 +595,24 @@ describe('TerminalManager tab topics', () => {
       expect(await manager._restoreSessionTopic('t2', 'unknown')).toBe(false);
     });
 
+    test('the first close creates the store, though the bridge drops the error code', async () => {
+      const fsAsync = require('../../src/renderer/utils/fs-async');
+      const write = jest.spyOn(fsAsync, 'atomicWrite').mockResolvedValue();
+      manager._topicsCache = null;
+      manager._topicsUnreadable = false;
+      // What the preload hands the renderer for an absent file: the code is in
+      // the message only, never on the error.
+      const absent = new Error("ENOENT: no such file or directory, open 'session-topics.json'");
+      manager._fsp = { readFile: jest.fn().mockRejectedValue(absent) };
+      seedTab('t1', { mode: 'chat', claudeSessionId: 'sess-1', topic: { ...A, color: 'blue' } });
+      await manager._rememberSessionTopic(state.getTerminal('t1'));
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(write.mock.calls[0][1])['sess-1'].topic.id).toBe('a');
+      seedTab('t2', { mode: 'chat' });
+      expect(await manager._restoreSessionTopic('t2', 'sess-1')).toBe(true);
+      expect(state.getTerminal('t2').topic.id).toBe('a');
+    });
+
     test('an unreadable store is never written over', async () => {
       const fsAsync = require('../../src/renderer/utils/fs-async');
       const write = jest.spyOn(fsAsync, 'atomicWrite').mockResolvedValue();
