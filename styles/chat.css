@@ -2804,7 +2804,7 @@ hr.chat-plan-separator {
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 11.5px;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--text-secondary);
   overflow-x: auto;
   min-height: 60px;
@@ -5040,6 +5040,16 @@ hr.chat-plan-separator {
   background: rgba(34, 197, 94, 0.15);
 }
 
+/* session_wait_until: the grey and the hourglass of the wait it set, on the
+   tab and in the banner (chat/waitBanner.js), not a scheduled job's colour. */
+.chat-wait-until-card {
+  border-left: 3px solid var(--text-muted);
+}
+.chat-wait-until-card .chat-special-icon {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
 /* CronCreate */
 .chat-cron-card {
   background: linear-gradient(135deg, rgba(236, 72, 153, 0.05), transparent);
@@ -5321,7 +5331,7 @@ hr.chat-plan-separator {
 /* Git worktree the agent ran in (SDK 0.3.226+ Task result) */
 .chat-subagent-stats .sa-stat-branch .sa-stat-num {
   color: var(--info);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-weight: 500;
 }
 /* Model was swapped mid-run — modelsUsed carried more than one entry */
@@ -7527,7 +7537,7 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 .pilot-report-branch {
   color: var(--text-tertiary);
   font-size: var(--font-xs);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 /* Handed to Claude here, waiting for the open prompt to be answered. */
@@ -7728,6 +7738,31 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 .chat-wait-btn:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* The jobs the conversation scheduled, one row each, under its wait. In the
+   accent, with a clock: a job acts on its own, where the grey wait above it,
+   with its hourglass, sits idle until someone resumes it. */
+.chat-wait-card + .chat-wait-card {
+  margin-top: 4px;
+}
+
+.chat-wait-card--cron {
+  border-left-color: var(--accent);
+}
+
+.chat-wait-card--cron .chat-wait-icon {
+  color: var(--accent);
+}
+
+.chat-wait-cron {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-2xs);
 }
 
 /* ── The Autopilot in a session (chat/autopilotSession.js) ─────────────────── */
