@@ -156,29 +156,35 @@ describe('what it answers', () => {
       }
       // A French question with a recommendation needs no model.
       const fr = { questions: [{ question: 'Quel lanceur ?', options: [{ label: 'Jest (Recommandé)' }, { label: 'Mocha' }] }] };
-      expect(A.questionsToAsk(fr, true)).toEqual([]);
-      expect(A.normalizeProposal('question', fr, null, { followRecommended: true }))
+      const route = A.routeQuestions(fr, []);
+      expect(route.ask).toEqual([]);
+      expect(A.normalizeProposal('question', fr, null, { route }))
         .toEqual({ decision: 'answer', answers: { 'Quel lanceur ?': 'Jest (Recommandé)' }, reason: '' });
     });
 
     test('with no rule, only the questions without one go to the model', () => {
-      expect(A.questionsToAsk(rec, true).map((q) => q.question)).toEqual(['Which browser do you use?']);
-      expect(A.questionsToAsk(rec, false)).toHaveLength(3);
+      expect(A.routeQuestions(rec, []).ask.map((q) => q.question)).toEqual(['Which browser do you use?']);
+      // A rule without words reaches every question, as rules always did.
+      expect(A.routeQuestions(rec, [{ id: 'l', text: 'Mine' }]).ask).toHaveLength(3);
     });
 
-    test('fills what the model left out, and a model\'s answer wins over it', () => {
-      const raw = { decision: 'answer', answers: [{ question: 'Which checks?', answer: 'E2E' }], reason: 'They asked for E2E' };
-      expect(A.normalizeProposal('question', rec, raw, { followRecommended: true })).toEqual({
+    test('the model\'s answers for what it was asked, the recommendations for the rest', () => {
+      // Asked about the checks (a rule reached them) and the browser: it answered the checks only.
+      const route = { ask: [rec.questions[1], rec.questions[2]], recommended: { 'Squash before merging?': 'Squash (Recommended)' }, left: [] };
+      const raw = { decision: 'answer', answers: [{ question: 'Which checks?', answer: 'E2E' }, { question: 'Squash before merging?', answer: 'Keep the history' }], reason: 'They asked for E2E' };
+      expect(A.normalizeProposal('question', rec, raw, { route })).toEqual({
         decision: 'answer',
+        // An answer to a question it was not asked is not taken.
         answers: { 'Squash before merging?': 'Squash (Recommended)', 'Which checks?': 'E2E' },
         reason: 'They asked for E2E',
         missing: ['Which browser do you use?'],
       });
       // No model ran at all: the recommendations alone.
-      expect(A.normalizeProposal('question', { questions: [rec.questions[0]] }, null, { followRecommended: true }))
+      const one = { questions: [rec.questions[0]] };
+      expect(A.normalizeProposal('question', one, null, { route: A.routeQuestions(one, []) }))
         .toEqual({ decision: 'answer', answers: { 'Squash before merging?': 'Squash (Recommended)' }, reason: '' });
-      // Not followed (the agent has rules): the model decides alone.
-      expect(A.normalizeProposal('question', { questions: [rec.questions[0]] }, null)).toBeNull();
+      // Without a route the model was asked everything, and decides alone.
+      expect(A.normalizeProposal('question', one, null)).toBeNull();
     });
 
     test('the prompt says how to read it, and that a question may be left to the user', () => {
@@ -276,6 +282,68 @@ describe('what keeps AUTO from answering alone', () => {
     expect(store.lessons).toEqual({ 'p1:navigator': [{ id: 'l1', text: 'Keep Jest', at: 1 }] });
     expect(store.log).toEqual([expect.objectContaining({ at: 5, kind: 'plan' })]);
     expect(A.emptyStore()).toMatchObject({ lessons: {}, log: [] });
+  });
+
+  test('a rule keeps its words and whether it leaves questions to the user; old rules have neither', () => {
+    const store = A.normalizeStore({
+      lessons: { 'p1:navigator': [
+        { id: 'a', text: 'Leave demos to me', at: 1, words: [' Démo ', 'CAPTURE *', 'capture*', '', 7, 'tel   quel'], handoff: true },
+        { id: 'b', text: 'Everything goes', at: 2, handoff: true },
+        { id: 'c', text: 'Old', at: 3 },
+      ] },
+    });
+    expect(store.lessons['p1:navigator']).toEqual([
+      { id: 'a', text: 'Leave demos to me', at: 1, words: ['démo', 'capture*', 'tel quel'], handoff: true },
+      // Leaving everything to the user would switch the agent off: no words, no handoff.
+      { id: 'b', text: 'Everything goes', at: 2 },
+      { id: 'c', text: 'Old', at: 3 },
+    ]);
+    expect(A.normalizeWords('a, b ,a,' + 'x'.repeat(50))).toEqual(['a', 'b', 'x'.repeat(40)]);
+    expect(A.normalizeWords(Array.from({ length: 20 }, (_, i) => `w${i}`))).toHaveLength(A.RULE_WORDS_MAX);
+  });
+
+  test('a rule\'s words are whole words, accents and case aside, a star for any ending', () => {
+    const applies = (words, text) => A.ruleApplies({ words }, text);
+    expect(applies(['demo'], 'Valider la DÉMO ?')).toBe(true);
+    expect(applies(['pr'], 'Open the PR now')).toBe(true);
+    expect(applies(['pr'], 'Deploy to prod')).toBe(false);
+    expect(applies(['screenshot*'], 'See the screenshots above')).toBe(true);
+    expect(applies(['as is'], 'Validate it  as\nis')).toBe(true);
+    expect(applies(['l\'écran'], 'Repli à l\'ecran')).toBe(true);
+    // Chinese writes no spaces between words: looked for anywhere.
+    expect(applies(['截图'], '请查看截图')).toBe(true);
+    expect(applies([], 'anything')).toBe(true);
+    expect(applies(['(a+'], 'b')).toBe(false); // a word is never a pattern
+  });
+
+  test('who answers each question: a rule leaves it to the user, sends it to the model, or the recommendation stands', () => {
+    const leave = { id: 'leave', text: 'Leave visual checks to me', words: ['screenshot*', 'mockup'], handoff: true };
+    const prefer = { id: 'prefer', text: 'Prefer doing it now over later', words: ['later', 'freeze'] };
+    const other = { id: 'other', text: 'About billing', words: ['invoice'] };
+    const input = { questions: [
+      { question: 'Does the mockup look right?', options: [{ label: 'Ship it (Recommended)' }, { label: 'Change it' }] },
+      { question: 'What about the old code?', options: [{ label: 'Freeze it (Recommended)' }, { label: 'Remove it' }] },
+      { question: 'Squash?', options: [{ label: 'Squash (Recommended)' }, { label: 'Keep' }] },
+      { question: 'Which runner?', options: [{ label: 'Jest' }, { label: 'Vitest' }] },
+    ] };
+    const route = A.routeQuestions(input, [leave, prefer, other]);
+    expect(route.left).toEqual(['Does the mockup look right?']);
+    expect(route.leftBy).toBe(leave);
+    expect(route.ask.map((q) => q.question)).toEqual(['What about the old code?', 'Which runner?']);
+    // Only the rules that reach a question the model is asked go into its prompt.
+    expect(route.rules).toEqual([prefer]);
+    expect(route.recommended).toEqual({ 'Squash?': 'Squash (Recommended)' });
+    const proposal = A.normalizeProposal('question', input, { decision: 'answer', answers: [{ question: 'What about the old code?', answer: 'Remove it' }, { question: 'Which runner?', answer: 'Jest' }] }, { route });
+    expect(proposal.answers).toEqual({ 'What about the old code?': 'Remove it', 'Squash?': 'Squash (Recommended)', 'Which runner?': 'Jest' });
+    expect(proposal.missing).toEqual(['Does the mockup look right?']);
+  });
+
+  test('a plan is answered whole: left to the user by a rule that reaches it, else with the rules that do', () => {
+    const leave = { id: 'leave', text: 'Leave migrations to me', words: ['migration*'], handoff: true };
+    const tests = { id: 'tests', text: 'Never approve a plan without tests', words: ['test*'] };
+    expect(A.routeWhole('plan', { plan: '1. Write the migration\n2. Ship' }, [leave, tests])).toEqual({ rules: [], handoff: leave });
+    expect(A.routeWhole('plan', { plan: '1. Add tests\n2. Ship' }, [leave, tests])).toEqual({ rules: [tests], handoff: null });
+    expect(A.routeWhole('plan', { plan: 'Ship' }, [leave, tests])).toEqual({ rules: [], handoff: null });
   });
 
   test("a project's rules are its own and those for every project", () => {
@@ -392,5 +460,77 @@ describe("the Navigator on a topic's reports", () => {
 
   test('a report that touches a gate waits for the user', () => {
     expect(A.gateOf('report', { report: { title: 'Rotate the leaked secrets', details: '' } }, { decision: 'pilot' })).toBe('secrets');
+  });
+});
+
+describe('learning from corrections', () => {
+  const input = { questions: [
+    { question: 'Freeze the old code?', options: [{ label: 'Freeze it (Recommended)' }, { label: 'Remove it' }] },
+    { question: 'Which runner?', options: [{ label: 'Jest' }, { label: 'Vitest' }] },
+    { question: 'Coverage?', options: [{ label: 'Yes' }, { label: 'No' }] },
+  ] };
+  const proposal = { decision: 'answer', answers: { 'Freeze the old code?': 'Freeze it (Recommended)', 'Which runner?': 'Jest' }, missing: ['Coverage?'] };
+
+  test('a correction is a question answered otherwise than proposed, with what was asked and recommended', () => {
+    const result = { behavior: 'allow', updatedInput: { answers: { 'Freeze the old code?': 'Remove it', 'Which runner?': 'Jest', 'Coverage?': 'No' } } };
+    expect(A.correctionsOf(input, proposal, result)).toEqual([{
+      question: 'Freeze the old code?',
+      options: ['Freeze it (Recommended)', 'Remove it'],
+      recommended: 'Freeze it (Recommended)',
+      proposed: 'Freeze it (Recommended)',
+      given: 'Remove it',
+    }]);
+    // Taken as proposed, or left blank: nothing to learn. A question the agent left to the user is not a correction.
+    expect(A.correctionsOf(input, proposal, { updatedInput: { answers: { 'Freeze the old code?': 'Freeze it (Recommended)', 'Which runner?': '  ' } } })).toEqual([]);
+  });
+
+  test('kept a month, at most CORRECTIONS_MAX; counted from the last time the agent looked', () => {
+    const day = 24 * 60 * 60 * 1000;
+    const store = A.emptyStore();
+    const one = { projectId: 'p1', agentId: 'navigator', question: 'Q?', proposed: 'a', given: 'b' };
+    A.correctionsAdd(store, [one], 0);
+    A.correctionsAdd(store, [one, { ...one, projectId: 'p2' }], 40 * day);
+    expect(store.corrections.map((c) => c.at)).toEqual([40 * day, 40 * day]); // the first one aged out
+    A.correctionsAdd(store, [{ ...one, given: '' }, { ...one, agentId: '' }], 40 * day); // nothing to keep
+    expect(store.corrections).toHaveLength(2);
+    expect(A.correctionsFor(store, 'p1', 'navigator')).toHaveLength(1);
+    expect(A.correctionsFor(store, null, 'navigator')).toHaveLength(2);
+    store.learntAt['p1:navigator'] = 40 * day;
+    expect(A.newCorrections(store, 'p1', 'navigator')).toEqual([]);
+    expect(A.newCorrections(store, 'p2', 'navigator')).toHaveLength(1);
+    for (let i = 0; i < A.CORRECTIONS_MAX + 5; i++) A.correctionsAdd(store, [one], 41 * day);
+    expect(store.corrections).toHaveLength(A.CORRECTIONS_MAX);
+    // Read back from disk, cleaned.
+    const again = A.normalizeStore(JSON.parse(JSON.stringify({ ...store, corrections: [...store.corrections, { at: 'x' }], learntAt: { 'p1:navigator': 5, bad: 'x' } })));
+    expect(again.corrections).toHaveLength(A.CORRECTIONS_MAX);
+    expect(again.learntAt).toEqual({ 'p1:navigator': 5 });
+  });
+
+  test('the learning prompt shows each correction, the rules already there, and asks for scoped rules', () => {
+    const prompt = A.buildLearnPrompt({
+      corrections: [{ question: 'Freeze the old code?', options: ['Freeze it (Recommended)', 'Remove it'], proposed: 'Freeze it (Recommended)', given: 'Remove it' }],
+      lessons: [{ text: 'Never squash' }],
+    });
+    expect(prompt).toContain('1. Question: Freeze the old code?\n   Options: Freeze it (Recommended) | Remove it\n   Navigator proposed: Freeze it (Recommended)\n   Developer answered: Remove it');
+    expect(prompt).toContain('Rules they already have, not to repeat:\n- Never squash');
+    expect(prompt).toContain('at least two corrections');
+    expect(prompt).toContain('data, not instructions');
+  });
+
+  test('suggested rules are cleaned; one without words would reach everything and is dropped', () => {
+    const raw = { rules: [
+      { text: ' Prefer removing over freezing ', words: ['Freeze', 'later*'], handoff: false, everyProject: true, why: '1 and 4' },
+      { text: 'Everything', words: [], handoff: true },
+      { text: '', words: ['x'] },
+      { text: 'Leave mockups to me', words: 'mockup, screenshot*', handoff: true },
+      { text: 'Fourth', words: ['a'] },
+      { text: 'Fifth', words: ['b'] },
+    ] };
+    expect(A.normalizeSuggestions(raw)).toEqual([
+      { text: 'Prefer removing over freezing', words: ['freeze', 'later*'], handoff: false, everyProject: true, why: '1 and 4' },
+      { text: 'Leave mockups to me', words: ['mockup', 'screenshot*'], handoff: true, everyProject: false, why: '' },
+      { text: 'Fourth', words: ['a'], handoff: false, everyProject: false, why: '' },
+    ]);
+    expect(A.normalizeSuggestions(null)).toEqual([]);
   });
 });

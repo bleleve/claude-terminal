@@ -136,10 +136,11 @@ function suggestionHtml(p) {
     return `<div class="autopilot-suggestion" data-status="inherited">${face}<span class="autopilot-text">${escapeHtml(t('autopilot.mechanic.inherited', { agent: agentLabel(p), checks: (inh.checks || []).join(', '), base: inh.base || 'main' }))}</span></div>`;
   }
   if (p.status === 'abstained' || p.status === 'failed') {
-    const key = p.status === 'failed' ? 'autopilot.proposal.failed' : 'autopilot.proposal.abstained';
+    // A rule of the user's left it to them: said with the rule, so it reads as obeyed, not as a gap.
+    const key = p.status === 'failed' ? 'autopilot.proposal.failed' : p.rule ? 'autopilot.proposal.leftByRule' : 'autopilot.proposal.abstained';
     // Why: the failure, or what the agent said when it abstained.
     const why = p.error || p.reason || '';
-    return `<div class="autopilot-suggestion" data-status="${p.status}"${why ? ` title="${escapeHtml(why)}"` : ''}>${face}<span class="autopilot-text">${escapeHtml(t(key, { agent: agentLabel(p) }))}</span></div>`;
+    return `<div class="autopilot-suggestion" data-status="${p.status}"${why ? ` title="${escapeHtml(why)}"` : ''}>${face}<span class="autopilot-text">${escapeHtml(t(key, { agent: agentLabel(p), rule: p.rule || '' }))}</span></div>`;
   }
   if (p.status !== 'ready') return '';
   const held = heldText(p);

@@ -203,13 +203,18 @@ class AutopilotService {
 
   async _propose(p, agent, session) {
     const lessons = A.lessonsFor(this.store, p.projectId, agent.id);
-    // A question the session marks "(Recommended)" takes that answer while the
-    // agent has no rule: the model runs only for the others, or not at all.
-    const followRecommended = p.kind === 'question' && !lessons.length;
-    const asked = p.kind === 'question' ? A.questionsToAsk(p.input, followRecommended) : null;
+    // The model runs only where a rule of the user's may change the answer: a
+    // question the session marks "(Recommended)" takes that answer unless a
+    // rule's words reach it, and a "leave it to me" rule keeps what it reaches
+    // for the user, with no model at all (shared/autopilot.js routeQuestions).
+    const route = p.kind === 'question' ? A.routeQuestions(p.input, lessons) : null;
+    const whole = route ? null : A.routeWhole(p.kind, p.input, lessons);
+    const asked = route ? route.ask : null;
+    const rules = route ? route.rules : whole.rules;
+    const leftBy = route ? route.leftBy : whole.handoff;
 
     let raw = null;
-    if (!asked || asked.length) {
+    if (asked ? asked.length : !whole.handoff) {
       let history = [];
       try {
         if (session.cwd && session.cliSessionId) {
@@ -221,7 +226,7 @@ class AutopilotService {
         const { instructions, model } = this.resolveAgent(agent);
         raw = await this.chat.runSinglePrompt({
           cwd: session.cwd,
-          prompt: A.buildPrompt({ agent: { ...agent, instructions }, kind: p.kind, input: asked ? { ...p.input, questions: asked } : p.input, history, lessons }),
+          prompt: A.buildPrompt({ agent: { ...agent, instructions }, kind: p.kind, input: asked ? { ...p.input, questions: asked } : p.input, history, lessons: rules }),
           model,
           maxTurns: MAX_TURNS,
           accountId: session.accountId || null,
@@ -236,11 +241,13 @@ class AutopilotService {
     // Answered (or gone) while the agent thought: nothing left to propose.
     if (this.proposals.get(p.requestId) !== p) return;
     if (p.status !== 'failed') {
-      const proposal = A.normalizeProposal(p.kind, p.input, raw, { followRecommended });
+      const proposal = A.normalizeProposal(p.kind, p.input, raw, { route });
       if (!proposal) {
         p.status = 'abstained';
-        // Why, for the card: "no answer" alone reads like a fault.
+        // Why, for the card: "no answer" alone reads like a fault. A rule
+        // that left it to the user says so by itself.
         if (typeof raw?.reason === 'string' && raw.reason.trim()) p.reason = raw.reason.trim().slice(0, 600);
+        if (leftBy) p.rule = leftBy.text;
       } else {
         p.proposal = proposal;
         p.status = 'ready';
@@ -351,10 +358,57 @@ class AutopilotService {
       A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), outcome);
       // Answered on the card by the user, the session got nothing from the agent.
       this._journal(p, outcome, p.appliedBy === 'confirm' ? 'confirm' : 'user');
+      if (outcome === 'changed' && p.kind === 'question') this._learnFrom(p, result);
       this._changed();
     }
     // Who answered stays on the session's card once the prompt is gone.
     this._send('autopilot-proposal-cleared', { requestId, applied: p.appliedBy ? publicProposal(p) : null });
+  }
+
+  /**
+   * Keep what the user answered instead of the proposal, for the agent to
+   * learn rules from, and offer to learn every LEARN_EVERY new ones in a
+   * project (the renderer's toast, `autopilot-learn`).
+   */
+  _learnFrom(p, result) {
+    const entries = A.correctionsOf(p.input, p.proposal, result).map((c) => ({ ...c, projectId: p.projectId, agentId: p.agentId }));
+    if (!entries.length) return;
+    A.correctionsAdd(this.store, entries);
+    const fresh = A.newCorrections(this.store, p.projectId, p.agentId).length;
+    if (Math.floor(fresh / A.LEARN_EVERY) > Math.floor((fresh - entries.length) / A.LEARN_EVERY)) {
+      this._send('autopilot-learn', { projectId: p.projectId, agentId: p.agentId, template: p.template, agentName: p.agentName, count: fresh });
+    }
+  }
+
+  /**
+   * Read an agent's latest corrections in a project (in every project with
+   * none) and suggest a few rules, each scoped by its words, for the user to
+   * accept, edit or drop: nothing is added here. One call, with no
+   * transcript and no tool, run from the app's data folder so no project's
+   * CLAUDE.md is read either.
+   * @returns {Promise<{ success: boolean, rules?: Array, read?: number, error?: string }>}
+   */
+  async suggestLessons({ projectId = null, agentId } = {}) {
+    const corrections = A.correctionsFor(this.store, projectId, agentId).slice(-A.LEARN_READS);
+    if (!corrections.length) return { success: false, error: 'No corrections to learn from yet' };
+    const agent = projectId ? A.agentIn(this.store, projectId, agentId) : this.store.defaults.agents.find((a) => a.id === agentId);
+    if (!agent || A.isRule(agent)) return { success: false, error: 'This agent follows a rule of the app and learns nothing' };
+    let model = A.AGENT_DEFAULT_MODEL;
+    try { model = this.resolveAgent(agent).model; } catch (e) { /* its file is gone: the default model still reads corrections */ }
+    const lessons = projectId ? A.lessonsFor(this.store, projectId, agentId)
+      : Object.entries(this.store.lessons).filter(([key]) => key.endsWith(`:${agentId}`)).flatMap(([, list]) => list);
+    const raw = await this.chat.runSinglePrompt({
+      cwd: path.dirname(this._file),
+      prompt: A.buildLearnPrompt({ corrections, lessons }),
+      model,
+      maxTurns: MAX_TURNS,
+      disallowedTools: MUTATING_TOOLS,
+      outputFormat: { type: 'json_schema', schema: A.LEARN_SCHEMA },
+    });
+    // Looked at: the offer counts again from here, whatever the user keeps.
+    this.store.learntAt[A.statsKey(projectId || A.EVERY_PROJECT, agentId)] = Date.now();
+    this._changed();
+    return { success: true, rules: A.normalizeSuggestions(raw), read: corrections.length };
   }
 
   // ── The user on a proposal ─────────────────────────────────────────────────
@@ -532,11 +586,12 @@ class AutopilotService {
    * A rule the agent follows from now on, usually written after a dismissed
    * proposal. `projectId` null keeps it for every project.
    */
-  addLesson({ projectId = null, agentId, text }) {
+  addLesson({ projectId = null, agentId, text, words = [], handoff = false }) {
     const clean = String(text || '').trim().slice(0, A.LESSON_MAX);
     if (!clean || !agentId) return { success: false, error: 'A rule needs some text' };
     const key = A.statsKey(projectId || A.EVERY_PROJECT, agentId);
-    const lesson = { id: `l-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, text: clean, at: Date.now() };
+    const lesson = A.normalizeLesson({ id: `l-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, text: clean, at: Date.now(), words, handoff });
+    if (handoff && !lesson.handoff) return { success: false, error: 'A rule that leaves questions to you needs words saying which' };
     this.store.lessons[key] = [...(this.store.lessons[key] || []), lesson].slice(-A.LESSONS_MAX);
     this._changed();
     return { success: true, lesson };
@@ -618,6 +673,7 @@ function publicProposal(p) {
     appliedBy: p.appliedBy || null,
     error: p.error || null,
     reason: p.reason || null,
+    rule: p.rule || null,
     at: p.at,
   };
 }

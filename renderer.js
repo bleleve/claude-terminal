@@ -619,6 +619,7 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
   require('./src/renderer/services/dashboard/waitLog').start();
   // The Autopilot's packs and proposals, mirrored from main.
   require('./src/renderer/state/autopilot.state').initAutopilot();
+  require('./src/renderer/ui/components/AutopilotLessons').wireLearnOffers();
   // The crew watches topics and pull requests from boot, whatever the screen.
   require('./src/renderer/services/AutopilotCrew').start({ notify: showNotification });
   // A ticket session's reports to its pilot, and main's questions about who is whose.
