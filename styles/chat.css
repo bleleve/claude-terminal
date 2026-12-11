@@ -516,8 +516,41 @@ mark.chat-search-hit.current {
   --relayed-color: var(--warning);
 }
 
-.chat-relayed-report[data-kind="message"] {
+.chat-relayed-report[data-kind="message"],
+.chat-relayed-report[data-kind="sent"] {
   --relayed-color: var(--info);
+}
+
+.chat-relayed-report[data-failed="true"] {
+  --relayed-color: var(--danger);
+}
+
+/* Sent from this session (tab_send): its tool card gives up its own frame,
+   so the message reads like the one the other tab receives. */
+.chat-tool-card.chat-tool-card--custom:has(> .chat-relayed-report[data-kind="sent"]) {
+  display: block;
+  max-width: 85%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* The card is as wide as what it holds: a percentage of it would take 85%
+   of the line from itself, so the card holds the limit instead. */
+.chat-tool-card > .chat-relayed-report[data-kind="sent"] {
+  max-width: 100%;
+}
+
+/* Open, the first line is the start of the text right below it. */
+.chat-relayed-report[data-kind="sent"][open] .chat-relayed-title {
+  display: none;
+}
+
+.chat-relayed-error {
+  margin-top: 4px;
+  color: var(--danger);
+  font-size: var(--font-xs);
 }
 
 /* The line: an arrow going in, who sent it, its title, and a chevron on the
@@ -583,7 +616,14 @@ mark.chat-search-hit.current {
 }
 
 .chat-relayed-from {
+  flex: none;
+  max-width: 40%;
   color: var(--text-muted);
+}
+
+/* Short of room, the text gives way before the name of who it is from or to. */
+.chat-relayed-title {
+  flex: 0 1 auto;
 }
 
 .chat-relayed-title {

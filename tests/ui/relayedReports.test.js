@@ -1,4 +1,4 @@
-const { formatReport, formatMessage, parseRelayed, promptText, relayedHtml } = require('../../src/renderer/ui/components/chat/relayedReports');
+const { formatReport, formatMessage, parseRelayed, promptText, relayedHtml, sentToName } = require('../../src/renderer/ui/components/chat/relayedReports');
 
 const deps = {
   escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
@@ -75,6 +75,13 @@ describe('relayedReports', () => {
     host.innerHTML = relayedHtml(parseRelayed(formatMessage({ text: 'Done here' })), deps);
     expect(host.querySelector('.chat-relayed-kind').textContent).toBe('pilotReports.relayed.session');
     expect(host.querySelector('.chat-relayed-from')).toBeNull();
+  });
+
+  test('the tab a message went to is read back from tab_send\'s answer', () => {
+    expect(sentToName('Sent to tab t-3 (chat): "Export -> CSV".')).toBe('Export -> CSV');
+    expect(sentToName('Sent to tab t-3 (chat): "a \\"quoted\\" name". It shows as on hold until your next message, or the user\'s, reaches it.')).toBe('a "quoted" name');
+    expect(sentToName('Sent to tab t-3 (chat).')).toBe('');
+    expect(sentToName('Tab not found: t-3.')).toBe('');
   });
 
   test('folded to one line per report, closed, its text escaped', () => {

@@ -5807,7 +5807,10 @@
       "report": "Travail trouvé",
       "pr": "2e PR refusée",
       "pilot": "Pilote",
-      "session": "Session"
+      "session": "Session",
+      "to": "À",
+      "notSent": "Non envoyé",
+      "otherTab": "un autre onglet"
     },
     "show": "Voir",
     "head": "Remonté par {session}, hors de son ticket. Que fait la pilote ?",

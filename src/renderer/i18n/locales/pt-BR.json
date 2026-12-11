@@ -5807,7 +5807,10 @@
       "report": "Trabalho encontrado",
       "pr": "Segundo PR recusado",
       "pilot": "Piloto",
-      "session": "Sessão"
+      "session": "Sessão",
+      "to": "Para",
+      "notSent": "Não enviado",
+      "otherTab": "outra aba"
     },
     "show": "Ver",
     "head": "De {session}, fora do seu ticket. O que o piloto faz com isso?",

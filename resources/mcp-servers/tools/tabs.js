@@ -415,8 +415,11 @@ async function handle(name, args) {
         ...(typeof args.callerTabId === 'string' && args.callerTabId ? { callerTabId: args.callerTabId } : {}),
       });
       const resp = await awaitResponse(requestId);
-      if (resp.ok && resp.held) return ok(`Sent to tab ${args.tabId} (${resp.mode || 'tab'}). It shows as on hold until your next message, or the user's, reaches it.`);
-      if (resp.ok) return ok(`Sent to tab ${args.tabId} (${resp.mode || 'tab'}).`);
+      // Named, so the sender's chat can say to whom even once the tab has closed
+      // (chat/relayedReports.js sentToName).
+      const sentTo = `Sent to tab ${args.tabId} (${resp.mode || 'tab'})${tab.title ? `: ${JSON.stringify(String(tab.title))}` : ''}`;
+      if (resp.ok && resp.held) return ok(`${sentTo}. It shows as on hold until your next message, or the user's, reaches it.`);
+      if (resp.ok) return ok(`${sentTo}.`);
       // Refused on purpose (a finished session): the app's sentence says why and what instead.
       if (resp.refused) return fail(resp.error);
       return fail(`Failed to send: ${resp.error || 'unknown error'}`);

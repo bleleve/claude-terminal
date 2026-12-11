@@ -171,7 +171,8 @@ describe('tab_send right after terminal_create', () => {
     // As PilotGuard stamps a chat session's call: the agent's own tab.
     const res = await tabs.handle('tab_send', { tabId, content: 'Run the nightly evals', callerTabId: 'tab-own' });
 
-    expect(res.content[0].text).toBe(`Sent to tab ${tabId} (chat).`);
+    // Named, so the sender's chat can say to whom once the tab has closed.
+    expect(res.content[0].text).toBe(`Sent to tab ${tabId} (chat): "demo".`);
     // Framed as the calling session's message (features/mcpTabSend.js).
     expect(sent).toEqual([{ tabId, content: '<session-message sender="session" from="demo" tab="tab-own">\nRun the nightly evals\n</session-message>', opts: { background: true } }]);
   }, 15000);

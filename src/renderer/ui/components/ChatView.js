@@ -5148,9 +5148,11 @@ class ChatView extends BaseComponent {
   function appendToolCard(toolName, detail) {
     const truncated = detail && detail.length > 80 ? '...' + detail.slice(-77) : (detail || '');
     const last = messagesEl.lastElementChild;
+    // A message to another session is a message of its own, never one of "×3".
+    const groupable = !/__tab_send$/.test(toolName || '');
 
     // Add to existing group for same tool
-    if (last?.classList.contains('chat-tool-group') && last.dataset.toolName === toolName) {
+    if (groupable && last?.classList.contains('chat-tool-group') && last.dataset.toolName === toolName) {
       const card = _makeToolCard(toolName, truncated);
       last.querySelector('.chat-tool-group-items').appendChild(card);
       _updateGroupBadge(last);
@@ -5159,7 +5161,7 @@ class ChatView extends BaseComponent {
     }
 
     // Convert previous lone card + new card into a group
-    if (last?.classList.contains('chat-tool-card') &&
+    if (groupable && last?.classList.contains('chat-tool-card') &&
         !last.classList.contains('history') &&
         last.dataset.toolName === toolName) {
       const group = _makeToolGroup(toolName);
@@ -10408,6 +10410,22 @@ class ChatView extends BaseComponent {
             el.querySelector('.chat-subagent-header').addEventListener('click', () => {
               el.classList.toggle('expanded');
             });
+            fragment.appendChild(el);
+            continue;
+          }
+
+          // A message this session sent another (tab_send): drawn as the
+          // message it was, as it is live, named from the tool's answer since
+          // the tab may have closed since.
+          const sentHtml = /__tab_send$/.test(msg.toolName || '')
+            ? renderToolResultHtml(msg.toolName, toolResults.get(msg.toolUseId) || '', msg.toolInput || {})
+            : null;
+          if (sentHtml) {
+            const el = document.createElement('div');
+            el.className = 'chat-tool-card chat-tool-card--custom history';
+            el.dataset.toolName = msg.toolName;
+            if (msg.toolUseId) el.dataset.toolUseId = msg.toolUseId;
+            el.innerHTML = sentHtml;
             fragment.appendChild(el);
             continue;
           }

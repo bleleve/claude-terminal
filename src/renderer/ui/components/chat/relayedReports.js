@@ -34,6 +34,10 @@
  * and the chat draws it apart from the user's prompts, open: it is the
  * instruction, short by rule, and a brief is read in full. A message is
  * never folded the way a report is.
+ *
+ * In the session that sends it, the same message is drawn in the same frame
+ * with an arrow going out (sentHtml), folded to one line, in place of the
+ * tool card its tab_send would otherwise be.
  */
 
 'use strict';
@@ -142,6 +146,8 @@ const svg = (paths, cls) => `<svg class="${cls}" viewBox="0 0 24 24" width="13" 
 const INCOMING_ICON = svg('<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>', 'chat-relayed-icon');
 /** Points left when folded, down when open. */
 const CHEVRON = svg('<path d="m15 18-6-6 6-6"/>', 'chat-relayed-chevron');
+/** An arrow going out: this session sent it to another. */
+const OUTGOING_ICON = svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>', 'chat-relayed-icon');
 
 /**
  * One folded line per report, its body rendered once opened; a message open,
@@ -163,4 +169,39 @@ function relayedHtml(reports, { escapeHtml, renderMarkdown, t }) {
   }).join('');
 }
 
-module.exports = { formatReport, formatMessage, parseRelayed, promptText, relayedHtml };
+/**
+ * The receiving tab's name, as tab_send's answer gives it
+ * (`Sent to tab <id> (chat): "ENG-12 Split the export".`), so a replay names
+ * a tab that has closed since.
+ * @param {string} output
+ * @returns {string}
+ */
+function sentToName(output) {
+  const m = /^Sent to tab \S+ \([^)]*\): ("(?:[^"\\]|\\.)*")/.exec(String(output || '').trim());
+  if (!m) return '';
+  try { return JSON.parse(m[1]); } catch (e) { return ''; }
+}
+
+/**
+ * What this session sent another (its tab_send), in the sending session's
+ * chat: the same frame as what comes in, with an arrow going out, folded to
+ * one line (to whom, how it starts), the text once opened. In place of a
+ * "Tab Send" tool card that said neither. `error`: what tab_send answered
+ * when the message did not go.
+ * @param {{ to?: string, text?: string, error?: string }} sent
+ */
+function sentHtml({ to = '', text = '', error = '' }, { escapeHtml, renderMarkdown, t }) {
+  const body = String(text || '').trim();
+  const first = (body.split('\n').find((l) => l.trim()) || '').replace(/[`*_#>]/g, '').trim();
+  return `<details class="chat-relayed-report" data-kind="sent"${error ? ' data-failed="true"' : ''}><summary>`
+    + OUTGOING_ICON
+    + `<span class="chat-relayed-kind">${escapeHtml(t(error ? 'pilotReports.relayed.notSent' : 'pilotReports.relayed.to'))}</span>`
+    + `<span class="chat-relayed-from">${escapeHtml(to || t('pilotReports.relayed.otherTab'))}</span>`
+    + (first ? `<span class="chat-relayed-title">${escapeHtml(first)}</span>` : '')
+    + CHEVRON
+    + `</summary><div class="chat-msg-content">${renderMarkdown(body)}</div>`
+    + (error ? `<div class="chat-relayed-error">${escapeHtml(error)}</div>` : '')
+    + '</details>';
+}
+
+module.exports = { formatReport, formatMessage, parseRelayed, promptText, relayedHtml, sentHtml, sentToName };
