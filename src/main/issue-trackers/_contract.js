@@ -37,6 +37,9 @@
  * @property {(input: { title: string, description: string|null, containerId: string|null }) => Promise<object>} [createIssue]
  *           required when write has create; resolves to the new issue. With no containerId the
  *           adapter picks the only container there is, or rejects: it never guesses between several
+ * @property {(keys: string[]) => Promise<Array<{ key: string, pullRequests: Array<{ url: string, state: 'open'|'draft'|'merged'|'closed'|null }> }>>} [pullRequests]
+ *           optional: the pull requests attached to those of `keys` still in progress (neither done nor
+ *           canceled), as the tracker's code-host integration recorded them; null state when it does not say
  *
  * @typedef {object} TrackerRefs         pure functions, no network
  * @property {(text: string, knownKeys: string[]) => string[]} fromText

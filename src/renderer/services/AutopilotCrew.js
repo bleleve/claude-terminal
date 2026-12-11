@@ -568,9 +568,45 @@ function mechanicWaits(url) {
   return (url && _mechanicWaiting.get(url)) || null;
 }
 
+/** Sources of a ticket link that make the ticket the session's own task, not one of those it planned. */
+const OWN_TICKET_SOURCES = ['start', 'manual', 'branch', 'pr'];
+
+/**
+ * How closely a session holds a pull request, lowest first: it opened it or
+ * carries its branch, then it was started from (or given) the ticket the
+ * pull request is attached to, then the ticket is otherwise linked to it
+ * (one it created and handed on, say). A topic's pilot comes after the
+ * other sessions at each step: it plans the work, its sessions do it.
+ */
+function claimRank(row, td) {
+  const via = row.viaTicket;
+  const base = !via ? 0 : OWN_TICKET_SOURCES.includes(via.source) ? 1 : 2;
+  return base * 2 + (td?.topicRole === 'pilot' ? 1 : 0);
+}
+
+/**
+ * Which tab answers for each pull request the Mechanic would act on: the one
+ * that holds it most closely, the first of them on a tie. A pull request is
+ * one fix, sent to one session, whichever tabs show it.
+ */
+function mechanicOwners(store, terminals, overviewOf) {
+  const owners = new Map();
+  for (const [tabId, td] of terminals) {
+    if (td?.mode !== 'chat' || !td.claudeSessionId || !A.agentFor(store, projectIdOf(td), 'pr')) continue;
+    for (const row of mechanicRows(td, overviewOf)) {
+      const rank = claimRank(row, td);
+      const best = owners.get(row.pr.url);
+      if (!best || rank < best.rank) owners.set(row.pr.url, { rank, tabId });
+    }
+  }
+  return owners;
+}
+
 /** One pass of the Mechanic over the resting chat sessions. */
 async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
   const waiting = new Set();
+  const owners = mechanicOwners(store, terminals, overviewOf);
+  const ownRows = (tabId, td) => mechanicRows(td, overviewOf).filter((row) => String(owners.get(row.pr.url)?.tabId) === String(tabId));
   for (const [tabId, td] of terminals) {
     if (td?.mode !== 'chat' || !td.claudeSessionId) continue;
     const projectId = projectIdOf(td);
@@ -580,7 +616,7 @@ async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
     // rests. Meanwhile the board says the Mechanic waits for that, and the
     // journal hears it once per state, so it reads as on it, not idle.
     if (isBusy(td)) {
-      for (const row of mechanicRows(td, overviewOf)) {
+      for (const row of ownRows(tabId, td)) {
         const key = prKey(row.pr, row.verdict.code);
         if (settled(store, key) || !row.pr?.url) continue;
         waiting.add(row.pr.url);
@@ -593,13 +629,15 @@ async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
       continue;
     }
     let sent = false;
-    for (const row of mechanicRows(td, overviewOf)) {
+    for (const row of ownRows(tabId, td)) {
       const key = prKey(row.pr, row.verdict.code);
       if (settled(store, key)) continue;
       standing.add(key);
       let p = proposalFor(key);
       // Main's red may have cleared: an inherited failure is looked at again.
-      if (!p || (p.status === 'inherited' && now - p.at > BASE_TTL_MS)) {
+      // A session that holds the pull request more closely, its overview read
+      // since, takes over a proposal made for another.
+      if (!p || (p.status === 'inherited' && now - p.at > BASE_TTL_MS) || String(p.plan?.tabId) !== String(tabId)) {
         p = mechanicProposal(key, row, tabId, td, agent, projectId, await mechanicPlan(row));
         setProposal(p);
         if (p.status === 'ready' && !_counted.has(key)) {

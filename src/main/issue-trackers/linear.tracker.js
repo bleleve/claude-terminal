@@ -59,6 +59,21 @@ const DUE_SCAN_MAX_PAGES = 8;
 
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9]{0,9}-\d{1,7}$/;
 
+/** Tickets one pull request lookup covers, and attachments read per ticket (newest first). */
+const PULL_REQUEST_TICKETS = 100;
+const PULL_REQUESTS_PER_TICKET = 50;
+
+/**
+ * A pull request's state as Linear's GitHub integration records it
+ * (`draft`, `open`, `inReview`, `approved`, `merged`, `closed`), or null
+ * when it says nothing: then GitHub is asked.
+ */
+function pullRequestState(status) {
+  if (typeof status !== 'string' || !status) return null;
+  if (status === 'merged' || status === 'closed' || status === 'draft') return status;
+  return 'open';
+}
+
 const ISSUE_FIELDS = `
   fragment IssueFields on Issue {
     id identifier title url priority estimate dueDate branchName createdAt updatedAt
@@ -613,6 +628,35 @@ function createClient({ secret, fetch }) {
       // Born a moment ago with no parent: it has no sub-issues to count, and
       // asking would only add a round trip to what the user waits on.
       return withProgress(toIssue(node), node, new Map());
+    },
+
+    /**
+     * The pull requests attached to the tickets still in progress among
+     * `keys`. Linear's GitHub integration attaches a pull request to the
+     * ticket it names, with its status in the attachment's metadata. One
+     * request: `id.in` takes identifiers as well as ids, and a ticket that no
+     * longer exists is left out rather than failing the lot.
+     */
+    async pullRequests(keys) {
+      const ids = [...new Set((keys || []).map(identifier).filter(Boolean))].slice(0, PULL_REQUEST_TICKETS);
+      if (!ids.length) return [];
+      const open = Object.keys(TYPES_BY_CATEGORY).filter((c) => !['done', 'canceled'].includes(c)).flatMap((c) => TYPES_BY_CATEGORY[c]);
+      const data = await request(ctx, 'TicketPullRequests', `query TicketPullRequests($filter: IssueFilter, $first: Int!, $attachments: AttachmentFilter) {
+        issues(filter: $filter, first: $first) {
+          nodes {
+            identifier
+            attachments(first: ${PULL_REQUESTS_PER_TICKET}, orderBy: updatedAt, filter: $attachments) { nodes { url metadata } }
+          }
+        }
+      }`, {
+        filter: { id: { in: ids }, state: { type: { in: open } } },
+        first: ids.length,
+        attachments: { url: { contains: '/pull/' } },
+      });
+      return (data.issues?.nodes || []).map((n) => ({
+        key: n.identifier,
+        pullRequests: (n.attachments?.nodes || []).map((a) => ({ url: a.url, state: pullRequestState(a.metadata?.status) })),
+      }));
     },
 
     async addComment(key, body) {

@@ -19,6 +19,11 @@ jest.mock('../../src/main/services/GitHubAuthService', () => ({
   getWorkflowJob: jest.fn(),
 }));
 
+// The pull requests of a session's tickets come through a dep each test
+// passes; the default one must never reach the real link store or keychain.
+jest.mock('../../src/main/services/IssueLinkService', () => ({ get: jest.fn(async () => []) }));
+jest.mock('../../src/main/services/IssueTrackerService', () => ({ pullRequests: jest.fn(async () => []) }));
+
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -245,5 +250,114 @@ describe('stacked pull requests', () => {
     ];
     await _internals.markStacks(proj, prs);
     expect(prs.map((p) => p.stackedOn?.number || null)).toEqual([null, null, null, null, null]);
+  });
+});
+
+describe('the pull requests of its tickets', () => {
+  const linked = (...prs) => ({ of: jest.fn(async () => prs) });
+  const via = (n, key = 'ENG-142', source = 'tool') => ({ host: 'github.com', owner: 'acme', repo: 'app', number: n, url: `https://github.com/acme/app/pull/${n}`, viaTicket: { key, source } });
+
+  test('a session that never left the folder but whose ticket carries an open pull request is that pull request', async () => {
+    github.getPullRequest.mockResolvedValue({ authenticated: true, pullRequest: { number: 41, title: 'ticket work', state: 'open', url: 'https://github.com/acme/app/pull/41', headSha: 'ccc', headRef: 'eng-142' } });
+    const tickets = linked(via(41));
+    const o = await overview({ projectPath: proj, sessionId: 's1' }, { activity: activityOf([d(proj, 1, ['cwd'])]), tickets });
+    expect(tickets.of).toHaveBeenCalledWith('s1');
+    expect(o).toMatchObject({ mode: 'session', workspaces: [] });
+    expect(o.createdPrs).toEqual([expect.objectContaining({
+      number: 41, viaTicket: { key: 'ENG-142', source: 'tool' },
+      pullRequest: expect.objectContaining({ number: 41, viaTicket: { key: 'ENG-142', source: 'tool' } }),
+    })]);
+    expect(o.createdPrs[0].pullRequest.createdHere).toBeUndefined();
+  });
+
+  test('one it opened itself is its own, once; one a worktree shows is not repeated', async () => {
+    github.getPullRequestsForBranch.mockImplementation(async (owner, repo, headOwner, branch) => ({
+      authenticated: true,
+      pullRequests: branch === 'feat/a' ? [{ number: 7, title: 'a', state: 'open', url: 'https://github.com/acme/app/pull/7', headSha: 'aaa' }] : [],
+    }));
+    github.getPullRequest.mockImplementation(async (owner, repo, number) => ({ authenticated: true, pullRequest: { number, title: `#${number}`, state: 'open', url: `https://github.com/acme/app/pull/${number}`, headSha: `h${number}` } }));
+    const own = { host: 'github.com', owner: 'acme', repo: 'app', number: 9, url: 'https://github.com/acme/app/pull/9', at: 9 };
+    const o = await overview({ projectPath: proj, sessionId: 's1' }, {
+      activity: activityOf([d(wtA, 5, ['cwd'])], [own]),
+      tickets: linked(via(9), via(7), via(41)),
+    });
+    expect(o.workspaces[0].pr.pullRequest).toMatchObject({ number: 7 });
+    expect(o.workspaces[0].pr.pullRequest.viaTicket).toBeUndefined();
+    expect(o.createdPrs.map((c) => [c.number, c.viaTicket?.key || null])).toEqual([[9, null], [41, 'ENG-142']]);
+  });
+
+  test('without a session id, or with no ticket pull request, the folder as before', async () => {
+    const tickets = linked();
+    expect(await overview({ projectPath: proj }, { tickets })).toMatchObject({ mode: 'project' });
+    expect(tickets.of).not.toHaveBeenCalled();
+    expect(await overview({ projectPath: proj, sessionId: 's1' }, { activity: activityOf([d(proj, 1, ['cwd'])]), tickets })).toMatchObject({ mode: 'project' });
+    const failing = { of: jest.fn(async () => { throw new Error('offline'); }) };
+    expect(await overview({ projectPath: proj, sessionId: 's1' }, { activity: activityOf([d(proj, 1, ['cwd'])]), tickets: failing })).toMatchObject({ mode: 'project' });
+  });
+});
+
+describe('createLinkedTicketPrs', () => {
+  const { createLinkedTicketPrs } = _internals;
+  const link = (key, at, extra = {}) => ({ ref: `linear:${key}`, connectionId: 'c1', status: 'linked', source: 'tool', at, ...extra });
+  const prOf = (n, state = 'open', repo = 'app') => ({ host: 'github.com', owner: 'acme', repo, number: n, url: `https://github.com/acme/${repo}/pull/${n}`, state });
+
+  function make({ links, tickets, clock = () => 0 }) {
+    const deps = {
+      links: { get: jest.fn(async () => links) },
+      trackers: { pullRequests: jest.fn(async (connectionId, keys) => tickets.filter((t) => keys.includes(t.key))) },
+      clock,
+    };
+    return { deps, svc: createLinkedTicketPrs(deps) };
+  }
+
+  test('open ones of the linked tickets, newest link first, each once, merged and closed left out', async () => {
+    const { deps, svc } = make({
+      links: [
+        link('ENG-1', '2026-12-01T00:00:00Z'),
+        link('ENG-2', '2026-12-03T00:00:00Z', { source: 'start' }),
+        link('ENG-3', '2026-12-02T00:00:00Z', { status: 'suggested' }),
+        link('ENG-4', '2026-12-04T00:00:00Z', { status: 'dismissed' }),
+      ],
+      tickets: [
+        { key: 'ENG-1', pullRequests: [prOf(10), prOf(11, 'merged'), prOf(12, 'closed')] },
+        { key: 'ENG-2', pullRequests: [prOf(20, 'draft'), prOf(10), prOf(21, null)] },
+        { key: 'ENG-3', pullRequests: [prOf(30)] },
+      ],
+    });
+    const prs = await svc.of('s1');
+    expect(deps.trackers.pullRequests).toHaveBeenCalledWith('c1', ['ENG-2', 'ENG-1']);
+    expect(prs.map((p) => [p.number, p.viaTicket.key, p.viaTicket.source])).toEqual([
+      [20, 'ENG-2', 'start'], [10, 'ENG-2', 'start'], [21, 'ENG-2', 'start'],
+    ]);
+    expect(prs[0]).toEqual({ host: 'github.com', owner: 'acme', repo: 'app', number: 20, url: 'https://github.com/acme/app/pull/20', viaTicket: { key: 'ENG-2', source: 'start' } });
+  });
+
+  test('a handful at most, whatever the session linked', async () => {
+    const links = Array.from({ length: 20 }, (_, i) => link(`ENG-${i + 1}`, `2026-12-${String(i + 1).padStart(2, '0')}T00:00:00Z`));
+    const tickets = links.map((l, i) => ({ key: `ENG-${i + 1}`, pullRequests: [prOf(100 + i)] }));
+    const { svc } = make({ links, tickets });
+    const prs = await svc.of('s1');
+    expect(prs).toHaveLength(8);
+    expect(prs[0].number).toBe(119);
+  });
+
+  test('the tracker is asked once per session every five minutes, a failure included', async () => {
+    let now = 0;
+    const { deps, svc } = make({ links: [link('ENG-1', '2026-12-01T00:00:00Z')], tickets: [{ key: 'ENG-1', pullRequests: [prOf(10)] }], clock: () => now });
+    deps.trackers.pullRequests.mockRejectedValueOnce(Object.assign(new Error('rate limited'), { code: 'RATE_LIMITED' }));
+    expect(await svc.of('s1')).toEqual([]);
+    now = 4 * 60 * 1000;
+    expect(await svc.of('s1')).toEqual([]);
+    expect(deps.trackers.pullRequests).toHaveBeenCalledTimes(1);
+    now = 5 * 60 * 1000;
+    expect((await svc.of('s1')).map((p) => p.number)).toEqual([10]);
+    expect(deps.trackers.pullRequests).toHaveBeenCalledTimes(2);
+    expect(await svc.of('')).toEqual([]);
+  });
+
+  test('an unreadable link store is no pull request, not a failed overview', async () => {
+    const { deps, svc } = make({ links: [], tickets: [] });
+    deps.links.get.mockRejectedValue(new Error('Refusing to read'));
+    expect(await svc.of('s1')).toEqual([]);
   });
 });

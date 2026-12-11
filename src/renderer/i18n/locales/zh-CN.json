@@ -2371,6 +2371,7 @@
       "removedWorktree": "已删除",
       "createdPrs": "此会话中打开的拉取请求",
       "createdHere": "在此会话中打开",
+      "viaTicket": "来自工单 {key}",
       "commitsCount": "自 {base} 以来 {count} 个提交",
       "prConnect": "连接 GitHub",
       "prOnBase": "基础分支上没有拉取请求。",

@@ -447,6 +447,99 @@ async function createdPullRequest(p, budget = progressBudget()) {
   };
 }
 
+// ── Pull requests of the session's tickets ─────────────────────────────────
+
+/** How long a session's tickets' pull requests are trusted before the tracker is asked again. */
+const LINKED_TTL_MS = 5 * 60 * 1000;
+/** Pull requests taken from a session's tickets, the most recently linked tickets first. */
+const MAX_LINKED_PRS = 8;
+const MAX_LINKED_CACHE = 500;
+
+/**
+ * The open pull requests attached to a session's linked tickets: what a
+ * session that hands its tickets' work to others (another machine, a cloud
+ * session) never opens itself, yet is its work. A link says the ticket is
+ * the session's: the session created it, was started from it, or the user
+ * said so. Only tickets still in progress count, and only pull requests not
+ * merged or closed as far as the tracker knows: GitHub has the last word on
+ * those it lets through. The tracker is asked at most every LINKED_TTL_MS
+ * per session, failures included, since the board reads every session once
+ * a minute.
+ *
+ * @param {{ links: { get: Function }, trackers: { pullRequests: Function }, clock?: () => number }} deps
+ */
+function createLinkedTicketPrs({ links, trackers, clock = Date.now }) {
+  const cache = new Map();
+
+  async function read(sessionId) {
+    const linked = (await links.get(sessionId))
+      .filter((l) => l.status === 'linked' && l.connectionId && typeof l.ref === 'string' && l.ref.includes(':'))
+      .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+    const byConnection = new Map();
+    linked.forEach((l, order) => {
+      const key = l.ref.slice(l.ref.indexOf(':') + 1);
+      if (!key) return;
+      if (!byConnection.has(l.connectionId)) byConnection.set(l.connectionId, new Map());
+      const keys = byConnection.get(l.connectionId);
+      if (!keys.has(key.toLowerCase())) keys.set(key.toLowerCase(), { key, source: l.source || null, order });
+    });
+    const found = [];
+    for (const [connectionId, keys] of byConnection) {
+      let tickets;
+      try {
+        tickets = await trackers.pullRequests(connectionId, [...keys.values()].map((k) => k.key));
+      } catch {
+        continue; // disconnected, rate limited, offline: this connection's tickets say nothing this time
+      }
+      for (const ticket of tickets) {
+        const link = keys.get(String(ticket.key).toLowerCase());
+        if (!link) continue;
+        for (const pr of ticket.pullRequests || []) {
+          if (pr.state === 'merged' || pr.state === 'closed') continue;
+          found.push({ order: link.order, pr: { host: pr.host, owner: pr.owner, repo: pr.repo, number: pr.number, url: pr.url, viaTicket: { key: ticket.key, source: link.source } } });
+        }
+      }
+    }
+    const out = [];
+    const seen = new Set();
+    for (const { pr } of found.sort((a, b) => a.order - b.order)) {
+      const id = pr.url.toLowerCase();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(pr);
+      if (out.length >= MAX_LINKED_PRS) break;
+    }
+    return out;
+  }
+
+  return {
+    /** @returns {Promise<Array<{ host, owner, repo, number, url, viaTicket: { key: string, source: string|null } }>>} */
+    of(sessionId) {
+      if (typeof sessionId !== 'string' || !sessionId) return Promise.resolve([]);
+      const hit = cache.get(sessionId);
+      if (hit && clock() - hit.at < LINKED_TTL_MS) return hit.value;
+      const value = read(sessionId).catch(() => []);
+      if (cache.size >= MAX_LINKED_CACHE) cache.clear();
+      cache.set(sessionId, { at: clock(), value });
+      return value;
+    },
+    clear: () => cache.clear(),
+  };
+}
+
+let _linkedTicketPrs = null;
+
+/** The app's instance. Required on use: the tracker service reaches the OS credential store. */
+function linkedTicketPrs() {
+  if (!_linkedTicketPrs) {
+    _linkedTicketPrs = createLinkedTicketPrs({
+      links: require('./IssueLinkService'),
+      trackers: require('./IssueTrackerService'),
+    });
+  }
+  return _linkedTicketPrs;
+}
+
 /** "a:b" for every pair whose a is an ancestor of b. Once true, true for good. */
 const ancestry = new Set();
 const MAX_ANCESTRY = 500;
@@ -494,19 +587,24 @@ async function markStacks(cwd, prs) {
 
 /**
  * What one session did in git: the worktrees it used, each with its branch
- * and that branch's pull request, and the pull requests it created that no
- * shown worktree carries. Without a transcript to read (a new tab, a session
- * from elsewhere), or when the session never left the project folder, it is
- * the project folder's summary, as before.
+ * and that branch's pull request, the pull requests it created that no
+ * shown worktree carries, then the open ones attached to its linked tickets
+ * (`viaTicket` on the entry and on its pull request). Without a transcript to
+ * read (a new tab, a session from elsewhere), or when the session never left
+ * the project folder and has no such pull request, it is the project
+ * folder's summary, as before.
  *
  * @param {{ projectPath: string, sessionId?: string|null }} params
- * @param {{ activity?: { read: Function } }} [deps]
+ * @param {{ activity?: { read: Function }, tickets?: { of: Function } }} [deps]
  */
-async function overview({ projectPath, sessionId = null } = {}, { activity = sessionActivity } = {}) {
+async function overview({ projectPath, sessionId = null } = {}, { activity = sessionActivity, tickets = null } = {}) {
   if (typeof projectPath !== 'string' || !projectPath) return { isRepo: false };
   const act = sessionId ? await activity.read(projectPath, sessionId).catch(() => null) : null;
   const spaces = act ? await workspacesOf(projectPath, act) : [];
-  if (!spaces.length && !act?.prs?.length) return { ...(await summary(projectPath)), mode: 'project' };
+  const own = act?.prs || [];
+  const ownUrls = new Set(own.map((p) => p.url.toLowerCase()));
+  const viaTickets = sessionId ? (await (tickets || linkedTicketPrs()).of(sessionId).catch(() => [])).filter((p) => !ownUrls.has(p.url.toLowerCase())) : [];
+  if (!spaces.length && !own.length && !viaTickets.length) return { ...(await summary(projectPath)), mode: 'project' };
 
   const budget = progressBudget();
   const workspaces = [];
@@ -519,15 +617,20 @@ async function overview({ projectPath, sessionId = null } = {}, { activity = ses
     const s = await summary(ws.dir, { budget });
     if (s.isRepo) workspaces.push({ ...s, dir: ws.dir, isRoot: ws.isRoot, label: ws.label, at: ws.at });
   }
-  const created = new Set(act.prs.map((p) => p.url.toLowerCase()));
   for (const ws of workspaces) {
     const pr = ws.pr?.pullRequest;
-    if (pr?.url && created.has(pr.url.toLowerCase())) pr.createdHere = true;
+    if (pr?.url && ownUrls.has(pr.url.toLowerCase())) pr.createdHere = true;
   }
   const shown = new Set(workspaces.map((w) => w.pr?.pullRequest?.url?.toLowerCase()).filter(Boolean));
   const createdPrs = [];
-  for (const p of [...act.prs].reverse()) {
+  for (const p of [...own].reverse()) {
     if (!shown.has(p.url.toLowerCase())) createdPrs.push(await createdPullRequest(p, budget));
+  }
+  for (const p of viaTickets) {
+    if (shown.has(p.url.toLowerCase())) continue;
+    const entry = await createdPullRequest(p, budget);
+    if (entry.pullRequest) entry.pullRequest.viaTicket = p.viaTicket;
+    createdPrs.push({ ...entry, viaTicket: p.viaTicket });
   }
   await markStacks(projectPath, [...workspaces.map((w) => w.pr?.pullRequest), ...createdPrs.map((c) => c.pullRequest)].filter(Boolean));
   return { isRepo: true, mode: 'session', workspaces, createdPrs };
@@ -536,5 +639,5 @@ async function overview({ projectPath, sessionId = null } = {}, { activity = ses
 module.exports = {
   summary,
   overview,
-  _internals: { parseLog, parseRemotes, remoteHost, summarizeChecks, addStepProgress, summarizeReviews, workspacesOf, markStacks, topCache, ancestry },
+  _internals: { parseLog, parseRemotes, remoteHost, summarizeChecks, addStepProgress, summarizeReviews, workspacesOf, markStacks, topCache, ancestry, createLinkedTicketPrs },
 };
