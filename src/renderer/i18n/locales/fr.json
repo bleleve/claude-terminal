@@ -2373,6 +2373,7 @@
       "createdPrs": "Pull requests ouvertes dans cette session",
       "createdHere": "Ouverte dans cette session",
       "viaTicket": "Via le ticket {key}",
+      "viaRemote": "Via la session distante {id}",
       "commitsCount": "{count} commit(s) depuis {base}",
       "prConnect": "Connecter GitHub",
       "prOnBase": "Pas de pull request sur la branche de base.",

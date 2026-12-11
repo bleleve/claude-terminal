@@ -240,7 +240,7 @@ describe('the Mechanic and the pull requests of a session\'s tickets', () => {
     const p = Crew.proposalForPr('https://github.com/o/r/pull/240');
     expect(p).toMatchObject({ status: 'ready', proposal: { code: 'ciFailed', session: 'Tab 1' }, plan: { tabId: 1 } });
     expect(p.plan.prompt).toContain('The CI check "test" failed on pull request #240 (branch `feat/240`) of o/r.');
-    expect(p.plan.prompt).toContain('It is attached to ENG-142, a ticket linked to this session, and was opened outside it');
+    expect(p.plan.prompt).toContain('It is attached to ENG-142, a ticket linked to this session, and was opened outside this session. If you started the session that opened it, ask that session to make the fix');
     expect(p.plan.prompt).not.toContain('checked out in');
   });
 
@@ -287,5 +287,54 @@ describe('the Mechanic and the pull requests of a session\'s tickets', () => {
     await Crew.evaluate();
     expect(Crew.proposalForPr(red240.url)).toBeNull();
     expect(Crew.mechanicWaits(red240.url)).toMatchObject({ code: 'ciFailed' });
+  });
+});
+
+
+describe('the Mechanic and the remote session a pull request comes from', () => {
+  const REMOTE = { server: 'builder', tool: 'run', sessionId: 'b298fbf0df91' };
+  // A pull request of a remote session the tab drives, as the overview returns it.
+  const viaRemote = (p, remote = REMOTE) => ({
+    isRepo: true, mode: 'session', workspaces: [],
+    createdPrs: [{ url: p.url, number: p.number, repo: p.repo, authenticated: true, viaRemote: remote, pullRequest: { ...p, remote } }],
+  });
+  const viaTicket = (p, source = 'start', extra = {}) => ({
+    isRepo: true, mode: 'session', workspaces: [],
+    createdPrs: [{ url: p.url, number: p.number, repo: p.repo, authenticated: true, viaTicket: { key: 'ENG-142', source }, pullRequest: { ...p, viaTicket: { key: 'ENG-142', source }, ...extra } }],
+  });
+
+  test('the fix is asked of the remote session, through the server the tab reaches it with', async () => {
+    overviews.s1 = viaRemote(pr(250, { checks: red(), mergeableState: 'unstable' }));
+    setup();
+    await Crew.evaluate();
+    const p = Crew.proposalForPr('https://github.com/o/r/pull/250');
+    expect(p).toMatchObject({ status: 'ready', plan: { tabId: 1 } });
+    expect(p.plan.prompt).toContain('It was opened outside this session. It comes from the remote session `b298fbf0df91`, which this session reaches through the `builder` MCP server: ask that session to make the fix');
+  });
+
+  test('a worktree here with its branch: fixed there, whoever opened it', async () => {
+    overviews.s1 = viaTicket(pr(251, { checks: red(), mergeableState: 'unstable' }), 'start', { remote: REMOTE, localDir: '/repo/.claude/worktrees/eng-142' });
+    setup();
+    await Crew.evaluate();
+    const { prompt } = Crew.proposalForPr('https://github.com/o/r/pull/251').plan;
+    expect(prompt).toContain('The branch is checked out in `/repo/.claude/worktrees/eng-142`.');
+    expect(prompt).toContain('was opened outside this session: fix it in that worktree.');
+    expect(prompt).not.toContain('remote session');
+  });
+
+  test('the tab that drives the remote session answers before the one started from the ticket, a pilot included', async () => {
+    const red252 = pr(252, { checks: red(), mergeableState: 'unstable' });
+    overviews.s1 = viaTicket(red252, 'start');
+    overviews.s2 = viaRemote(red252);
+    setup({ tabs: [tab(1), tab(2, { topicRole: 'pilot' })] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red252.url).plan.tabId).toBe(2);
+
+    // Both drive it: the session answers, not its pilot.
+    Crew._reset();
+    overviews.s1 = viaTicket(red252, 'start', { remote: REMOTE });
+    setup({ tabs: [tab(1), tab(2, { topicRole: 'pilot' })] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red252.url).plan.tabId).toBe(1);
   });
 });
