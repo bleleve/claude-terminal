@@ -8001,6 +8001,21 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   font-size: var(--font-xs);
 }
 
+/* The Mechanic's relay to remote sessions: under its row, lined up with its name. */
+.chat-autopilot-pop-agents li:has(> .autopilot-remote) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.chat-autopilot-pop-agents .autopilot-remote {
+  padding: 0 0 2px 26px;
+  border-top: none;
+}
+
+.chat-autopilot-pop-agents li.off .autopilot-remote {
+  opacity: 0.6;
+}
+
 .chat-autopilot-pop-off {
   display: flex;
   align-items: center;

@@ -102,24 +102,32 @@ describe('the pack on the dashboard', () => {
     expect(asked).toEqual(['mechanic']);
   });
 
-  test("the Mechanic's relay to remote sessions: shown on its card alone, switched for this project", () => {
+  test("the Mechanic's relay to remote sessions: a switch of its own on its card alone, written for this project", () => {
     const s = store();
     s.projects.p1 = { overrides: { mechanic: { remoteFixes: false } }, agents: [] };
     autopilotState.set({ store: s });
     const host = document.getElementById('host');
     Strip.mount(host, { projectId: 'p1' });
     expect(host.querySelectorAll('.autopilot-remote')).toHaveLength(1);
-    const chip = host.querySelector('.autopilot-agent[data-agent-id="mechanic"] .autopilot-remote');
-    expect(chip.textContent).toBe('Notifies you only');
-    chip.click();
+    const row = host.querySelector('.autopilot-agent[data-agent-id="mechanic"] .autopilot-remote');
+    expect(row.textContent.trim()).toBe('Nudge remote sessions');
+    // Not a chip beside ASK: a line of its own.
+    expect(row.closest('.autopilot-agent-meta')).toBeNull();
+    const toggle = row.querySelector('.autopilot-remote-toggle');
+    expect(toggle.checked).toBe(false);
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
     expect(api.setRemoteFixes).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'mechanic', enabled: true });
-    // The default pack relays.
+    // The agent's own switch is not touched by it.
+    expect(api.setAgentEnabled).not.toHaveBeenCalled();
+    // The default pack nudges them.
     document.body.innerHTML = '<section id="host2"></section>';
     const other = document.getElementById('host2');
     Strip.mount(other, { projectId: null });
-    const chip2 = other.querySelector('.autopilot-remote');
-    expect(chip2.textContent).toBe('Relays to remote sessions');
-    chip2.click();
+    const toggle2 = other.querySelector('.autopilot-remote-toggle');
+    expect(toggle2.checked).toBe(true);
+    toggle2.checked = false;
+    toggle2.dispatchEvent(new Event('change', { bubbles: true }));
     expect(api.setRemoteFixes).toHaveBeenLastCalledWith({ projectId: null, agentId: 'mechanic', enabled: false });
   });
 

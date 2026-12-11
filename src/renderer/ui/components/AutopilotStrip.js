@@ -27,7 +27,7 @@ const { escapeHtml } = require('../../utils');
 const { autopilotState } = require('../../state/autopilot.state');
 const A = require('../../../shared/autopilot');
 const { companionSvg } = require('./companion');
-const { proposalSummary, proposalDetail } = require('./chat/autopilotSuggestion');
+const { proposalSummary, proposalDetail, remoteRowHtml } = require('./chat/autopilotSuggestion');
 const { rulesOf, openRulesModal } = require('./AutopilotLessons');
 
 const api = () => window.electron_api?.autopilot;
@@ -95,13 +95,6 @@ function autoProjects(store, agent) {
     .map(([pid]) => projectName(pid));
 }
 
-/** The Mechanic's relay to remote sessions: on, it asks them for the fix; off, it tells the user. */
-function remoteChipHtml(agent) {
-  if (agent.template !== 'mechanic') return '';
-  const on = A.relaysToRemote(agent);
-  return `<button type="button" class="autopilot-remote" data-on="${on}" title="${escapeHtml(t(on ? 'autopilot.mechanic.remoteOnTitle' : 'autopilot.mechanic.remoteOffTitle'))}">${escapeHtml(t(on ? 'autopilot.mechanic.remoteOn' : 'autopilot.mechanic.remoteOff'))}</button>`;
-}
-
 function nudgeHtml(earned, projectId) {
   const text = projectId
     ? t('autopilot.nudge.here', { count: earned.streak })
@@ -149,7 +142,6 @@ function agentHtml(agent, store, projectId, proposals) {
       <button type="button" class="autopilot-mode" data-mode="${agent.mode}" data-next="${other}" title="${escapeHtml(t(`autopilot.modeTitle.${agent.mode}`))}">${escapeHtml(t(`autopilot.mode.${agent.mode}`))}</button>
       ${autoInText ? `<span class="autopilot-auto-in" title="${escapeHtml(autoIn.join(', '))}">${escapeHtml(autoInText)}</span>` : ''}
       <span>${escapeHtml(kinds)}</span>
-      ${remoteChipHtml(agent)}
       ${teachable ? `<button type="button" class="autopilot-rules">${escapeHtml(rules ? t('autopilot.lessons.count', { count: rules }) : t('autopilot.lessons.none'))}</button>` : ''}
     </div>
     <div class="autopilot-agent-foot">
@@ -158,6 +150,7 @@ function agentHtml(agent, store, projectId, proposals) {
     </div>
     ${earned ? nudgeHtml(earned, projectId) : ''}
     </div>
+    ${remoteRowHtml(agent)}
     ${removable ? `<button type="button" class="autopilot-remove" title="${escapeHtml(t('autopilot.remove'))}" aria-label="${escapeHtml(t('autopilot.remove'))}">×</button>` : ''}
   </div>`;
 }
@@ -210,8 +203,6 @@ function mount(host, { projectId = null } = {}) {
       return;
     } else if (e.target.closest('.autopilot-remove')) {
       api()?.removeAgent({ projectId, agentId });
-    } else if (e.target.closest('.autopilot-remote')) {
-      api()?.setRemoteFixes({ projectId, agentId, enabled: e.target.closest('.autopilot-remote').dataset.on !== 'true' });
     } else if (e.target.closest('.autopilot-mode')) {
       api()?.setMode({ projectId, agentId, mode: e.target.closest('.autopilot-mode').dataset.next });
     } else if (e.target.closest('.autopilot-edit')) {
@@ -226,6 +217,12 @@ function mount(host, { projectId = null } = {}) {
     }
   };
   const onChange = (e) => {
+    const remote = e.target.closest('.autopilot-remote-toggle');
+    if (remote) {
+      const agentId = remote.closest('.autopilot-agent')?.dataset.agentId;
+      if (agentId) api()?.setRemoteFixes({ projectId, agentId, enabled: remote.checked });
+      return;
+    }
     const toggle = e.target.closest('.autopilot-toggle');
     if (!toggle) return;
     const agentId = toggle.closest('.autopilot-agent')?.dataset.agentId;

@@ -508,11 +508,12 @@ async function notifyUser(store, row, tabId, td, agent, projectId) {
     settle(key);
     const { verdictText } = require('../ui/components/chat/sessionPrs');
     const session = td.name || td.project?.name || '';
-    const origin = row.viaTicket?.key
-      ? t('chat.git.viaTicket', { key: row.viaTicket.key })
-      : row.pr.remote?.sessionId ? t('chat.git.viaRemote', { id: row.pr.remote.sessionId.slice(0, 8) }) : '';
-    const title = t('autopilot.mechanic.notifyTitle', { number: row.pr.number, session });
-    const body = [verdictText(row.verdict), origin, row.pr.title || ''].filter(Boolean).join(' · ');
+    // A notification holds a line each: what is wrong in the title, whose it is below.
+    const origin = row.pr.remote?.sessionId
+      ? t('chat.git.viaRemote', { id: row.pr.remote.sessionId.slice(0, 8) })
+      : row.viaTicket?.key ? t('chat.git.viaTicket', { key: row.viaTicket.key }) : '';
+    const title = t('autopilot.mechanic.notifyTitle', { number: row.pr.number, verdict: verdictText(row.verdict) });
+    const body = [session, origin].filter(Boolean).join(' · ');
     const entry = {
       kind: 'pr',
       proposal: { code: row.verdict.code, session, check: row.verdict.params?.name || null, base: row.pr.baseRef || 'main', pr: { number: row.pr.number, title: row.pr.title || '', url: row.pr.url } },
