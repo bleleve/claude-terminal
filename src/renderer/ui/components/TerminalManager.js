@@ -61,6 +61,7 @@ const { isMissingFile } = require('../../utils/fsErrors');
 const { showContextMenu } = require('./ContextMenu');
 const { showConfirm, showPrompt } = require('./Modal');
 const tabTopics = require('./terminal/topics');
+const { showNewTopicDialog } = require('./terminal/topicDialog');
 const sessionWait = require('./terminal/sessionWait');
 const { isDue: isWaitDue } = require('../../../shared/session-wait');
 const { waitTitle, cronTitle } = sessionWait;
@@ -1683,8 +1684,8 @@ class TerminalManager extends BaseComponent {
     const prev = tabTopics.normalizeTopic(termData.topic);
     if (next && !next.color) {
       // Its own colour if the tab already carries it, else the open topic's,
-      // else one no other topic uses (this tab's current one is about to go).
-      const others = this.listTopics().filter(tp => !(tp.tabIds.length === 1 && String(tp.tabIds[0]) === String(id)));
+      // else one no other topic uses.
+      const others = this._topicsBesides(id);
       const open = others.find(tp => tp.id === next.id);
       const color = (prev?.id === next.id && prev.color) || open?.color || tabTopics.pickColor(others);
       next = { ...next, color };
@@ -2479,19 +2480,32 @@ class TerminalManager extends BaseComponent {
     return this.createTerminal(project, { topic: stored, skipPermissions: getSetting('skipPermissions') });
   }
 
-  /** Ask for a name, then start a topic holding this tab. */
+  /**
+   * The open topics, minus the one this tab holds alone: that one ends as the
+   * tab leaves it, so its colour is free again.
+   */
+  _topicsBesides(id) {
+    return this.listTopics().filter(tp => !(tp.tabIds.length === 1 && String(tp.tabIds[0]) === String(id)));
+  }
+
+  /**
+   * Ask for a name and a colour (the first one no open topic uses, offered),
+   * then start a topic holding this tab.
+   */
   async _newTopicFromTab(id) {
     const termData = getTerminal(id);
     if (!termData) return;
-    const name = await showPrompt({
-      title: t('topics.newTitle'),
-      message: t('topics.newMessage'),
-      defaultValue: termData.name || '',
-      placeholder: t('topics.namePlaceholder'),
+    const picked = await showNewTopicDialog({
+      name: termData.name || '',
+      color: tabTopics.pickColor(this._topicsBesides(id)),
+      pilot: tabTopics.canPilot(termData),
     });
-    const topic = name ? tabTopics.newTopic(name) : null;
-    // The session a topic is made from runs it: it is the pilot.
-    if (topic && this.setTabTopic(id, topic)) this.setTopicPilot(id);
+    const topic = picked ? tabTopics.newTopic(picked.name, picked.color) : null;
+    // The session a topic is made from runs it: it is the pilot, and it goes
+    // by the topic's name. A custom name, so the AI naming never takes it back.
+    if (topic && this.setTabTopic(id, topic) && this.setTopicPilot(id)) {
+      await this.updateTerminalTabName(id, topic.name, { custom: true });
+    }
     return topic ? tabTopics.normalizeTopic(getTerminal(id)?.topic) : null;
   }
 

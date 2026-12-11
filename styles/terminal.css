@@ -1736,6 +1736,63 @@ body.ct-layout-focus #terminals-tabs .terminal-tab.out-of-group {
   overflow-y: auto !important;
 }
 
+/* ── New topic dialog (terminal/topicDialog.js) ──
+   Chrome's group editor: a name, then the palette, the colour offered being
+   the first one no open topic uses. */
+#topic-new-modal .modal {
+  width: 440px;
+}
+
+#topic-new-modal .modal-body > :last-child {
+  margin-bottom: 0;
+}
+
+.topic-dialog-intro {
+  margin: 0 0 18px;
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.topic-dialog-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.topic-dialog-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--topic-color);
+  background-clip: content-box;
+  cursor: pointer;
+  transition: border-color 0.15s, padding 0.15s;
+}
+
+.topic-dialog-swatch:hover {
+  border-color: var(--border-color);
+}
+
+.topic-dialog-swatch.selected {
+  border-color: var(--topic-color);
+  padding: 3px;
+}
+
+.topic-dialog-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.topic-dialog-pilot {
+  margin: 0;
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
 /* ── Split view (terminal/splitLayout.js) ──
    Wrappers never move: the ones on screen get .split-pane and their place as
    --pane-* custom properties, read only under .is-split. A wrapper the Control

@@ -58,10 +58,13 @@ function pickColor(openTopics) {
   return COLORS.find(c => !used.has(c)) || COLORS[openTopics.length % COLORS.length];
 }
 
-/** A fresh topic named by the user, or null for a blank name. */
-function newTopic(name) {
+/**
+ * A fresh topic named by the user, or null for a blank name. Without a colour
+ * (or with one outside the palette) the tab it goes on picks one.
+ */
+function newTopic(name, color) {
   const id = `topic-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  return normalizeTopic({ id, name });
+  return normalizeTopic({ id, name, color });
 }
 
 /**
