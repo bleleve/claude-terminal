@@ -150,7 +150,11 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         if (!child) return {};
         const kind = toolInput.done === true ? 'done' : toolInput.question === true ? 'question' : 'report';
         const title = clip(String(toolInput.title || ''), 200);
-        emit({ tabId: ctx.tabId, report: { kind, title, details: clip(String(toolInput.details || '')), ...(topic ? { topic } : {}) } });
+        // A done report's links and proof line come apart from its details,
+        // so the pilot gets them even when the details are cut short.
+        const prs = Array.isArray(toolInput.prs) ? toolInput.prs.filter((p) => typeof p === 'string' && p.trim()).slice(0, 5).map((p) => clip(p, 300)) : [];
+        const proof = clip(String(toolInput.proof || ''), 200);
+        emit({ tabId: ctx.tabId, report: { kind, title, details: clip(String(toolInput.details || '')), ...(prs.length ? { prs } : {}), ...(proof ? { proof } : {}), ...(topic ? { topic } : {}) } });
         if (kind === 'question') waiting.set(ctx.tabId, { title, at: Date.now(), topic });
         return allow({ ...toolInput, delivered: true, pilot: child.pilot || '' });
       } catch (e) {

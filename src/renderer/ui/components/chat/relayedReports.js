@@ -1,0 +1,113 @@
+/**
+ * What a topic's session sends up to its pilot, written short and drawn short.
+ *
+ * A report (PilotReports: work landed, a question for the user, work found
+ * outside the session's own) becomes a user message in the pilot's
+ * conversation. The pilot re-reads it on every turn after, for as long as it
+ * lives, and the user scrolls past it. A done report used to carry the
+ * session's whole account of its work, checks and run ids included, close to
+ * a thousand tokens, wrapped in two sentences of prose. So a report carries
+ * only what the pilot acts on, in a tag the chat recognises:
+ *
+ *   <pilot-report kind="done" from="Fix the export (ENG-12)" tab="t-12" title="Export is live">
+ *   PR: https://github.com/acme/web/pull/41
+ *   Proof: merge 1a2b3c4, deploy run 1234 green
+ *   Unblocks ENG-13.
+ *   Check it against the topic's plan and start what comes next; ...
+ *   </pilot-report>
+ *
+ * and the chat folds it to one line (what kind, from whom, its title) that
+ * opens on a click, live and when the transcript is replayed. Reports sent
+ * before this format, in prose, are recognised by their first sentence and
+ * folded the same way, so the pilots already open shrink too.
+ *
+ * The first prompt a session receives (its brief) is not one of these: it is
+ * as long as the work needs, and drawn as it was written.
+ */
+
+'use strict';
+
+const TAG = 'pilot-report';
+
+/** The kind as the pilot reads it, from the kind PilotReports files. */
+const KIND_NAMES = { done: 'done', question: 'question', report: 'found-work', pr: 'second-pr' };
+const KIND_OF = Object.fromEntries(Object.entries(KIND_NAMES).map(([k, v]) => [v, k]));
+
+/** An attribute value: one line, no double quote to close it early. */
+const attr = (v) => String(v || '').replace(/"/g, '\'').replace(/\s+/g, ' ').trim();
+
+/**
+ * @param {{ kind: string, from: string, tab?: string, title?: string, lines: string[] }} report
+ * @returns {string}
+ */
+function formatReport({ kind, from, tab = '', title = '', lines = [] }) {
+  const attrs = [`kind="${KIND_NAMES[kind] || KIND_NAMES.report}"`, `from="${attr(from)}"`];
+  if (tab) attrs.push(`tab="${attr(tab)}"`);
+  if (title) attrs.push(`title="${attr(title)}"`);
+  return [`<${TAG} ${attrs.join(' ')}>`, ...lines.filter(Boolean), `</${TAG}>`].join('\n');
+}
+
+const BLOCK = new RegExp(`<${TAG} ([^>\\n]*)>\\n([\\s\\S]*?)\\n?</${TAG}>`, 'g');
+
+function attrsOf(s) {
+  const out = {};
+  for (const m of s.matchAll(/(\w+)="([^"]*)"/g)) out[m[1]] = m[2];
+  return out;
+}
+
+/** The prose reports were sent in before, by their first sentence. */
+const LEGACY = [
+  [/^The session (.+?) of this topic reports that its work landed\. /, 'done'],
+  [/^The session (.+?) of this topic waits on a decision only the user can make\b/, 'question'],
+  [/^The session (.+?) found work outside its own and reported it here instead of doing it\./, 'report'],
+  [/^The ticket session (.+?) tried to open a second pull request\b/, 'pr'],
+];
+
+function parseLegacy(text) {
+  const reports = [];
+  // Several held reports went as one message, split by a rule.
+  for (const part of text.split('\n\n---\n\n')) {
+    const hit = LEGACY.find(([re]) => re.test(part));
+    if (!hit) return null;
+    reports.push({
+      kind: hit[1],
+      from: part.match(hit[0])[1].replace(/"/g, ''),
+      title: part.match(/\n\n\*\*(.+)\*\*(?:\n|$)/)?.[1] || '',
+      body: part.trim(),
+    });
+  }
+  return reports;
+}
+
+/**
+ * The reports a user message is made of, or null when it is anything else
+ * (or a report with something more around it, drawn as written).
+ * @param {string} text
+ * @returns {Array<{ kind: 'done'|'question'|'report'|'pr', from: string, title: string, body: string }>|null}
+ */
+function parseRelayed(text) {
+  if (typeof text !== 'string' || !text.trim()) return null;
+  const reports = [];
+  const rest = text.replace(BLOCK, (_, attrs, body) => {
+    const at = attrsOf(attrs);
+    reports.push({ kind: KIND_OF[at.kind] || 'report', from: at.from || '', title: at.title || '', body: body.trim() });
+    return '';
+  });
+  if (reports.length) return rest.trim() ? null : reports;
+  return parseLegacy(text);
+}
+
+/**
+ * One folded line per report; the body, rendered, once opened. `<details>`
+ * keeps its state in an attribute, so the transcript pruner rebuilding the
+ * entry from its outerHTML keeps it open or shut.
+ */
+function relayedHtml(reports, { escapeHtml, renderMarkdown, t }) {
+  return reports.map((r) => `<details class="chat-relayed-report" data-kind="${escapeHtml(r.kind)}"><summary>`
+    + `<span class="chat-relayed-kind">${escapeHtml(t(`pilotReports.relayed.${r.kind}`))}</span>`
+    + (r.from ? `<span class="chat-relayed-from">${escapeHtml(r.from)}</span>` : '')
+    + (r.title ? `<span class="chat-relayed-title">${escapeHtml(r.title)}</span>` : '')
+    + `</summary><div class="chat-msg-content">${renderMarkdown(r.body)}</div></details>`).join('');
+}
+
+module.exports = { formatReport, parseRelayed, relayedHtml };
