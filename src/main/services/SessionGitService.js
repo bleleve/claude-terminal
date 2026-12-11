@@ -15,6 +15,7 @@
 const fsp = require('fs').promises;
 const path = require('path');
 const { execGit, parseGitStatus, parseWorktreeListOutput } = require('../utils/git');
+const remotePath = require('../../shared/remote-path');
 const github = require('./GitHubAuthService');
 const sessionActivity = require('./SessionActivityService');
 
@@ -566,7 +567,8 @@ async function markCheckouts(projectPath, prs) {
   for (const pr of wanted) {
     if (!repos.has(String(pr.repo || '').toLowerCase())) continue;
     const tree = trees.find((w) => w.branch === pr.headRef && !w.bare && !w.prunable);
-    if (tree) pr.localDir = tree.path;
+    // git prints forward slashes on Windows too; a remote host's path stays as git says it.
+    if (tree) pr.localDir = remotePath.isRemotePath(projectPath) ? tree.path : path.normalize(tree.path);
   }
 }
 
