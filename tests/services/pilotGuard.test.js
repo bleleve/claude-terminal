@@ -52,6 +52,12 @@ describe('pilot_report', () => {
     expect(reply.content[0].text).toContain('Sent to the pilot session "Checkout plan"');
   });
 
+  test('with done: its pull requests and proof line go along, apart from its details', async () => {
+    const { pre, emitted } = setup();
+    await pre('mcp__claude-terminal__pilot_report', { title: 'B45 deployed', details: 'Unblocks B15.', done: true, prs: ['https://github.com/acme/web/pull/41', '', 7], proof: 'merge 1a2b3c4, deploy run 1234 green' });
+    expect(emitted).toEqual([{ tabId: 't-12', report: { kind: 'done', title: 'B45 deployed', details: 'Unblocks B15.', prs: ['https://github.com/acme/web/pull/41'], proof: 'merge 1a2b3c4, deploy run 1234 green' } }]);
+  });
+
   test('with done: the handoff, sent as such, and the tool says the pilot takes it from here', async () => {
     const { pre, emitted } = setup();
     const res = await pre('mcp__claude-terminal__pilot_report', { title: 'B45 deployed', details: 'PR #41 merged, apply run green', done: true });

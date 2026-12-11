@@ -5791,6 +5791,12 @@
     "toastPr": "{session} tried a second pull request: sent to the pilot",
     "toastDone": "{session} landed: {pilot} takes the next step",
     "toastQuestion": "{session} has a question for you: {pilot} asks it",
+    "relayed": {
+      "done": "Landed",
+      "question": "Question",
+      "report": "Found work",
+      "pr": "Second PR refused"
+    },
     "show": "Show",
     "head": "From {session}, outside its ticket. What should the pilot do with it?",
     "headNoTicket": "From {session}, outside its own work. What should the pilot do with it?",

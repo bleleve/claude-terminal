@@ -5791,6 +5791,12 @@
     "toastPr": "{session} mencoba pull request kedua: dikirim ke pilot",
     "toastDone": "{session} sudah mendarat: {pilot} mengambil langkah berikutnya",
     "toastQuestion": "{session} punya pertanyaan untukmu: {pilot} yang menanyakannya",
+    "relayed": {
+      "done": "Selesai",
+      "question": "Pertanyaan",
+      "report": "Pekerjaan ditemukan",
+      "pr": "PR kedua ditolak"
+    },
     "show": "Lihat",
     "head": "Dari {session}, di luar tiketnya. Apa yang dilakukan pilot dengan ini?",
     "headNoTicket": "Dari {session}, di luar pekerjaannya sendiri. Apa yang dilakukan pilot dengan ini?",

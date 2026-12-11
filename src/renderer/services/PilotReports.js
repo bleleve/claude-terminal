@@ -45,12 +45,27 @@
 'use strict';
 
 const { t } = require('../i18n');
+const { formatReport } = require('../ui/components/chat/relayedReports');
 
 const api = () => window.electron_api;
 const TM = () => require('../ui/components/TerminalManager');
 const terminals = () => require('../state/terminals.state');
 
 const MAX_REPORTS = 20;
+
+/**
+ * How much of a report's details reach the pilot. A done report says what
+ * landed and what it unblocks; its proof (checks, review rounds, run ids)
+ * stays in the session that made it, which the pilot can read if it needs
+ * to. Every character sent is re-read on each of the pilot's turns after.
+ */
+const MAX_DONE_DETAILS = 600;
+const MAX_DETAILS = 4000;
+
+const cut = (s, n) => {
+  const text = String(s || '').trim();
+  return text.length > n ? `${text.slice(0, n - 1)}…` : text;
+};
 
 /**
  * A tab's cards with one more, the oldest dropped past MAX_REPORTS. Never a
@@ -131,14 +146,16 @@ function deliver({ tabId, report } = {}) {
   const targetId = child ? child.pilotId : found.id;
   const target = getTerminal(targetId);
   const from = found.data;
+  const kind = ['pr', 'done', 'question'].includes(report.kind) ? report.kind : 'report';
   const entry = {
     id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     at: Date.now(),
-    kind: ['pr', 'done', 'question'].includes(report.kind) ? report.kind : 'report',
+    kind,
     title: String(report.title || '').slice(0, 200),
-    details: String(report.details || '').slice(0, 4000),
+    details: cut(report.details, kind === 'done' ? MAX_DONE_DETAILS : MAX_DETAILS),
     head: String(report.head || '').slice(0, 200),
-    prs: Array.isArray(report.prs) ? report.prs.slice(0, 5).map(String) : [],
+    prs: Array.isArray(report.prs) ? report.prs.slice(0, 5).map((p) => String(p).slice(0, 300)) : [],
+    proof: String(report.proof || '').replace(/\s+/g, ' ').trim().slice(0, 200),
     from: {
       tabId,
       name: from.name || '',
@@ -301,44 +318,35 @@ async function applyDecision({ tabId, reportId, decision, by = null, agent = nul
 }
 
 /**
- * What the pilot is told when the user hands it a report. In English, like
- * every prompt the app writes. `ticket`: whether the app can file a ticket
- * for it; without, the pilot is not told to offer one the user cannot have.
+ * What the pilot is told about a report, in English like every prompt the
+ * app writes, and short (chat/relayedReports.js): what it acts on, and one
+ * line on what to do with it. `ticket`: whether the app can file a ticket for
+ * it; without, the pilot is not told to offer one the user cannot have.
  */
 function messageFor(entry, { ticket = true } = {}) {
-  const who = entry.from.ticket && entry.from.name && !entry.from.name.startsWith(entry.from.ticket)
-    ? `"${entry.from.name}" (${entry.from.ticket})`
-    : `"${entry.from.name || entry.from.ticket}"`;
+  const from = entry.from.ticket && entry.from.name && !entry.from.name.startsWith(entry.from.ticket)
+    ? `${entry.from.name} (${entry.from.ticket})`
+    : (entry.from.name || entry.from.ticket);
+  const lines = [];
+  if (entry.prs?.length) lines.push(`PR: ${entry.prs.join(' ')}`);
+  if (entry.proof) lines.push(`Proof: ${entry.proof}`);
+  if (entry.details) lines.push(entry.details);
+  if (entry.head) lines.push(`Branch: \`${entry.head}\`, which may already hold its changes.`);
   if (entry.kind === 'done') {
-    const lines = [`The session ${who} of this topic reports that its work landed. Its report, as it wrote it:`];
-    if (entry.title) lines.push('', `**${entry.title}**`);
-    if (entry.details) lines.push('', entry.details);
     // Sent without the user: the pilot carries on with the plan it holds, and
     // what is the user's call stays the user's.
-    lines.push('', 'Take it from here: check it against the topic\'s plan and start what comes next. If the next step needs the user\'s decision, ask them rather than guess.');
-    return lines.join('\n');
-  }
-  if (entry.kind === 'question') {
-    const lines = [`The session ${who} of this topic waits on a decision only the user can make, about this topic's plan, and sent it here so that the user answers it once, in this conversation. Its question, as it wrote it:`];
-    if (entry.title) lines.push('', `**${entry.title}**`);
-    if (entry.details) lines.push('', entry.details);
+    lines.push('Check it against the topic\'s plan and start what comes next; ask the user only what is theirs to decide. Its full account (checks, review, logs) stays in its tab.');
+  } else if (entry.kind === 'question') {
     // The session was told not to ask it itself (PilotGuard): if the answer
     // never reaches it, it waits for nothing.
-    const tab = entry.from.tabId ? ` (tab \`${entry.from.tabId}\`)` : '';
-    lines.push('', `Put it to the user with AskUserQuestion, keeping the session's recommendation if it gave one, then send their answer to that session with tab_send${tab}, and change the topic's plan if the answer changes it. It does not ask the user itself: it waits for your message.`);
-    return lines.join('\n');
+    lines.push('Put it to the user with AskUserQuestion, keeping the session\'s recommendation, then send their answer to its tab with tab_send, in a line or two, and change the plan if the answer does. The session waits for your message and does not ask itself.');
+  } else {
+    // The user handed it over from the card: Claude proposes, the user decides.
+    lines.push(`${entry.kind === 'pr' ? 'A ticket session may not open a second pull request: this one was refused and sent here.' : 'Found outside its own work, and not done there.'} ${ticket
+      ? 'Ask the user what becomes of it before acting: a ticket and a session of its own, another session\'s ticket, or nothing.'
+      : 'Ask the user what becomes of it before acting: a session of its own, another session\'s work, or nothing. The app has no ticket tracker to file it in: if the user wants a ticket, use your own tracker tools if you have any.'}`);
   }
-  const lines = [entry.kind === 'pr'
-    ? `The ticket session ${who} tried to open a second pull request, which a ticket session may not do. It was refused and sent here.`
-    : `The session ${who} found work outside its own and reported it here instead of doing it.`];
-  if (entry.title) lines.push('', `**${entry.title}**`);
-  if (entry.details) lines.push('', entry.details);
-  if (entry.head) lines.push('', `Its changes may already be on the branch \`${entry.head}\`.`);
-  // The user handed it over from the card: Claude proposes, the user decides.
-  lines.push('', ticket
-    ? 'Ask the user what to do with it before doing anything: a ticket and a session of its own, another session\'s ticket, or nothing.'
-    : 'Ask the user what to do with it before doing anything: a session of its own, another session\'s work, or nothing. The app has no ticket tracker it can file it in: if the user wants a ticket, file it with your own tracker tools if you have any.');
-  return lines.join('\n');
+  return formatReport({ kind: entry.kind, from, tab: entry.from.tabId, title: entry.title, lines });
 }
 
 /**
@@ -383,7 +391,7 @@ function releaseHeld() {
       if (!td?.tabId || waitsOnUser(td)) continue;
       const held = reportsOf(id).filter((r) => r.held);
       if (!held.length) continue;
-      const res = TM().sendToTab(td.tabId, held.map((entry) => messageFor(entry, { ticket: offersTicket(entry) })).join('\n\n---\n\n'), { background: true });
+      const res = TM().sendToTab(td.tabId, held.map((entry) => messageFor(entry, { ticket: offersTicket(entry) })).join('\n\n'), { background: true });
       if (!res?.ok) continue;
       for (const entry of held) drop(id, entry.id);
     }

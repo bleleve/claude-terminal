@@ -17,6 +17,7 @@ jest.mock('../../src/renderer/services/TerminalSessionService', () => ({ saveTer
 
 const Reports = require('../../src/renderer/services/PilotReports');
 const { createPilotReports } = require('../../src/renderer/ui/components/chat/pilotReports');
+const { parseRelayed } = require('../../src/renderer/ui/components/chat/relayedReports');
 const TM = require('../../src/renderer/ui/components/TerminalManager');
 const { showToast } = require('../../src/renderer/ui/components/Toast');
 const TicketSessions = require('../../src/renderer/services/TicketSessions');
@@ -104,7 +105,7 @@ describe('a report', () => {
     expect(Reports.answerFor('t-pilot', { topic: 'Checkout' })).toBeNull();
     const res = Reports.deliver({ tabId: 't-loose', report: { kind: 'done', title: 'Nightly export never ran', details: 'staging', topic: 'Checkout' } });
     expect(res).toMatchObject({ targetId: 1, sent: true });
-    expect(TM.sendToTab.mock.calls[0][1]).toContain('The session "Loose" of this topic reports that its work landed');
+    expect(TM.sendToTab.mock.calls[0][1]).toContain('<pilot-report kind="done" from="Loose"');
   });
 
   test('done: handed straight to the pilot as a message, no card, and the toast says the pilot takes over', () => {
@@ -113,11 +114,27 @@ describe('a report', () => {
     const [tabId, text, opts] = TM.sendToTab.mock.calls[0];
     expect(tabId).toBe('t-pilot');
     expect(opts).toEqual({ background: true });
-    expect(text).toContain('The session "ENG-6765" of this topic reports that its work landed');
-    expect(text).toContain('**B45 is deployed: B15 can start**');
+    expect(text).toContain('<pilot-report kind="done" from="ENG-6765" tab="t-relaunched" title="B45 is deployed: B15 can start">');
+    expect(text).toContain('#8841 merged, apply run green');
     expect(text).toContain('start what comes next');
     expect(getTerminal(1).pilotReports || []).toEqual([]);
     expect(showToast.mock.calls[0][0].title).toBe('ENG-6765 landed: Checkout plan takes the next step');
+  });
+
+  test('done: what the pilot acts on, short; links and proof apart, the account cut at 600 characters', () => {
+    const account = `Unblocks B15. ${'Check run 42 green, review round 1 clean. '.repeat(40)}`;
+    Reports.deliver({ tabId: 't-12', report: { kind: 'done', title: 'Export is live', details: account, prs: ['https://github.com/acme/web/pull/41'], proof: 'merge 1a2b3c4,\n deploy run 1234 green' } });
+    const text = TM.sendToTab.mock.calls[0][1];
+    expect(text).toContain('PR: https://github.com/acme/web/pull/41');
+    expect(text).toContain('Proof: merge 1a2b3c4, deploy run 1234 green');
+    expect(text).toContain('Unblocks B15.');
+    expect(text).toContain('…');
+    expect(text).toContain('Its full account (checks, review, logs) stays in its tab.');
+    expect(text.length).toBeLessThan(1100);
+    // Found work keeps what another session needs to pick it up.
+    TM.sendToTab.mockClear();
+    const { entry } = Reports.deliver({ tabId: 't-12', report: { ...REPORT, details: account } });
+    expect(entry.details).toBe(account.trim());
   });
 
   test('a question: handed straight to the pilot, which asks the user and relays the answer; no card, never put to the Navigator', () => {
@@ -127,11 +144,10 @@ describe('a report', () => {
     const [tabId, text, opts] = TM.sendToTab.mock.calls[0];
     expect(tabId).toBe('t-pilot');
     expect(opts).toEqual({ background: true });
-    expect(text).toContain('waits on a decision only the user can make');
-    expect(text).toContain('**Split the export change in three pull requests?**');
+    expect(text).toContain('<pilot-report kind="question" from="ENG-12 Fix the export" tab="t-12" title="Split the export change in three pull requests?">');
     expect(text).toContain('Recommended: split.');
-    expect(text).toContain('send their answer to that session with tab_send (tab `t-12`)');
-    expect(text).not.toContain('found work outside its own');
+    expect(text).toContain('send their answer to its tab with tab_send, in a line or two');
+    expect(text).not.toContain('found-work');
     expect(getTerminal(1).pilotReports || []).toEqual([]);
     expect(getTerminal(2).doneReportAt).toBeUndefined();
     expect(api.autopilot.reportRaised).not.toHaveBeenCalled();
@@ -154,7 +170,7 @@ describe('a report', () => {
     expect(card.querySelector('[data-act="send"]')).not.toBeNull();
 
     card.querySelector('[data-act="send"]').click();
-    expect(TM.sendToTab.mock.calls[1][1]).toContain('waits on a decision only the user can make');
+    expect(TM.sendToTab.mock.calls[1][1]).toContain('kind="question"');
     expect(Reports.reportsOf(1)).toEqual([]);
     cards.destroy();
   });
@@ -191,11 +207,10 @@ describe('a report', () => {
     Reports.sendToPilot(1, entry.id);
     const [tabId, text] = TM.sendToTab.mock.calls[0];
     expect(tabId).toBe('t-pilot');
-    expect(text).toContain('"ENG-12 Fix the export" tried to open a second pull request');
-    expect(text).toContain('**Fix dates**');
+    expect(text).toContain('<pilot-report kind="second-pr" from="ENG-12 Fix the export" tab="t-12" title="Fix dates">');
     expect(text).toContain('`eng-12-dates`');
     // The pilot asks the user, it does not act on its own.
-    expect(text).toContain('Ask the user what to do with it before doing anything');
+    expect(text).toContain('Ask the user what becomes of it before acting');
     expect(getTerminal(1).pilotReports).toEqual([]);
   });
 
@@ -496,9 +511,9 @@ describe('where the ticket goes, whatever the session that reported', () => {
 
     Reports.sendToPilot(1, entry.id);
     const text = TM.sendToTab.mock.calls[0][1];
-    expect(text).toContain('found work outside its own and reported it here');
+    expect(text).toContain('kind="found-work"');
     expect(text).not.toContain('a ticket and a session of its own');
-    expect(text).toContain('The app has no ticket tracker it can file it in');
+    expect(text).toContain('The app has no ticket tracker to file it in');
     done();
   });
 
@@ -636,7 +651,7 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
     expect(TM.sendToTab).toHaveBeenCalledTimes(1);
     const [tabId, text, opts] = TM.sendToTab.mock.calls[0];
     expect(tabId).toBe('t-pilot');
-    expect(text).toContain('found work outside its own');
+    expect(text).toContain('kind="found-work"');
     expect(opts).toEqual({ background: true });
     expect(getTerminal(1).pilotReports).toEqual([]);
     // Said once, when it was decided, not again when it went.
@@ -678,7 +693,7 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
 
     updateTerminal(1, { pendingPermission: null });
     Reports.releaseHeld();
-    expect(TM.sendToTab.mock.calls[0][1]).toContain('reports that its work landed');
+    expect(TM.sendToTab.mock.calls[0][1]).toContain('kind="done"');
     expect(getTerminal(1).pilotReports).toEqual([]);
   });
 
@@ -693,7 +708,7 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
 
     updateTerminal(1, { pendingPermission: null });
     Reports.releaseHeld();
-    expect(TM.sendToTab.mock.calls[0][1]).toContain('waits on a decision only the user can make');
+    expect(TM.sendToTab.mock.calls[0][1]).toContain('kind="question"');
     expect(getTerminal(1).pilotReports).toEqual([]);
   });
 
@@ -710,7 +725,7 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
 
     updateTerminal(1, { pendingPermission: null });
     Reports.releaseHeld();
-    expect(TM.sendToTab.mock.calls[0][1]).toContain('**Ship the export before the billing change?**');
+    expect(TM.sendToTab.mock.calls[0][1]).toContain('title="Ship the export before the billing change?"');
   });
 
   test('several go as one message, in the order they came; a send that fails keeps them all held', () => {
@@ -730,8 +745,8 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
     Reports.releaseHeld();
     expect(TM.sendToTab).toHaveBeenCalledTimes(2);
     const text = TM.sendToTab.mock.calls[1][1];
-    expect(text.indexOf(`**${REPORT.title}**`)).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf('**Second finding**')).toBeGreaterThan(text.indexOf(`**${REPORT.title}**`));
+    // The chat folds the message to one line per report.
+    expect(parseRelayed(text).map((r) => r.title)).toEqual([REPORT.title, 'Second finding']);
     expect(Reports.reportsOf(1)).toEqual([]);
   });
 

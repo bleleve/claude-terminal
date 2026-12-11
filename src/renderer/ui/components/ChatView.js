@@ -54,6 +54,7 @@ const { createTicketsTab } = require('./chat/ticketsTab');
 const { createTicketsWiring } = require('./chat/ticketsWiring');
 const { formatTokenCount, contextSummaryText, contextSummaryHtml, contextUsageRows } = require('./chat/contextUsage');
 const { createContextHandoff, normalizeHandoffThreshold, autoCompactWindowFor, buildHandoffSeed, parseHandoffSeed, parseHandoffRequest } = require('./chat/contextHandoff');
+const { parseRelayed, relayedHtml } = require('./chat/relayedReports');
 const { carryWorthOffering } = require('./accountSwitchCarry');
 const { createIdleHibernation, hibernateDelayMs } = require('./chat/idleHibernation');
 const { createWarmCompaction, planSend: planIdleSend, idleFor, isMainApiCall, isIdleCompactCommand, bypassesGuard, IDLE_COMPACT_COMMAND } = require('./chat/idleCompact');
@@ -4760,7 +4761,12 @@ class ChatView extends BaseComponent {
     if (originalText) {
       html += `<div class="chat-msg-original" style="display:none"><div class="chat-msg-original-label">${escapeHtml(t('settings.originalPrompt') || 'Original prompt')}</div><div class="chat-msg-content">${renderMarkdown(originalText)}</div></div>`;
     }
-    if (text) {
+    // A report another session sent this one (a pilot's): folded to a line.
+    const relayed = text ? parseRelayed(text) : null;
+    if (relayed) {
+      el.classList.add('relayed');
+      html += relayedHtml(relayed, { escapeHtml, renderMarkdown, t });
+    } else if (text) {
       html += `<div class="chat-msg-content">${renderMarkdown(text)}</div>`;
     }
     el.innerHTML = html;
@@ -10281,7 +10287,11 @@ class ChatView extends BaseComponent {
             }).join('')}</div>`;
           }
           const shownText = handoff ? handoff.text : msg.text;
-          if (shownText) {
+          const relayed = shownText ? parseRelayed(shownText) : null;
+          if (relayed) {
+            el.classList.add('relayed');
+            userHtml += relayedHtml(relayed, { escapeHtml, renderMarkdown, t });
+          } else if (shownText) {
             userHtml += `<div class="chat-msg-content">${renderMarkdown(shownText)}</div>`;
           }
           el.innerHTML = userHtml;

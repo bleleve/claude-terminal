@@ -90,7 +90,7 @@ function briefFor(issue, { topicName, dir, branch, pilot = false }) {
     // pilot a turn to ask it and another to relay the answer.
     lines.push('Ask the user what this ticket needs decided here, with AskUserQuestion. Only a decision that changes the topic\'s plan or another session\'s work (the topic\'s scope, which ticket goes first, a choice another session builds on) goes to the pilot, with the same tool and `question: true`: the pilot asks the user and sends you the answer.');
     // The handoff (services/PilotReports.js): the pilot starts what comes next.
-    lines.push('Once the ticket\'s work has landed (its pull requests merged, and deployed if it ships), tell the pilot with the same tool and `done: true`: what landed, how you checked it, and what it unblocks. The pilot takes the next step from there. Keep the ticket open until then: its state is what says this session is finished.');
+    lines.push('Once the ticket\'s work has landed (its pull requests merged, and deployed if it ships), tell the pilot with the same tool and `done: true`, in a few lines: what landed, the pull request links in `prs`, one line of proof in `proof`, and what it unblocks. The checks, review and logs stay here, where the pilot can read them. The pilot takes the next step from there. Keep the ticket open until then: its state is what says this session is finished.');
   }
   lines.push('When the work is done and tested, push the branch and open a pull request for it.', '', issueAsText(issue));
   return lines.join('\n');

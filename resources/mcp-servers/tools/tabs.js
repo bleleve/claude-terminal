@@ -260,7 +260,7 @@ const tools = [
   },
   {
     name: 'tab_send',
-    description: 'Send content to a specific tab by its stable tabId. For chat tabs the content is submitted as a user message; for terminal tabs it is typed as a command with a trailing newline, and refused while the tab shows a permission prompt (typing would approve it) unless the user turned on "Let an agent grant another tab\'s permissions". Refused for a session whose work is over (the Autopilot\'s Ground crew proposed closing it): open a new session with a brief instead. Fire-and-forget with a short response confirmation (~2-5s).',
+    description: 'Send content to a specific tab by its stable tabId. For chat tabs the content is submitted as a user message; for terminal tabs it is typed as a command with a trailing newline, and refused while the tab shows a permission prompt (typing would approve it) unless the user turned on "Let an agent grant another tab\'s permissions". Refused for a session whose work is over (the Autopilot\'s Ground crew proposed closing it): open a new session with a brief instead. A session\'s first message (its brief) is as long as its work needs; after that, keep what you send short: the answer, the decision or the next step in a few lines, without repeating what it already knows or pasting logs it can read itself, since it re-reads every line on each turn after. Fire-and-forget with a short response confirmation (~2-5s).',
     inputSchema: {
       type: 'object',
       properties: {

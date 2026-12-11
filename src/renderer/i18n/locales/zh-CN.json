@@ -5791,6 +5791,12 @@
     "toastPr": "{session} 试图创建第二个拉取请求：已转给领航会话",
     "toastDone": "{session} 已落地：{pilot} 接手下一步",
     "toastQuestion": "{session} 有个问题要问你：由 {pilot} 来问",
+    "relayed": {
+      "done": "已上线",
+      "question": "问题",
+      "report": "发现的工作",
+      "pr": "第二个 PR 被拒绝"
+    },
     "show": "查看",
     "head": "来自 {session}，超出其工单范围。领航会话要怎么处理？",
     "headNoTicket": "来自 {session}，超出其自身工作范围。领航会话要怎么处理？",
