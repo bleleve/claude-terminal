@@ -86,7 +86,7 @@ Electron Main Process (Node.js)
 ├── main.js                          # Bootstrap, lifecycle, single-instance lock, global shortcuts
 ├── src/main/preload.js              # IPC bridge (window.electron_api)
 ├── src/main/preload-quickpicker.js  # Preload for Quick Picker window
-├── src/main/ipc/                    # 42 IPC files, 428 handlers total
+├── src/main/ipc/                    # 42 IPC files, 430 handlers total
 ├── src/main/services/               # 54 services
 ├── src/main/windows/                # 5 window managers
 ├── src/main/utils/                  # 36 utilities
@@ -108,7 +108,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/workflow-fields/    # 14 custom UI fields for workflow nodes
 ├── src/renderer/workflow-triggers/  # 12 trigger types (definition + configurator)
 ├── src/renderer/viewers/            # PDF viewer + 3D (three.js) viewer
-├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (5461 keys each)
+├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (5465 keys each)
 └── src/renderer/utils/              # DOM, color, format, paths, icons, syntax highlighting, editor launch, projectFs (local/remote fs facade), nestedRepos (sub-folder repositories of a folder project and the one picked), focusGuard (keeps the user's focus and caret across a tab update an agent made)
 
 Project Types (Plugin System)
@@ -172,7 +172,7 @@ Remote UI (PWA for mobile)
 | `telemetry.ipc.js` | 1 | Anonymous telemetry (opt-out, gated on the first-launch notice) |
 | `preview.ipc.js` | 1 | Serves ```html markdown blocks over the `ct-preview://` scheme (see below) |
 | `project-types.ipc.js` | 2 | List declarative project-type extensions from `~/.claude-terminal/project-types/`, create that directory |
-| `autopilot.ipc.js` | 16 | The Autopilot's packs and proposals (`AutopilotService`): state, End/Start shift, switch an agent for the default pack or a project, ASK or AUTO, "Not now" on the AUTO suggestion, add or remove an agent (template or custom), add or remove a rule it learnt, confirm or dismiss a proposal, a topic's report raised to the Navigator and what became of it (`report-raised`, `report-settled`). From the renderer a proposal is only applied on `autopilot:confirm`, the user's click, and `autopilot:set-mode` is the only way into AUTO. The crew acts in the renderer and only reports here: `crew-record` (proposed, then taken or turned down) and `crew-handled` (done alone) |
+| `autopilot.ipc.js` | 18 | The Autopilot's packs and proposals (`AutopilotService`): state, End/Start shift, switch an agent for the default pack or a project, ASK or AUTO, the Mechanic's relay to remote sessions (`set-remote-fixes`), "Not now" on the AUTO suggestion, add or remove an agent (template or custom), add or remove a rule it learnt, confirm or dismiss a proposal, a topic's report raised to the Navigator and what became of it (`report-raised`, `report-settled`). From the renderer a proposal is only applied on `autopilot:confirm`, the user's click, and `autopilot:set-mode` is the only way into AUTO. The crew acts in the renderer and only reports here: `crew-record` (proposed, then taken or turned down), `crew-handled` (done alone) and `crew-notified` (the Mechanic told the user instead of asking a session) |
 | `ssh.ipc.js` | 13 | SSH host profiles (list/save/delete/test, identity file picker), "Verify host" (OpenSSH's own host key prompt in a local PTY whose argv main builds from the stored profile), connect/disconnect/status, network-online retry, and the Open Remote Project browser: list directories, mkdir, `git init`. `ssh-clone` goes through `cancellableOperation.handle`, so it is not in the count. Every handler takes a profile id, never a host, user or port. `ssh-fs` is the remote file API (`createSshFs`): one handler with an allowlisted `op` (stat, readdir, readFile, writeFile, mkdir, rm, rename, copy, listFiles, grep, cacheMedia, privatePaths) whose paths are URIs authorised in main: inside a registered project after POSIX normalisation, writes canonicalised with `cd -P` and refused outside the canonical root, the remote blocklist on the normalised and canonical paths, the project's private memory on the host as the one grant outside a root. Media previews are downloaded to `remote-cache/<projectId>/media/`, size capped |
 | `vault.ipc.js` | 12 | The notes vault (Obsidian-compatible), see `VaultService`: status, Obsidian's known vaults, connect (a folder dialog shown by main, or a vault id from Obsidian's list, never a path from the renderer), disconnect, options, search, read, resolve a link, append to the daily note, create a note, open in Obsidian, reveal in the file manager |
 | `session-wait.ipc.js` | 7 | Conversations on hold until a date (`SessionWaitService`): list (waits and scheduled jobs), set (from the tab's menu, always `setBy: 'user'`), update what a wait says or whether it resumes on its own, clear, and rekey a conversation resumed under a new CLI id. Plus a scheduled job's delete (the banner) and `cron-fired` (its prompt went in). A session sets its own wait or job in main (`SessionWaitGuard`), never through here |
@@ -180,7 +180,7 @@ Remote UI (PWA for mobile)
 | `cloud-shared.js` | - | Helpers shared by the three cloud IPC files |
 | `index.js` | - | Orchestrator - registers all handlers |
 
-**Total: 428 IPC handlers across 42 files.**
+**Total: 430 IPC handlers across 42 files.**
 
 ### Services (`src/main/services/`)
 
@@ -485,7 +485,7 @@ A project's dashboard has four sub-views, switched by `_dashViews` and rendered 
 ### Internationalization (`src/renderer/i18n/locales/`)
 
 - **Languages:** French (default), English (fallback), Spanish, Indonesian, Simplified Chinese, Brazilian Portuguese (`fr.json`, `en.json`, `es.json`, `id.json`, `zh-CN.json`, `pt-BR.json`)
-- **Keys:** 5461 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
+- **Keys:** 5465 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
 - **Loading:** only `en.json` is bundled eagerly, as the guaranteed-loaded fallback for `t()`; the others are fetched by `initI18n()`
 - **Detection:** auto-detect from `navigator.language`, `DEFAULT_LANGUAGE` is `fr`
 - **Usage:** `t('projects.openFolder')`, `t('key', { count: 5 })`, `data-i18n="..."` for static HTML

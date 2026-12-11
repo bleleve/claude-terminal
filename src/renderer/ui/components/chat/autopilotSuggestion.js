@@ -311,4 +311,19 @@ function attachSuggestion(cardEl, requestId) {
   return dispose;
 }
 
-module.exports = { agentLabel, proposalSummary, proposalSteps, proposalDetail, heldText, handledHtml, suggestionHtml, handleSuggestionClick, prefillQuestionCard, attachSuggestion };
+/**
+ * The Mechanic's relay to remote sessions, as the Cockpit's card and the
+ * session's Autopilot box both show it: a switch of its own under the agent,
+ * with a verb saying what it allows, so it does not read as a third mode
+ * beside ASK and AUTO. Off, the user is only notified. Empty for any other agent.
+ */
+function remoteRowHtml(agent) {
+  if (agent?.template !== 'mechanic') return '';
+  const on = A.relaysToRemote(agent);
+  return `<label class="autopilot-remote" title="${escapeHtml(t('autopilot.mechanic.remoteSwitchTitle'))}">
+      <span class="autopilot-switch"><input type="checkbox" class="autopilot-remote-toggle" ${on ? 'checked' : ''}><span class="autopilot-switch-track"></span></span>
+      <span class="autopilot-remote-label">${escapeHtml(t('autopilot.mechanic.remoteSwitch'))}</span>
+    </label>`;
+}
+
+module.exports = { remoteRowHtml, agentLabel, proposalSummary, proposalSteps, proposalDetail, heldText, handledHtml, suggestionHtml, handleSuggestionClick, prefillQuestionCard, attachSuggestion };

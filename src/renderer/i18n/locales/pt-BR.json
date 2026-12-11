@@ -5072,7 +5072,8 @@
         "held": "propõe, aguardando você",
         "abstained": "não tinha nada a propor",
         "failed": "não conseguiu responder",
-        "waiting": "espera"
+        "waiting": "espera",
+        "notified": "te avisou"
       }
     },
     "land": {
@@ -5112,7 +5113,10 @@
       "changesRequested": "Pedir a {session} que trate a revisão",
       "behind": "Pedir a {session} que integre {base}",
       "inherited": "{agent}: {checks} também falha em {base}, não cabe a esta branch corrigir",
-      "sent": "{agent} pôs {session} de volta ao trabalho"
+      "sent": "{agent} pôs {session} de volta ao trabalho",
+      "notifyTitle": "#{number} precisa de correção: {verdict}",
+      "remoteSwitch": "Acionar sessões remotas",
+      "remoteSwitchTitle": "Ligado: um pull request que só uma sessão remota pode corrigir é entregue a essa sessão, pela aba que a conduz (proposto em ASK, enviado em AUTO). Desligado: você só é avisado, e nenhuma sessão é acionada."
     },
     "autoInOne": "AUTO em {project}",
     "autoInMany": "AUTO em {count} projetos",

@@ -29,7 +29,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   api = {
     setShift: jest.fn(), setAgentEnabled: jest.fn(), removeAgent: jest.fn(), addAgent: jest.fn(),
-    confirm: jest.fn(), dismiss: jest.fn(), setMode: jest.fn(), declineAuto: jest.fn(),
+    confirm: jest.fn(), dismiss: jest.fn(), setMode: jest.fn(), declineAuto: jest.fn(), setRemoteFixes: jest.fn(),
     addLesson: jest.fn().mockResolvedValue({ success: true }), removeLesson: jest.fn(),
   };
   window.electron_api = { autopilot: api };
@@ -100,6 +100,35 @@ describe('the pack on the dashboard', () => {
     jest.useRealTimers();
     expect(opened).toHaveBeenCalled();
     expect(asked).toEqual(['mechanic']);
+  });
+
+  test("the Mechanic's relay to remote sessions: a switch of its own on its card alone, written for this project", () => {
+    const s = store();
+    s.projects.p1 = { overrides: { mechanic: { remoteFixes: false } }, agents: [] };
+    autopilotState.set({ store: s });
+    const host = document.getElementById('host');
+    Strip.mount(host, { projectId: 'p1' });
+    expect(host.querySelectorAll('.autopilot-remote')).toHaveLength(1);
+    const row = host.querySelector('.autopilot-agent[data-agent-id="mechanic"] .autopilot-remote');
+    expect(row.textContent.trim()).toBe('Nudge remote sessions');
+    // Not a chip beside ASK: a line of its own.
+    expect(row.closest('.autopilot-agent-meta')).toBeNull();
+    const toggle = row.querySelector('.autopilot-remote-toggle');
+    expect(toggle.checked).toBe(false);
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(api.setRemoteFixes).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'mechanic', enabled: true });
+    // The agent's own switch is not touched by it.
+    expect(api.setAgentEnabled).not.toHaveBeenCalled();
+    // The default pack nudges them.
+    document.body.innerHTML = '<section id="host2"></section>';
+    const other = document.getElementById('host2');
+    Strip.mount(other, { projectId: null });
+    const toggle2 = other.querySelector('.autopilot-remote-toggle');
+    expect(toggle2.checked).toBe(true);
+    toggle2.checked = false;
+    toggle2.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(api.setRemoteFixes).toHaveBeenLastCalledWith({ projectId: null, agentId: 'mechanic', enabled: false });
   });
 
   test('hidden until the store has loaded', () => {

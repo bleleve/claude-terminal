@@ -5072,7 +5072,8 @@
         "held": "propone, espera tu confirmación",
         "abstained": "no tenía nada que proponer",
         "failed": "no pudo responder",
-        "waiting": "espera"
+        "waiting": "espera",
+        "notified": "te avisó"
       }
     },
     "land": {
@@ -5112,7 +5113,10 @@
       "changesRequested": "Pedir a {session} que atienda la revisión",
       "behind": "Pedir a {session} que integre {base}",
       "inherited": "{agent}: {checks} también falla en {base}, no le toca a esta rama arreglarlo",
-      "sent": "{agent} volvió a poner a trabajar a {session}"
+      "sent": "{agent} volvió a poner a trabajar a {session}",
+      "notifyTitle": "#{number} necesita un arreglo: {verdict}",
+      "remoteSwitch": "Reactivar las sesiones remotas",
+      "remoteSwitchTitle": "Activado: un pull request que solo una sesión remota puede arreglar se le encarga a esa sesión, a través de la pestaña que la dirige (propuesto en ASK, enviado en AUTO). Desactivado: solo recibes un aviso, y no se reactiva ninguna sesión."
     },
     "autoInOne": "AUTO en {project}",
     "autoInMany": "AUTO en {count} proyectos",

@@ -118,6 +118,10 @@ function settle(key) { _settled.add(key); }
 const _mechanicWaiting = new Map();
 /** Keys the journal was told the Mechanic waits on, once per state. */
 const _waitNoted = new Set();
+/** Keys the user is being told about, the base still being read. */
+const _notifying = new Set();
+/** renderer.js's showNotification; quiet when the tab is on screen or notifications are off. */
+let _notify = () => false;
 /** `${repo}@${base}` -> { at, failing: Set<string>|null }: the base's red checks. */
 const _baseChecks = new Map();
 /** `${connectionId}:${key}` -> { at, category }: a ticket's state, as last read. */
@@ -472,6 +476,61 @@ async function failingOnBase(pr, now = Date.now()) {
  * log of the failing check or the reviewers' comments when GitHub gives them.
  * For a red check main fails too, `inherited` instead: nothing to send.
  */
+/** A pull request's failing checks, and those main does not fail too: the branch's own. */
+async function ownFailures(pr) {
+  const failing = pr.checks?.failing || [];
+  if (!failing.length) return { failing, own: failing };
+  const onBase = await failingOnBase(pr);
+  return { failing, own: onBase ? failing.filter((c) => !onBase.has(c.name)) : failing };
+}
+
+/**
+ * A pull request opened outside its session with no worktree here carrying
+ * its branch: only the remote session it comes from can fix it.
+ */
+const fixedElsewhere = (row) => !!(row.viaTicket || row.viaRemote) && !row.ws && !row.pr?.localDir;
+
+/**
+ * The Mechanic's relay to remote sessions is off in this project: the user
+ * hears about the pull request, once per state, and no session is asked.
+ * Not for a failure main has too, which is not the branch's to fix.
+ */
+async function notifyUser(store, row, tabId, td, agent, projectId) {
+  // Its own key: once the relay is back on, the same state is proposed.
+  const key = `notify:${prKey(row.pr, row.verdict.code)}`;
+  if (settled(store, key) || _notifying.has(key)) return;
+  _notifying.add(key);
+  try {
+    if (row.verdict.code === 'ciFailed') {
+      const { failing, own } = await ownFailures(row.pr);
+      if (failing.length && !own.length) return;
+    }
+    settle(key);
+    const { verdictText } = require('../ui/components/chat/sessionPrs');
+    const session = td.name || td.project?.name || '';
+    // A notification holds a line each: what is wrong in the title, whose it is below.
+    const origin = row.pr.remote?.sessionId
+      ? t('chat.git.viaRemote', { id: row.pr.remote.sessionId.slice(0, 8) })
+      : row.viaTicket?.key ? t('chat.git.viaTicket', { key: row.viaTicket.key }) : '';
+    const title = t('autopilot.mechanic.notifyTitle', { number: row.pr.number, verdict: verdictText(row.verdict) });
+    const body = [session, origin].filter(Boolean).join(' · ');
+    const entry = {
+      kind: 'pr',
+      proposal: { code: row.verdict.code, session, check: row.verdict.params?.name || null, base: row.pr.baseRef || 'main', pr: { number: row.pr.number, title: row.pr.title || '', url: row.pr.url } },
+      tabId: td.tabId || null,
+      subject: `#${row.pr.number} ${row.pr.title || ''}`.trim(),
+    };
+    api()?.autopilot?.crewNotified?.({ projectId, agentId: agent.id, key, entry });
+    if (!_notify('info', title, body, tabId)) {
+      try {
+        require('../ui/components/Toast').showToast({ type: 'info', title, message: body });
+      } catch (e) { /* no toast in tests without a DOM */ }
+    }
+  } finally {
+    _notifying.delete(key);
+  }
+}
+
 async function mechanicPlan(row) {
   const { pr, verdict } = row;
   const dir = row.ws?.dir || null;
@@ -487,9 +546,7 @@ async function mechanicPlan(row) {
     } catch (e) { /* the prompt points at the pull request instead */ }
     return { prompt: prompts.reviewPrompt({ pr, comments, dir }) };
   }
-  const failing = pr.checks?.failing || [];
-  const onBase = await failingOnBase(pr);
-  const own = onBase ? failing.filter((c) => !onBase.has(c.name)) : failing;
+  const { failing, own } = await ownFailures(pr);
   if (failing.length && !own.length) return { inherited: { base, checks: failing.map((c) => c.name) } };
   const check = own.find((c) => c.jobId) || own[0] || { name: verdict.params?.name || 'CI' };
   let logs = null;
@@ -617,11 +674,18 @@ async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
     const projectId = projectIdOf(td);
     const agent = A.agentFor(store, projectId, 'pr');
     if (!agent) continue;
+    // Relay to remote sessions off here: what only one could fix is the
+    // user's to hear about, whether this session rests or not.
+    const relays = A.relaysToRemote(agent);
+    const rowsOf = (id, d) => ownRows(id, d).filter((row) => relays || !fixedElsewhere(row));
+    if (!relays) {
+      for (const row of ownRows(tabId, td)) if (fixedElsewhere(row)) await notifyUser(store, row, tabId, td, agent, projectId);
+    }
     // A session at work is on it already; it is looked at again once it
     // rests. Meanwhile the board says the Mechanic waits for that, and the
     // journal hears it once per state, so it reads as on it, not idle.
     if (isBusy(td)) {
-      for (const row of ownRows(tabId, td)) {
+      for (const row of rowsOf(tabId, td)) {
         const key = prKey(row.pr, row.verdict.code);
         if (settled(store, key) || !row.pr?.url) continue;
         waiting.add(row.pr.url);
@@ -634,7 +698,7 @@ async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
       continue;
     }
     let sent = false;
-    for (const row of ownRows(tabId, td)) {
+    for (const row of rowsOf(tabId, td)) {
       const key = prKey(row.pr, row.verdict.code);
       if (settled(store, key)) continue;
       standing.add(key);
@@ -1035,8 +1099,13 @@ function soon() {
   _settle = setTimeout(tick, SETTLE_MS);
 }
 
-/** Start watching, from boot. Idempotent. */
-function start() {
+/**
+ * Start watching, from boot. Idempotent.
+ * @param {{ notify?: (type: string, title: string, body: string, terminalId: any) => boolean }} [deps]
+ *   renderer.js's showNotification, for what the Mechanic only tells the user
+ */
+function start({ notify } = {}) {
+  if (typeof notify === 'function') _notify = notify;
   if (_timer) return;
   _timer = setInterval(tick, TICK_MS);
   _unsubscribe = [
@@ -1066,6 +1135,7 @@ function _reset() {
   _lastStore = null;
   _counted.clear();
   _settled.clear();
+  _notifying.clear();
   _baseChecks.clear();
   _mechanicWaiting.clear();
   _waitNoted.clear();
