@@ -3496,6 +3496,8 @@
     "noTopicTooltip": "Sesiones fuera de cualquier tema: clic para mostrarlas, suelta aquí una sesión para sacarla de su tema",
     "newMessage": "Un tema agrupa las sesiones que trabajan en lo mismo. Desaparece cuando se cierra su última sesión.",
     "namePlaceholder": "p. ej. Rediseño del checkout",
+    "nameLabel": "Nombre",
+    "pilotTakesName": "Esta sesión pasa a ser la piloto del tema y toma su nombre.",
     "renameTitle": "Renombrar tema",
     "closeTitle": "Cerrar tema",
     "closeMessage": "¿Cerrar todas las sesiones de «{name}» ({count})? El tema desaparece con ellas.",

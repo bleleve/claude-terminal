@@ -3499,6 +3499,8 @@
     "noTopicTooltip": "Sesi di luar topik mana pun: klik untuk menampilkannya, jatuhkan sesi di sini untuk mengeluarkannya dari topiknya",
     "newMessage": "Topik mengelompokkan sesi yang mengerjakan satu hal. Topik berakhir saat sesi terakhirnya ditutup.",
     "namePlaceholder": "mis. Desain ulang checkout",
+    "nameLabel": "Nama",
+    "pilotTakesName": "Sesi ini menjadi pilot topik dan memakai namanya.",
     "renameTitle": "Ganti nama topik",
     "closeTitle": "Tutup topik",
     "closeMessage": "Tutup semua sesi di “{name}” ({count})? Topik berakhir bersama sesi-sesi itu.",

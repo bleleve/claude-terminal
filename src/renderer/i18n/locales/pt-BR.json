@@ -3499,6 +3499,8 @@
     "noTopicTooltip": "Sessões fora de qualquer tópico: clique para mostrá-las, solte uma sessão aqui para tirá-la do tópico",
     "newMessage": "Um tópico agrupa as sessões que trabalham na mesma coisa. Ele termina quando a última sessão é fechada.",
     "namePlaceholder": "ex.: Redesenho do checkout",
+    "nameLabel": "Nome",
+    "pilotTakesName": "Esta sessão passa a ser a piloto do tópico e recebe o nome dele.",
     "renameTitle": "Renomear tópico",
     "closeTitle": "Fechar tópico",
     "closeMessage": "Fechar todas as sessões de “{name}” ({count})? O tópico termina com elas.",

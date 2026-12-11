@@ -9,15 +9,21 @@
  */
 
 const confirmAnswers = [];
-const promptAnswers = [];
 jest.mock('../../src/renderer/ui/components/Modal', () => ({
   showConfirm: () => Promise.resolve(confirmAnswers.length ? confirmAnswers.shift() : false),
-  showPrompt: (opts) => {
-    promptAnswers.lastOpts = opts;
-    return Promise.resolve(promptAnswers.length ? promptAnswers.shift() : null);
-  },
+  showPrompt: () => Promise.resolve(null),
   showModal: () => {},
   closeModal: () => {},
+}));
+
+// The new topic dialog (its own suite: topicDialog.test.js): what it was
+// offered, and what the user answers, `{ name, color }` or null.
+const topicAnswers = [];
+jest.mock('../../src/renderer/ui/components/terminal/topicDialog', () => ({
+  showNewTopicDialog: (opts) => {
+    topicAnswers.lastOpts = opts;
+    return Promise.resolve(topicAnswers.length ? topicAnswers.shift() : null);
+  },
 }));
 
 const toasts = [];
@@ -300,7 +306,7 @@ describe('TerminalManager tab topics', () => {
   beforeEach(() => {
     jest.resetModules();
     confirmAnswers.length = 0;
-    promptAnswers.length = 0;
+    topicAnswers.length = 0;
     toasts.length = 0;
     window.electron_api = makeApiMock();
     document.body.innerHTML = `
@@ -776,20 +782,32 @@ describe('TerminalManager tab topics', () => {
       expect(manager.renameTopic('missing', 'x')).toBe(false);
     });
 
-    test('a new topic from a tab is named by the user, the tab name as default', async () => {
+    test('a new topic from a tab is named and coloured by the user, the tab name as default', async () => {
       seedTab('t1', { name: 'Refactor export' });
-      promptAnswers.push('Export');
+      topicAnswers.push({ name: 'Export', color: 'purple' });
       await manager._newTopicFromTab('t1');
-      expect(promptAnswers.lastOpts.defaultValue).toBe('Refactor export');
-      expect(state.getTerminal('t1').topic.name).toBe('Export');
+      expect(topicAnswers.lastOpts.name).toBe('Refactor export');
+      expect(state.getTerminal('t1').topic).toMatchObject({ name: 'Export', color: 'purple' });
       expect(state.getTerminal('t1').topic.id).toMatch(/^topic-/);
     });
 
-    test('cancelling the name creates nothing', async () => {
-      seedTab('t1');
-      promptAnswers.push(null);
+    test('the colour offered is the first one no open topic uses', async () => {
+      seedTab('t1'); seedTab('t2'); seedTab('t3');
+      manager.setTabTopic('t1', A); // blue
+      manager.setTabTopic('t2', B); // red
+      await manager._newTopicFromTab('t3');
+      expect(topicAnswers.lastOpts.color).toBe('yellow');
+      // The topic a tab holds alone ends as the tab leaves it: its colour is free.
+      await manager._newTopicFromTab('t2');
+      expect(topicAnswers.lastOpts.color).toBe('red');
+    });
+
+    test('cancelling the dialog creates nothing', async () => {
+      seedTab('t1', { name: 'Refactor export' });
+      topicAnswers.push(null);
       await manager._newTopicFromTab('t1');
       expect(manager.listTopics()).toEqual([]);
+      expect(state.getTerminal('t1').name).toBe('Refactor export');
     });
 
     test('a session created inside a topic is filed in it', async () => {
@@ -821,14 +839,60 @@ describe('TerminalManager tab topics', () => {
   describe('the pilot', () => {
     test('a topic made from a tab is piloted by it', async () => {
       seedTab('t1', { name: 'Checkout plan' });
-      promptAnswers.push('Checkout');
+      topicAnswers.push({ name: 'Checkout', color: 'green' });
       const topic = await manager._newTopicFromTab('t1');
+      expect(topicAnswers.lastOpts.pilot).toBe(true); // the dialog says so
       expect(topic).toMatchObject({ name: 'Checkout' });
       expect(state.getTerminal('t1').topicRole).toBe('pilot');
       expect(tabEl('t1').classList.contains('topic-pilot')).toBe(true);
       // Bold and set apart in the bar (terminal.css), said to assistive tech.
       expect(tabEl('t1').getAttribute('aria-description')).toContain('Pilot session');
       expect(tabEl('t1').querySelector('.tab-pilot-mark')).toBeNull();
+    });
+
+    test("the session a topic is made from takes the topic's name, for good", async () => {
+      seedTab('t1', { name: 'Checkout plan', nameCustom: true }); // even a name the user chose
+      topicAnswers.push({ name: '  Checkout   v2 ', color: 'green' });
+      await manager._newTopicFromTab('t1');
+      // The topic's name as stored, trimmed like the chip's.
+      expect(state.getTerminal('t1')).toMatchObject({ name: 'Checkout v2', nameCustom: true });
+      expect(tabEl('t1').querySelector('.tab-name').textContent).toBe('Checkout v2');
+      // A custom name: the AI naming of its next turn leaves it alone.
+      await manager.updateTerminalTabName('t1', 'Plan the checkout rework');
+      expect(state.getTerminal('t1').name).toBe('Checkout v2');
+    });
+
+    test("a session made the pilot of a topic takes its name; the former pilot keeps its own", () => {
+      seedTab('t1', { name: 'Auth plan' }); seedTab('t2', { name: 'Login form', nameCustom: true });
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      manager.setTopicPilot('t1');
+      expect(state.getTerminal('t1')).toMatchObject({ name: 'Auth', nameCustom: true });
+      manager.setTopicPilot('t2');
+      expect(state.getTerminal('t2')).toMatchObject({ name: 'Auth', nameCustom: true });
+      expect(state.getTerminal('t1').name).toBe('Auth');
+    });
+
+    test('a pilot restored with its tab comes back under the name it was saved with', () => {
+      seedTab('t1', { name: 'Auth plan' });
+      manager.setTabTopic('t1', A, { restore: true });
+      expect(manager.setTopicPilot('t1', { restore: true })).toBe(true);
+      expect(state.getTerminal('t1').name).toBe('Auth plan');
+    });
+
+    test("renaming the topic renames its pilot, unless the user has named it otherwise since", () => {
+      seedTab('t1'); seedTab('t2', { name: 'Login form' });
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      manager.setTopicPilot('t1');
+      manager.renameTopic('a', '  Auth   v2 ');
+      expect(state.getTerminal('t1')).toMatchObject({ name: 'Auth v2', nameCustom: true });
+      expect(tabEl('t1').querySelector('.tab-name').textContent).toBe('Auth v2');
+      expect(state.getTerminal('t2').name).toBe('Login form'); // only the pilot
+
+      manager.updateTerminalTabName('t1', 'Auth planning', { custom: true }); // renamed by hand
+      manager.renameTopic('a', 'Auth v3');
+      expect(state.getTerminal('t1').name).toBe('Auth planning');
     });
 
     test('it leads its group, and a topic has one', () => {
@@ -888,7 +952,7 @@ describe('TerminalManager tab topics', () => {
       expect(state.getTerminal('t1')).toBeDefined();
       expect(toasts).toEqual([expect.objectContaining({
         type: 'warning',
-        title: '“Auth plan” stays open',
+        title: '“Auth” stays open', // the pilot goes by its topic's name
         message: expect.stringContaining('Still open: 1.'),
         action: 'Close topic',
       })]);
@@ -982,9 +1046,11 @@ describe('TerminalManager tab topics', () => {
       expect(state.getTerminal('t1').topicRole).toBeFalsy();
 
       seedTab('t2', { mode: 'terminal', name: 'CLI' });
-      promptAnswers.push('Shell work');
+      topicAnswers.push({ name: 'Shell work', color: 'red' });
       expect(await manager._newTopicFromTab('t2')).toMatchObject({ name: 'Shell work' }); // the topic, without a pilot
+      expect(topicAnswers.lastOpts.pilot).toBe(false);
       expect(state.getTerminal('t2').topicRole).toBeFalsy();
+      expect(state.getTerminal('t2').name).toBe('CLI'); // only the pilot takes the topic's name
 
       const labels = (td) => topics.topicMenuItems(td, [], { t: (k) => k, onMove() {}, onNew() {}, onRemove() {}, onPilot() {} }).map((i) => i.label);
       expect(labels({ mode: 'terminal', topic: { ...A } })).not.toContain('tabs.topicMakePilot');
