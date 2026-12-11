@@ -110,6 +110,14 @@ describe('a session opening another (terminal_create)', () => {
   });
 });
 
+describe('a session writing to another (tab_send)', () => {
+  test('the call is stamped with the calling tab, so the message can say who it is from, and decides nothing', async () => {
+    const { pre, askChild } = setup();
+    const out = await pre('mcp__claude-terminal__tab_send', { tabId: 't-3', content: 'Go on', callerTabId: 'forged' });
+    expect(out).toEqual({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { tabId: 't-3', content: 'Go on', callerTabId: 't-12' } } });
+    expect(askChild).not.toHaveBeenCalled();
+  });
+});
 
 describe('a ticket a topic\'s session files', () => {
   const LINEAR = 'mcp__claude_ai_Linear__save_issue';

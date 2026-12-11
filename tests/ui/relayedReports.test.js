@@ -1,4 +1,4 @@
-const { formatReport, parseRelayed, relayedHtml } = require('../../src/renderer/ui/components/chat/relayedReports');
+const { formatReport, formatMessage, parseRelayed, promptText, relayedHtml } = require('../../src/renderer/ui/components/chat/relayedReports');
 
 const deps = {
   escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
@@ -11,6 +11,11 @@ describe('relayedReports', () => {
     const text = formatReport({ kind: 'done', from: 'Fix "the" export (ENG-12)', tab: 't-12', title: 'Export\nis live', lines: ['PR: https://github.com/acme/web/pull/41', '', 'Unblocks ENG-13.'] });
     expect(text.split('\n')[0]).toBe('<pilot-report kind="done" from="Fix \'the\' export (ENG-12)" tab="t-12" title="Export is live">');
     expect(parseRelayed(text)).toEqual([{ kind: 'done', from: 'Fix \'the\' export (ENG-12)', title: 'Export is live', body: 'PR: https://github.com/acme/web/pull/41\nUnblocks ENG-13.' }]);
+  });
+
+  test('a name with an angle bracket in it does not end the tag early', () => {
+    const text = formatReport({ kind: 'done', from: 'Export -> CSV', title: 'a > b', lines: ['x'] });
+    expect(parseRelayed(text)).toEqual([{ kind: 'done', from: 'Export -> CSV', title: 'a > b', body: 'x' }]);
   });
 
   test('several in one message: one each, in order', () => {
@@ -37,6 +42,39 @@ describe('relayedReports', () => {
     ]);
     // A rule in a plain message does not make it a report.
     expect(parseRelayed(`${done}\n\n---\n\nAnd one more thing`)).toBeNull();
+  });
+
+  test('a message one session sends another reads back with who sent it', () => {
+    const text = formatMessage({ text: '  The hold is lifted: fix F1 to F3.\n\nReport when CI is green.  ', sender: 'pilot', from: 'Checkout "plan"', tab: 't-3' });
+    expect(text).toBe('<session-message sender="pilot" from="Checkout \'plan\'" tab="t-3">\nThe hold is lifted: fix F1 to F3.\n\nReport when CI is green.\n</session-message>');
+    expect(parseRelayed(text)).toEqual([{ kind: 'message', sender: 'pilot', from: 'Checkout \'plan\'', title: '', body: 'The hold is lifted: fix F1 to F3.\n\nReport when CI is green.' }]);
+    // Any sender but a pilot is a session; one the app cannot name has no name.
+    expect(parseRelayed(formatMessage({ text: 'x', sender: 'boss' }))).toEqual([{ kind: 'message', sender: 'session', from: '', title: '', body: 'x' }]);
+    // The tags do not pair across: a message is closed by its own tag only.
+    expect(parseRelayed('<session-message sender="pilot">\nx\n</pilot-report>')).toBeNull();
+  });
+
+  test('a tab is named after what a message asks, not after its frame', () => {
+    expect(promptText(formatMessage({ text: 'Split the export', sender: 'pilot', from: 'Plan' }))).toBe('Split the export');
+    expect(promptText(formatReport({ kind: 'done', from: 'ENG-12', title: 'Export is live', lines: ['x'] }))).toBe('Export is live');
+    expect(promptText('Fix the login')).toBe('Fix the login');
+  });
+
+  test('a message is drawn open, under who sent it', () => {
+    const host = document.createElement('div');
+    host.innerHTML = relayedHtml(parseRelayed(formatMessage({ text: 'Go on', sender: 'pilot', from: 'Plan <x>' })), deps);
+    const el = host.querySelector('details.chat-relayed-report');
+    expect(el.open).toBe(true);
+    expect(el.dataset.kind).toBe('message');
+    expect(el.dataset.sender).toBe('pilot');
+    expect(el.querySelector('.chat-relayed-kind').textContent).toBe('pilotReports.relayed.pilot');
+    expect(el.querySelector('.chat-relayed-from').textContent).toBe('Plan <x>');
+    expect(el.querySelector('.chat-relayed-title')).toBeNull();
+    expect(el.querySelector('.chat-msg-content').innerHTML).toBe('<p>Go on</p>');
+
+    host.innerHTML = relayedHtml(parseRelayed(formatMessage({ text: 'Done here' })), deps);
+    expect(host.querySelector('.chat-relayed-kind').textContent).toBe('pilotReports.relayed.session');
+    expect(host.querySelector('.chat-relayed-from')).toBeNull();
   });
 
   test('folded to one line per report, closed, its text escaped', () => {

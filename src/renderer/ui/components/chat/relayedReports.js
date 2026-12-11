@@ -21,13 +21,25 @@
  * before this format, in prose, are recognised by their first sentence and
  * folded the same way, so the pilots already open shrink too.
  *
- * The first prompt a session receives (its brief) is not one of these: it is
- * as long as the work needs, and drawn as it was written.
+ * The other way round, what a session writes to another (tab_send, or the
+ * brief terminal_create opens it with) is wrapped by the app on its way in:
+ *
+ *   <session-message sender="pilot" from="Checkout plan" tab="t-3">
+ *   The hold is lifted: fix F1 to F3 in one round, report when CI is green.
+ *   </session-message>
+ *
+ * `sender` is "pilot" when it comes from the pilot of the receiver's topic,
+ * "session" for any other session (one of the pilot's own, or a session the
+ * app cannot name). The session reading it knows the user did not write it,
+ * and the chat draws it apart from the user's prompts, open: it is the
+ * instruction, short by rule, and a brief is read in full. A message is
+ * never folded the way a report is.
  */
 
 'use strict';
 
 const TAG = 'pilot-report';
+const MESSAGE_TAG = 'session-message';
 
 /** The kind as the pilot reads it, from the kind PilotReports files. */
 const KIND_NAMES = { done: 'done', question: 'question', report: 'found-work', pr: 'second-pr' };
@@ -47,7 +59,20 @@ function formatReport({ kind, from, tab = '', title = '', lines = [] }) {
   return [`<${TAG} ${attrs.join(' ')}>`, ...lines.filter(Boolean), `</${TAG}>`].join('\n');
 }
 
-const BLOCK = new RegExp(`<${TAG} ([^>\\n]*)>\\n([\\s\\S]*?)\\n?</${TAG}>`, 'g');
+/**
+ * What one session sends another, as the receiving session reads it.
+ * @param {{ text: string, sender?: 'pilot'|'session', from?: string, tab?: string }} message
+ * @returns {string}
+ */
+function formatMessage({ text, sender = 'session', from = '', tab = '' }) {
+  const attrs = [`sender="${sender === 'pilot' ? 'pilot' : 'session'}"`];
+  if (from) attrs.push(`from="${attr(from)}"`);
+  if (tab) attrs.push(`tab="${attr(tab)}"`);
+  return [`<${MESSAGE_TAG} ${attrs.join(' ')}>`, String(text ?? '').trim(), `</${MESSAGE_TAG}>`].join('\n');
+}
+
+// Attributes are read quote by quote: a tab may be called "Export -> CSV".
+const BLOCK = new RegExp(`<(${TAG}|${MESSAGE_TAG}) ((?:[^>"\\n]|"[^"\\n]*")*)>\\n([\\s\\S]*?)\\n?</\\1>`, 'g');
 
 function attrsOf(s) {
   const out = {};
@@ -80,17 +105,21 @@ function parseLegacy(text) {
 }
 
 /**
- * The reports a user message is made of, or null when it is anything else
- * (or a report with something more around it, drawn as written).
+ * The reports and messages a user message is made of, or null when it is
+ * anything else (or one with something more around it, drawn as written).
  * @param {string} text
- * @returns {Array<{ kind: 'done'|'question'|'report'|'pr', from: string, title: string, body: string }>|null}
+ * @returns {Array<{ kind: 'done'|'question'|'report'|'pr'|'message', sender?: 'pilot'|'session', from: string, title: string, body: string }>|null}
  */
 function parseRelayed(text) {
   if (typeof text !== 'string' || !text.trim()) return null;
   const reports = [];
-  const rest = text.replace(BLOCK, (_, attrs, body) => {
+  const rest = text.replace(BLOCK, (_, tag, attrs, body) => {
     const at = attrsOf(attrs);
-    reports.push({ kind: KIND_OF[at.kind] || 'report', from: at.from || '', title: at.title || '', body: body.trim() });
+    if (tag === MESSAGE_TAG) {
+      reports.push({ kind: 'message', sender: at.sender === 'pilot' ? 'pilot' : 'session', from: at.from || '', title: '', body: body.trim() });
+    } else {
+      reports.push({ kind: KIND_OF[at.kind] || 'report', from: at.from || '', title: at.title || '', body: body.trim() });
+    }
     return '';
   });
   if (reports.length) return rest.trim() ? null : reports;
@@ -98,16 +127,40 @@ function parseRelayed(text) {
 }
 
 /**
- * One folded line per report; the body, rendered, once opened. `<details>`
- * keeps its state in an attribute, so the transcript pruner rebuilding the
- * entry from its outerHTML keeps it open or shut.
+ * What a user message holds for naming its tab: what the other session wrote,
+ * without the frame around it, or the text itself.
+ * @param {string} text
+ * @returns {string}
  */
-function relayedHtml(reports, { escapeHtml, renderMarkdown, t }) {
-  return reports.map((r) => `<details class="chat-relayed-report" data-kind="${escapeHtml(r.kind)}"><summary>`
-    + `<span class="chat-relayed-kind">${escapeHtml(t(`pilotReports.relayed.${r.kind}`))}</span>`
-    + (r.from ? `<span class="chat-relayed-from">${escapeHtml(r.from)}</span>` : '')
-    + (r.title ? `<span class="chat-relayed-title">${escapeHtml(r.title)}</span>` : '')
-    + `</summary><div class="chat-msg-content">${renderMarkdown(r.body)}</div></details>`).join('');
+function promptText(text) {
+  const relayed = parseRelayed(text);
+  return relayed ? relayed.map((r) => r.title || r.body).filter(Boolean).join('\n') : text;
 }
 
-module.exports = { formatReport, parseRelayed, relayedHtml };
+const svg = (paths, cls) => `<svg class="${cls}" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+/** An arrow going in: this came into the session, from another one. */
+const INCOMING_ICON = svg('<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>', 'chat-relayed-icon');
+/** Points left when folded, down when open. */
+const CHEVRON = svg('<path d="m15 18-6-6 6-6"/>', 'chat-relayed-chevron');
+
+/**
+ * One folded line per report, its body rendered once opened; a message open,
+ * under a line saying who sent it. `<details>` keeps its state in an
+ * attribute, so the transcript pruner rebuilding the entry from its outerHTML
+ * keeps it open or shut.
+ */
+function relayedHtml(reports, { escapeHtml, renderMarkdown, t }) {
+  return reports.map((r) => {
+    const message = r.kind === 'message';
+    const label = message ? t(`pilotReports.relayed.${r.sender === 'pilot' ? 'pilot' : 'session'}`) : t(`pilotReports.relayed.${r.kind}`);
+    return `<details class="chat-relayed-report" data-kind="${escapeHtml(r.kind)}"${message ? ` data-sender="${escapeHtml(r.sender || 'session')}" open` : ''}><summary>`
+      + INCOMING_ICON
+      + `<span class="chat-relayed-kind">${escapeHtml(label)}</span>`
+      + (r.from ? `<span class="chat-relayed-from">${escapeHtml(r.from)}</span>` : '')
+      + (r.title ? `<span class="chat-relayed-title">${escapeHtml(r.title)}</span>` : '')
+      + CHEVRON
+      + `</summary><div class="chat-msg-content">${renderMarkdown(r.body)}</div></details>`;
+  }).join('');
+}
+
+module.exports = { formatReport, formatMessage, parseRelayed, promptText, relayedHtml };

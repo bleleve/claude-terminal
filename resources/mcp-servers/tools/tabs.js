@@ -260,7 +260,7 @@ const tools = [
   },
   {
     name: 'tab_send',
-    description: 'Send content to a specific tab by its stable tabId. For chat tabs the content is submitted as a user message; for terminal tabs it is typed as a command with a trailing newline, and refused while the tab shows a permission prompt (typing would approve it) unless the user turned on "Let an agent grant another tab\'s permissions". Refused for a session whose work is over (the Autopilot\'s Ground crew proposed closing it): open a new session with a brief instead. A session\'s first message (its brief) is as long as its work needs; after that, keep what you send short: the answer, the decision or the next step in a few lines, without repeating what it already knows or pasting logs it can read itself, since it re-reads every line on each turn after. Fire-and-forget with a short response confirmation (~2-5s).',
+    description: 'Send content to a specific tab by its stable tabId. For chat tabs the content is submitted as a user message; for terminal tabs it is typed as a command with a trailing newline, and refused while the tab shows a permission prompt (typing would approve it) unless the user turned on "Let an agent grant another tab\'s permissions". Refused for a session whose work is over (the Autopilot\'s Ground crew proposed closing it): open a new session with a brief instead. A session\'s first message (its brief) is as long as its work needs; after that, keep what you send short: the answer, the decision or the next step in a few lines, without repeating what it already knows or pasting logs it can read itself, since it re-reads every line on each turn after. A chat tab receives it framed as a message from another session, not from the user (a <session-message> tag naming your tab, and saying whether you pilot its topic), so do not sign it or say who you are. Fire-and-forget with a short response confirmation (~2-5s).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -403,7 +403,11 @@ async function handle(name, args) {
         return fail(`Tab not found: ${args.tabId}. Use tab_list to see available tabs.`);
       }
 
-      const requestId = writeTrigger('send', { tabId: args.tabId, content: args.content });
+      // Stamped by the app on a chat session's call (PilotGuard): which tab
+      // writes, so the message can say who it is from.
+      const payload = { tabId: args.tabId, content: args.content };
+      if (typeof args.callerTabId === 'string' && args.callerTabId) payload.callerTabId = args.callerTabId;
+      const requestId = writeTrigger('send', payload);
       const resp = await awaitResponse(requestId);
       if (resp.ok) return ok(`Sent to tab ${args.tabId} (${resp.mode || 'tab'}).`);
       // Refused on purpose (a finished session): the app's sentence says why and what instead.

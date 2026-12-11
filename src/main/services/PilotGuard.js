@@ -22,7 +22,9 @@
  * tickets, not a count of pull requests (renderer/services/AutopilotCrew.js).
  *
  * The same hook stamps the calling tab on `terminal_create`, so a session
- * another one opens joins its caller's topic (renderer/features/mcpTabCreate.js):
+ * another one opens joins its caller's topic (renderer/features/mcpTabCreate.js),
+ * and on `tab_send`, so the session receiving a message is told who sent it and
+ * the chat draws it apart from the user's prompts (renderer/features/mcpTabSend.js):
  * the server cannot tell that either. The stamp changes the input only; the
  * call still goes through the session's permissions.
  *
@@ -60,6 +62,7 @@ const MATCHER = 'mcp__.*';
 const ASK_MATCHER = 'AskUserQuestion';
 const REPORT_TOOL = /^mcp__.+__pilot_report$/;
 const CREATE_TOOL = /^mcp__.+__terminal_create$/;
+const SEND_TOOL = /^mcp__.+__tab_send$/;
 /**
  * A tracker's tool that files a new ticket: `create_issue` and its kin
  * (GitHub, Jira, …), and Linear's `save_issue` without an `id` (with one, it
@@ -122,10 +125,11 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         const toolName = input?.tool_name;
         const toolInput = input?.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
 
-        // A session opening another: say which tab asks, so the new one can
-        // join its topic. Stamped, never allowed: opening a session stays
-        // subject to this session's permissions.
-        if (typeof toolName === 'string' && CREATE_TOOL.test(toolName)) {
+        // A session opening another, or writing to one: say which tab asks,
+        // so the new one can join its topic and a message can say who it is
+        // from. Stamped, never allowed: either stays subject to this
+        // session's permissions.
+        if (typeof toolName === 'string' && (CREATE_TOOL.test(toolName) || SEND_TOOL.test(toolName))) {
           return stamp({ ...toolInput, callerTabId: ctx.tabId });
         }
 

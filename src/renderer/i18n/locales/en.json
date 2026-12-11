@@ -5793,7 +5793,9 @@
       "done": "Landed",
       "question": "Question",
       "report": "Found work",
-      "pr": "Second PR refused"
+      "pr": "Second PR refused",
+      "pilot": "Pilot",
+      "session": "Session"
     },
     "show": "Show",
     "head": "From {session}, outside its ticket. What should the pilot do with it?",

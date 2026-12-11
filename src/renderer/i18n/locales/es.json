@@ -5793,7 +5793,9 @@
       "done": "Entregado",
       "question": "Pregunta",
       "report": "Trabajo encontrado",
-      "pr": "Segunda PR rechazada"
+      "pr": "Segunda PR rechazada",
+      "pilot": "Piloto",
+      "session": "Sesión"
     },
     "show": "Ver",
     "head": "De {session}, fuera de su ticket. ¿Qué hace el piloto con esto?",

@@ -54,7 +54,7 @@ const { createTicketsTab } = require('./chat/ticketsTab');
 const { createTicketsWiring } = require('./chat/ticketsWiring');
 const { formatTokenCount, contextSummaryText, contextSummaryHtml, contextUsageRows } = require('./chat/contextUsage');
 const { createContextHandoff, normalizeHandoffThreshold, autoCompactWindowFor, buildHandoffSeed, parseHandoffSeed, parseHandoffRequest } = require('./chat/contextHandoff');
-const { parseRelayed, relayedHtml } = require('./chat/relayedReports');
+const { parseRelayed, promptText, relayedHtml } = require('./chat/relayedReports');
 const { carryWorthOffering } = require('./accountSwitchCarry');
 const { createIdleHibernation, hibernateDelayMs } = require('./chat/idleHibernation');
 const { createWarmCompaction, planSend: planIdleSend, idleFor, isMainApiCall, isIdleCompactCommand, bypassesGuard, IDLE_COMPACT_COMMAND } = require('./chat/idleCompact');
@@ -3971,10 +3971,11 @@ class ChatView extends BaseComponent {
     // Clear follow-up chips when user sends a new message
     followupChips.clear();
 
-    // Prompt enhancement via Haiku (opt-in)
+    // Prompt enhancement via Haiku (opt-in), for what the user types: what
+    // another session sent goes as written, in the frame that says who it is from.
     let enhancedText = text;
     let wasEnhanced = false;
-    if (text && getSetting('enhancePrompts') && !text.startsWith('/')) {
+    if (text && getSetting('enhancePrompts') && !text.startsWith('/') && !parseRelayed(text)) {
       try {
         const enhanceNotice = appendSystemNotice(t('settings.enhancingPrompt') || 'Enhancing prompt...', 'command');
         const res = await api.chat.enhancePrompt({ text });
@@ -4107,13 +4108,15 @@ class ChatView extends BaseComponent {
     // A tab whose name was chosen by the user (rename, custom title) is locked:
     // no truncation flash, no haiku call.
     if (onTabRename && !text.startsWith('/') && getSetting('aiTabNaming') !== false && !isTabNameLocked()) {
+      // Named after what was asked, not after the frame a session's message comes in.
+      const asked = promptText(text);
       // Immediate: smart truncation
-      const words = text.split(/\s+/).slice(0, 5).join(' ');
+      const words = asked.split(/\s+/).slice(0, 5).join(' ');
       onTabRename(words.length > 30 ? words.slice(0, 28) + '...' : words);
       // Async: haiku generates a proper short title
       if (!tabNamePending) {
         tabNamePending = true;
-        api.chat.generateTabName({ userMessage: text }).then(res => {
+        api.chat.generateTabName({ userMessage: asked }).then(res => {
           if (!destroyed && res?.success && res.name) onTabRename(res.name);
         }).catch(() => {}).finally(() => { tabNamePending = false; });
       }
@@ -4761,7 +4764,8 @@ class ChatView extends BaseComponent {
     if (originalText) {
       html += `<div class="chat-msg-original" style="display:none"><div class="chat-msg-original-label">${escapeHtml(t('settings.originalPrompt') || 'Original prompt')}</div><div class="chat-msg-content">${renderMarkdown(originalText)}</div></div>`;
     }
-    // A report another session sent this one (a pilot's): folded to a line.
+    // What another session sent this one, drawn apart from the user's prompts:
+    // a report folded to a line, a message open under who sent it.
     const relayed = text ? parseRelayed(text) : null;
     if (relayed) {
       el.classList.add('relayed');

@@ -15,6 +15,7 @@ const os = require('os');
 const path = require('path');
 const { createTabForMcp } = require('../../src/renderer/features/mcpTabCreate');
 const topics = require('../../src/renderer/ui/components/terminal/topics');
+const { parseRelayed } = require('../../src/renderer/ui/components/chat/relayedReports');
 
 const project = { id: 'p1', name: 'acme-web', path: '/code/acme' };
 const EVALS = { id: 'tp-evals', name: 'Evals', color: 'green' };
@@ -24,6 +25,8 @@ function fakeTerminals(entries = []) {
   const terminals = new Map(entries);
   let next = 100;
   const TerminalManager = {
+    // The pilot of a topic: the tab marked so, as TerminalManager.pilotOf reads it.
+    pilotOf: (topicId) => [...terminals].find(([, td]) => td.topic?.id === topicId && td.topicRole === 'pilot')?.[0] ?? null,
     createTerminal: jest.fn(async (_project, options) => {
       const id = next++;
       const td = { tabId: `tab-${id}`, project: _project, mode: options.mode, name: options.name || _project.name };
@@ -64,9 +67,31 @@ describe('the renderer step (features/mcpTabCreate.js)', () => {
     const res = await createTabForMcp({ projectId: 'p1', mode: 'chat', name: 'ENG-6595 relaunch', prompt: 'Pick up ENG-6595', callerTabId: 'tab-pilot' }, deps);
     expect(TerminalManager.createTerminal).toHaveBeenCalledWith(project, {
       mode: 'chat', runClaude: true, skipPermissions: false, background: true,
-      name: 'ENG-6595 relaunch', nameCustom: true, initialPrompt: 'Pick up ENG-6595', topic: EVALS,
+      name: 'ENG-6595 relaunch', nameCustom: true, initialPrompt: expect.any(String), topic: EVALS,
     });
     expect(res).toEqual({ ok: true, tabId: 'tab-100', mode: 'chat', projectId: 'p1', skipPermissions: false, topic: 'Evals' });
+  });
+
+  test('its brief is the calling session\'s message, framed with who sent it, never the user\'s', async () => {
+    const { deps, TerminalManager } = fakeTerminals([pilot(), [2, { tabId: 'tab-loose', project, mode: 'chat', name: 'Loose' }]]);
+    const briefOf = () => TerminalManager.createTerminal.mock.calls.at(-1)[1].initialPrompt;
+
+    // From the pilot of the topic it joins.
+    await createTabForMcp({ projectId: 'p1', mode: 'chat', prompt: 'Pick up ENG-6595', callerTabId: 'tab-pilot' }, deps);
+    expect(briefOf()).toBe('<session-message sender="pilot" from="Evals" tab="tab-pilot">\nPick up ENG-6595\n</session-message>');
+    expect(parseRelayed(briefOf())).toEqual([{ kind: 'message', sender: 'pilot', from: 'Evals', title: '', body: 'Pick up ENG-6595' }]);
+
+    // From a session that pilots nothing, and from one the app cannot name.
+    await createTabForMcp({ projectId: 'p1', mode: 'chat', prompt: 'Have a look', callerTabId: 'tab-loose' }, deps);
+    expect(parseRelayed(briefOf())[0]).toMatchObject({ sender: 'session', from: 'Loose' });
+    await createTabForMcp({ projectId: 'p1', mode: 'chat', prompt: 'Have a look' }, deps);
+    expect(briefOf()).toBe('<session-message sender="session">\nHave a look\n</session-message>');
+
+    // A command stays a command, and a terminal gets its prompt as typed.
+    await createTabForMcp({ projectId: 'p1', mode: 'chat', prompt: '/compact', callerTabId: 'tab-pilot' }, deps);
+    expect(briefOf()).toBe('/compact');
+    await createTabForMcp({ projectId: 'p1', mode: 'terminal', prompt: 'npm test', callerTabId: 'tab-pilot' }, deps);
+    expect(briefOf()).toBe('npm test');
   });
 
   test('outside a topic it is filed nowhere, and says why when the caller was unknown', async () => {
