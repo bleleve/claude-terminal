@@ -22,11 +22,13 @@
  * tickets, not a count of pull requests (renderer/services/AutopilotCrew.js).
  *
  * The same hook stamps the calling tab on `terminal_create`, so a session
- * another one opens joins its caller's topic (renderer/features/mcpTabCreate.js):
+ * another one opens joins its caller's topic (renderer/features/mcpTabCreate.js),
+ * and on `tab_send`, so the session receiving a message is told who sent it and
+ * the chat draws it apart from the user's prompts (renderer/features/mcpTabSend.js):
  * the server cannot tell that either. The stamp changes the input only; the
- * call still goes through the session's permissions. And on a `tab_send` that
- * puts a session on hold (`hold`), so the held session's tab can say who it
- * waits on (renderer/ui/components/terminal/sessionHold.js).
+ * call still goes through the session's permissions. The same stamp lets a
+ * session put on hold (`tab_send` with `hold`) say who it waits on
+ * (renderer/ui/components/terminal/sessionHold.js).
  *
  * A topic's session does not create tickets either: whether found work
  * becomes a ticket, and a session on it, is the pilot's call. A tracker's
@@ -125,15 +127,11 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         const toolName = input?.tool_name;
         const toolInput = input?.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
 
-        // A session opening another: say which tab asks, so the new one can
-        // join its topic. Stamped, never allowed: opening a session stays
-        // subject to this session's permissions.
-        if (typeof toolName === 'string' && CREATE_TOOL.test(toolName)) {
-          return stamp({ ...toolInput, callerTabId: ctx.tabId });
-        }
-        // A session putting another on hold: say which, so the held tab names
-        // who it waits on. Only then: a plain send needs no stamp.
-        if (typeof toolName === 'string' && SEND_TOOL.test(toolName) && typeof toolInput.hold === 'string' && toolInput.hold.trim()) {
+        // A session opening another, or writing to one: say which tab asks,
+        // so the new one can join its topic, a message can say who it is
+        // from, and a session put on hold names who it waits on. Stamped,
+        // never allowed: either stays subject to this session's permissions.
+        if (typeof toolName === 'string' && (CREATE_TOOL.test(toolName) || SEND_TOOL.test(toolName))) {
           return stamp({ ...toolInput, callerTabId: ctx.tabId });
         }
 

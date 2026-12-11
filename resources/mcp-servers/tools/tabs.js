@@ -260,7 +260,7 @@ const tools = [
   },
   {
     name: 'tab_send',
-    description: 'Send content to a specific tab by its stable tabId. For chat tabs the content is submitted as a user message; for terminal tabs it is typed as a command with a trailing newline, and refused while the tab shows a permission prompt (typing would approve it) unless the user turned on "Let an agent grant another tab\'s permissions". Refused for a session whose work is over (the Autopilot\'s Ground crew proposed closing it): open a new session with a brief instead. A session\'s first message (its brief) is as long as its work needs; after that, keep what you send short: the answer, the decision or the next step in a few lines, without repeating what it already knows or pasting logs it can read itself, since it re-reads every line on each turn after. When the message puts a chat session on hold (stop, change nothing, wait until you write again), say why in `hold`: the app shows the session as held by you until your next message or the user\'s reaches it, so it does not look dead meanwhile. Fire-and-forget with a short response confirmation (~2-5s).',
+    description: 'Send content to a specific tab by its stable tabId. For chat tabs the content is submitted as a user message; for terminal tabs it is typed as a command with a trailing newline, and refused while the tab shows a permission prompt (typing would approve it) unless the user turned on "Let an agent grant another tab\'s permissions". Refused for a session whose work is over (the Autopilot\'s Ground crew proposed closing it): open a new session with a brief instead. A session\'s first message (its brief) is as long as its work needs; after that, keep what you send short: the answer, the decision or the next step in a few lines, without repeating what it already knows or pasting logs it can read itself, since it re-reads every line on each turn after. A chat tab receives it framed as a message from another session, not from the user (a <session-message> tag naming your tab, and saying whether you pilot its topic), so do not sign it or say who you are. When the message puts a chat session on hold (stop, change nothing, wait until you write again), say why in `hold`: the app shows the session as held by you until your next message or the user\'s reaches it, so it does not look dead meanwhile. Fire-and-forget with a short response confirmation (~2-5s).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -405,19 +405,21 @@ async function handle(name, args) {
         return fail(`Tab not found: ${args.tabId}. Use tab_list to see available tabs.`);
       }
 
-      // On hold: who asks is the caller's tab, stamped by the app's hook on
-      // the calling session (main/services/PilotGuard.js), since this server
-      // cannot tell its callers apart.
+      // Stamped by the app on a chat session's call (PilotGuard): which tab
+      // writes, so the message can say who it is from, and a hold who asks.
       const hold = typeof args.hold === 'string' ? args.hold.trim() : '';
       const requestId = writeTrigger('send', {
         tabId: args.tabId,
         content: args.content,
         ...(hold ? { hold } : {}),
-        ...(hold && typeof args.callerTabId === 'string' && args.callerTabId ? { callerTabId: args.callerTabId } : {}),
+        ...(typeof args.callerTabId === 'string' && args.callerTabId ? { callerTabId: args.callerTabId } : {}),
       });
       const resp = await awaitResponse(requestId);
-      if (resp.ok && resp.held) return ok(`Sent to tab ${args.tabId} (${resp.mode || 'tab'}). It shows as on hold until your next message, or the user's, reaches it.`);
-      if (resp.ok) return ok(`Sent to tab ${args.tabId} (${resp.mode || 'tab'}).`);
+      // Named, so the sender's chat can say to whom even once the tab has closed
+      // (chat/relayedReports.js sentToName).
+      const sentTo = `Sent to tab ${args.tabId} (${resp.mode || 'tab'})${tab.title ? `: ${JSON.stringify(String(tab.title))}` : ''}`;
+      if (resp.ok && resp.held) return ok(`${sentTo}. It shows as on hold until your next message, or the user's, reaches it.`);
+      if (resp.ok) return ok(`${sentTo}.`);
       // Refused on purpose (a finished session): the app's sentence says why and what instead.
       if (resp.refused) return fail(resp.error);
       return fail(`Failed to send: ${resp.error || 'unknown error'}`);

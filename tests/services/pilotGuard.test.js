@@ -110,6 +110,15 @@ describe('a session opening another (terminal_create)', () => {
   });
 });
 
+describe('a session writing to another (tab_send)', () => {
+  test('the call is stamped with the calling tab, so the message can say who it is from, and decides nothing', async () => {
+    const { pre, askChild } = setup();
+    const out = await pre('mcp__claude-terminal__tab_send', { tabId: 't-3', content: 'Go on', callerTabId: 'forged' });
+    expect(out).toEqual({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { tabId: 't-3', content: 'Go on', callerTabId: 't-12' } } });
+    expect(askChild).not.toHaveBeenCalled();
+  });
+});
+
 describe('a session putting another on hold (tab_send with hold)', () => {
   const SEND = 'mcp__claude-terminal__tab_send';
 
@@ -123,11 +132,6 @@ describe('a session putting another on hold (tab_send with hold)', () => {
     expect(forged.hookSpecificOutput.updatedInput.callerTabId).toBe('t-12');
   });
 
-  test('a plain send, or a blank hold, is left alone', async () => {
-    const { pre } = setup();
-    expect(await pre(SEND, { tabId: 'tab-7', content: 'Go on.' })).toEqual({});
-    expect(await pre(SEND, { tabId: 'tab-7', content: 'Go on.', hold: '  ' })).toEqual({});
-  });
 });
 
 

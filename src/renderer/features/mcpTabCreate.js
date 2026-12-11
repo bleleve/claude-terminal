@@ -9,11 +9,16 @@
  * for a chat session, whose call the app stamps on its way (PilotGuard). The
  * answer says which topic it joined, or why none, so the model can tell the
  * user rather than assume.
+ *
+ * Its first prompt (the brief) is the calling session's, not the user's: a
+ * chat session gets it framed as that session's message, from its topic's
+ * pilot or from another session (features/mcpTabSend.js), like every later one.
  */
 
 'use strict';
 
 const { topicForSpawn } = require('../ui/components/terminal/topics');
+const { framed } = require('./mcpTabSend');
 
 /** A ticket key at the start of a tab's name ("ENG-312 Canary pin"), as a pilot names a ticket's session. */
 const KEY_AT_START = /^\s*([A-Z][A-Z0-9]{0,9}-\d{1,7})\b/;
@@ -99,7 +104,14 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
   const skipPermissions = typeof data.skipPermissions === 'boolean' ? data.skipPermissions : !!skipPermissionsSetting();
   const topic = topicForSpawn(data, getTerminals());
   const existingTabIds = new Set(Array.from(getTerminals().values()).map(t => t.tabId).filter(Boolean));
-  const caller = data.callerTabId ? Array.from(getTerminals().values()).find(td => td.tabId === data.callerTabId) || null : null;
+  const callerEntry = data.callerTabId ? Array.from(getTerminals().entries()).find(([, td]) => td.tabId === data.callerTabId) || null : null;
+  const caller = callerEntry ? callerEntry[1] : null;
+  // Whether the session opening it pilots the topic it joins.
+  const pilotId = topic?.id && typeof TerminalManager.pilotOf === 'function' ? TerminalManager.pilotOf(topic.id) : null;
+  const sender = callerEntry && pilotId != null && String(pilotId) === String(callerEntry[0]) ? 'pilot' : 'session';
+  const brief = mode === 'chat' && typeof data.prompt === 'string'
+    ? framed(data.prompt, { sender, from: caller?.name || '', tab: caller ? data.callerTabId : '' })
+    : data.prompt;
   // Only a Claude session works on a ticket. A plain terminal told to link
   // one says it did not, rather than drop the key without a word.
   const given = typeof data.ticket === 'string' ? data.ticket.trim().toUpperCase() : '';
@@ -114,7 +126,7 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
     skipPermissions,
     background: true,
     ...(data.name ? { name: data.name, nameCustom: true } : {}),
-    ...(data.prompt ? { initialPrompt: data.prompt } : {}),
+    ...(data.prompt ? { initialPrompt: brief } : {}),
     ...(topic ? { topic } : {}),
     ...(ticket.link ? { initialTickets: [ticket.link] } : {}),
   });
