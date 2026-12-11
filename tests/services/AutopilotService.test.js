@@ -305,7 +305,7 @@ describe('the session\'s recommendation, and answers in part', () => {
     expect(service.state().proposals[0].proposal.answers).toEqual({ 'Squash before merging?': 'Squash (Recommended)', 'Which runner?': 'Jest' });
   });
 
-  test('with a rule, the model sees every question: a rule may go against a recommendation', async () => {
+  test('a rule without words reaches every question: the model sees them all, as a rule may go against a recommendation', async () => {
     service.destroy();
     service = makeService({ answer: { decision: 'answer', answers: [{ question: 'Squash before merging?', answer: 'Keep the history' }], reason: 'Their rule' } });
     on(service);
@@ -333,6 +333,124 @@ describe('the session\'s recommendation, and answers in part', () => {
     // The user completes the card: what the agent proposed still counts.
     service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Squash before merging?': 'Squash (Recommended)', 'Which runner?': 'Vitest' } } }, 'answered');
     expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 1 });
+  });
+});
+
+describe('rules scoped by their words', () => {
+  const two = {
+    questions: [
+      { question: 'Freeze the old module?', options: [{ label: 'Freeze it (Recommended)' }, { label: 'Remove it' }] },
+      { question: 'Squash before merging?', options: [{ label: 'Squash (Recommended)' }, { label: 'Keep the history' }] },
+    ],
+  };
+  const on = (s) => s.setAgentEnabled({ agentId: 'navigator', enabled: true });
+
+  test('only the question a rule reaches goes to the model, with that rule; the other keeps its recommendation for free', async () => {
+    service.destroy();
+    service = makeService({ answer: { decision: 'answer', answers: [{ question: 'Freeze the old module?', answer: 'Remove it' }], reason: 'Their rule' } });
+    on(service);
+    service.addLesson({ projectId: 'p1', agentId: 'navigator', text: 'Prefer removing over freezing', words: ['freeze'] });
+    service.addLesson({ projectId: 'p1', agentId: 'navigator', text: 'About invoices', words: ['invoice*'] });
+    ask(service, 'r1', 'AskUserQuestion', two);
+    await flush();
+    const { prompt } = chat.runSinglePrompt.mock.calls[0][0];
+    expect(prompt).toContain('Q: Freeze the old module?');
+    expect(prompt).not.toContain('Squash before merging?');
+    expect(prompt).toContain('- Prefer removing over freezing');
+    expect(prompt).not.toContain('About invoices');
+    expect(service.state().proposals[0].proposal.answers).toEqual({ 'Freeze the old module?': 'Remove it', 'Squash before merging?': 'Squash (Recommended)' });
+  });
+
+  test('no rule reaches any question: no model at all, as without rules', async () => {
+    on(service);
+    service.addLesson({ projectId: 'p1', agentId: 'navigator', text: 'About invoices', words: ['invoice*'] });
+    ask(service, 'r1', 'AskUserQuestion', two);
+    await flush();
+    expect(chat.runSinglePrompt).not.toHaveBeenCalled();
+    expect(service.state().proposals[0]).toMatchObject({ status: 'ready', proposal: { answers: { 'Squash before merging?': 'Squash (Recommended)' } } });
+  });
+
+  test('a "leave it to me" rule keeps its questions for the user with no model, and says so when it keeps them all', async () => {
+    on(service);
+    service.setAgentMode({ agentId: 'navigator', mode: 'auto' });
+    expect(service.addLesson({ projectId: 'p1', agentId: 'navigator', text: 'Everything is mine', handoff: true }).success).toBe(false);
+    service.addLesson({ projectId: 'p1', agentId: 'navigator', text: 'Leave freezing to me', words: ['freeze'], handoff: true });
+    ask(service, 'r1', 'AskUserQuestion', two);
+    await flush();
+    expect(chat.runSinglePrompt).not.toHaveBeenCalled();
+    // In AUTO too: half an answer is held for the user.
+    expect(chat.resolvePermission).not.toHaveBeenCalled();
+    expect(service.state().proposals[0]).toMatchObject({
+      status: 'ready', held: { reason: 'partial' },
+      proposal: { answers: { 'Squash before merging?': 'Squash (Recommended)' }, missing: ['Freeze the old module?'] },
+    });
+    ask(service, 'r2', 'AskUserQuestion', { questions: [two.questions[0]] });
+    await flush();
+    expect(service.state().proposals.find((p) => p.requestId === 'r2')).toMatchObject({ status: 'abstained', rule: 'Leave freezing to me' });
+    // A plan it reaches is left alone the same way.
+    ask(service, 'r3', 'ExitPlanMode', { plan: '1. Freeze the module\n2. Ship' });
+    await flush();
+    expect(chat.runSinglePrompt).not.toHaveBeenCalled();
+    expect(service.state().proposals.find((p) => p.requestId === 'r3')).toMatchObject({ status: 'abstained', rule: 'Leave freezing to me' });
+  });
+});
+
+describe('learning from corrections', () => {
+  const freeze = (n) => ({ questions: [{ question: `Freeze module ${n}?`, options: [{ label: 'Freeze it (Recommended)' }, { label: 'Remove it' }] }] });
+  const answer = (requestId, n, given) => service.onResolved(requestId, { behavior: 'allow', updatedInput: { answers: { [`Freeze module ${n}?`]: given } } }, 'answered');
+  const learnOffers = () => sent.filter(([c]) => c === 'autopilot-learn').map(([, p]) => p);
+
+  test('an answer other than the proposal is kept with what was asked, and every 5 new ones the agent offers to learn', async () => {
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    for (let n = 1; n <= 6; n++) {
+      ask(service, `r${n}`, 'AskUserQuestion', freeze(n));
+      await flush();
+      answer(`r${n}`, n, n === 3 ? 'Freeze it (Recommended)' : 'Remove it');
+    }
+    expect(service.store.corrections).toHaveLength(5);
+    expect(service.store.corrections[0]).toMatchObject({
+      projectId: 'p1', agentId: 'navigator', question: 'Freeze module 1?',
+      options: ['Freeze it (Recommended)', 'Remove it'], recommended: 'Freeze it (Recommended)', proposed: 'Freeze it (Recommended)', given: 'Remove it',
+    });
+    expect(learnOffers()).toEqual([{ projectId: 'p1', agentId: 'navigator', template: 'navigator', agentName: null, count: 5 }]);
+    service.saveNow();
+    const again = makeService();
+    expect(again.store.corrections).toHaveLength(5);
+    again.destroy();
+  });
+
+  test('suggested rules come from the corrections alone, nothing is added, and the offer counts again from there', async () => {
+    service.destroy();
+    service = makeService({ answer: { rules: [{ text: 'Prefer removing over freezing', words: ['Freeze'], handoff: false, why: '1-5' }, { text: 'No words', words: [] }] } });
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    expect((await service.suggestLessons({ projectId: 'p1', agentId: 'navigator' })).success).toBe(false); // nothing to read yet
+    for (let n = 1; n <= 2; n++) {
+      ask(service, `r${n}`, 'AskUserQuestion', freeze(n));
+      await flush();
+      answer(`r${n}`, n, 'Remove it');
+    }
+    chat.runSinglePrompt.mockClear();
+    const res = await service.suggestLessons({ projectId: 'p1', agentId: 'navigator' });
+    expect(res).toEqual({ success: true, read: 2, rules: [{ text: 'Prefer removing over freezing', words: ['freeze'], handoff: false, everyProject: false, why: '1-5' }] });
+    const call = chat.runSinglePrompt.mock.calls[0][0];
+    // No transcript, no project folder: the corrections are all it reads.
+    expect(call.cwd).toBe(dir);
+    expect(call.prompt).toContain('Developer answered: Remove it');
+    expect(call.prompt).not.toContain('USER:');
+    expect(call.outputFormat.schema).toBe(A.LEARN_SCHEMA);
+    expect(call.model).toBe(A.AGENT_DEFAULT_MODEL);
+    expect(service.store.lessons).toEqual({});
+    expect(A.newCorrections(service.store, 'p1', 'navigator')).toEqual([]);
+    // From the default pack: every project's corrections.
+    expect((await service.suggestLessons({ agentId: 'navigator' })).read).toBe(2);
+    // A rule of the app's learns nothing.
+    expect((await service.suggestLessons({ projectId: 'p1', agentId: 'ground-crew' })).success).toBe(false);
+  });
+
+  test('a rule kept from a suggestion carries its words and its handoff', () => {
+    const { lesson } = service.addLesson({ agentId: 'navigator', text: 'Leave mockups to me', words: 'Mockup, screenshot*', handoff: true });
+    expect(lesson).toMatchObject({ text: 'Leave mockups to me', words: ['mockup', 'screenshot*'], handoff: true });
+    expect(service.store.lessons['*:navigator']).toHaveLength(1);
   });
 });
 

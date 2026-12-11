@@ -11,6 +11,7 @@ const A = require('../../src/shared/autopilot');
 const { autopilotState } = require('../../src/renderer/state/autopilot.state');
 const Strip = require('../../src/renderer/ui/components/AutopilotStrip');
 const Suggestion = require('../../src/renderer/ui/components/chat/autopilotSuggestion');
+const Lessons = require('../../src/renderer/ui/components/AutopilotLessons');
 const TerminalManager = require('../../src/renderer/ui/components/TerminalManager');
 const AgentService = require('../../src/renderer/services/AgentService');
 
@@ -30,7 +31,7 @@ beforeEach(() => {
   api = {
     setShift: jest.fn(), setAgentEnabled: jest.fn(), removeAgent: jest.fn(), addAgent: jest.fn(),
     confirm: jest.fn(), dismiss: jest.fn(), setMode: jest.fn(), declineAuto: jest.fn(), setRemoteFixes: jest.fn(),
-    addLesson: jest.fn().mockResolvedValue({ success: true }), removeLesson: jest.fn(),
+    addLesson: jest.fn().mockResolvedValue({ success: true }), removeLesson: jest.fn(), suggestLessons: jest.fn(),
   };
   window.electron_api = { autopilot: api };
   document.body.innerHTML = '<section id="host"></section>';
@@ -457,15 +458,18 @@ describe('stage B: AUTO, the trust ladder, rules, the day', () => {
     modal.querySelector('.autopilot-lesson-text').value = 'Never approve a plan without tests';
     modal.querySelector('[data-action="confirm"]').click();
     await Promise.resolve();
-    expect(api.addLesson).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', text: 'Never approve a plan without tests' });
+    expect(api.addLesson).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', text: 'Never approve a plan without tests', words: [], handoff: false });
 
     toast.onAction();
     const again = [...document.querySelectorAll('#autopilot-teach-modal')].pop();
     again.querySelector('.autopilot-lesson-text').value = 'Keep it short';
     again.querySelector('.autopilot-lesson-every').checked = true;
+    // Its words scope it; a rule that leaves questions to the user needs them.
+    again.querySelector('.autopilot-lesson-words').value = 'Plan, screenshot*';
+    again.querySelector('.autopilot-lesson-handoff').checked = true;
     again.querySelector('[data-action="confirm"]').click();
     await Promise.resolve();
-    expect(api.addLesson).toHaveBeenLastCalledWith({ projectId: null, agentId: 'navigator', text: 'Keep it short' });
+    expect(api.addLesson).toHaveBeenLastCalledWith({ projectId: null, agentId: 'navigator', text: 'Keep it short', words: ['plan', 'screenshot*'], handoff: true });
   });
 
   test("an agent's rules from its card: listed with where they apply, removed", () => {
@@ -481,6 +485,90 @@ describe('stage B: AUTO, the trust ladder, rules, the day', () => {
       .toEqual([['Everywhere', 'Every project'], ['Keep Jest', 'acme-web']]);
     modal.querySelectorAll('.autopilot-lesson-remove')[1].click();
     expect(api.removeLesson).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', lessonId: 'b' });
+  });
+
+  test('a rule says what it reaches: its words, "left to you", or everything when it has none', () => {
+    const s = store();
+    s.lessons = { 'p1:navigator': [
+      { id: 'a', text: 'Leave mockups to me', at: 1, words: ['mockup', 'screenshot*'], handoff: true },
+      { id: 'b', text: 'Old rule', at: 2 },
+    ] };
+    autopilotState.set({ store: s });
+    Lessons.openRulesModal({ projectId: 'p1', agentId: 'navigator', label: 'Navigator' });
+    const [scoped, old] = document.getElementById('autopilot-rules-modal').querySelectorAll('.autopilot-lesson');
+    expect([...scoped.querySelectorAll('.autopilot-lesson-reach > span')].map((e) => e.textContent)).toEqual(['left to you', 'mockup', 'screenshot*']);
+    expect(old.querySelector('.autopilot-lesson-everything').textContent).toBe('everything');
+    // No correction yet: nothing to learn from.
+    expect(document.querySelector('.autopilot-learn')).toBeNull();
+  });
+
+  test('learning from corrections: the agent suggests, the user keeps what they want, as they edit it', async () => {
+    const s = store();
+    A.correctionsAdd(s, [1, 2, 3].map((n) => ({ projectId: 'p1', agentId: 'navigator', question: `Freeze ${n}?`, proposed: 'Freeze it (Recommended)', given: 'Remove it' })));
+    autopilotState.set({ store: s });
+    let answer;
+    api.suggestLessons.mockReturnValue(new Promise((r) => { answer = r; }));
+    Lessons.openRulesModal({ projectId: 'p1', agentId: 'navigator', label: 'Navigator' });
+    const learn = document.querySelector('.autopilot-learn');
+    expect(learn.textContent).toBe('Learn from my corrections (3)');
+    learn.click();
+    const modal = document.getElementById('autopilot-learn-modal');
+    expect(api.suggestLessons).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator' });
+    expect(modal.textContent).toContain('Navigator is reading your corrections (3)');
+    const add = modal.querySelector('[data-action="confirm"]');
+    expect(add.disabled).toBe(true);
+
+    answer({ success: true, read: 3, rules: [
+      { text: 'Prefer removing over freezing', words: ['freeze'], handoff: false, everyProject: true, why: 'Corrections 1 to 3' },
+      { text: 'Leave mockups to me', words: ['mockup'], handoff: true, everyProject: false, why: '' },
+    ] });
+    await Promise.resolve(); await Promise.resolve();
+    const items = modal.querySelectorAll('.autopilot-learnt');
+    expect(items).toHaveLength(2);
+    expect(items[0].querySelector('.autopilot-lesson-text').value).toBe('Prefer removing over freezing');
+    expect(items[0].querySelector('.autopilot-lesson-words').value).toBe('freeze');
+    expect(items[0].querySelector('.autopilot-lesson-every').checked).toBe(true);
+    expect(items[0].textContent).toContain('Corrections 1 to 3');
+    items[0].querySelector('.autopilot-lesson-words').value = 'freeze, later*';
+    items[1].querySelector('.autopilot-learnt-pick').checked = false;
+    expect(add.disabled).toBe(false);
+    add.click();
+    await Promise.resolve();
+    expect(api.addLesson).toHaveBeenCalledTimes(1);
+    expect(api.addLesson).toHaveBeenCalledWith({ projectId: null, agentId: 'navigator', text: 'Prefer removing over freezing', words: ['freeze', 'later*'], handoff: false });
+  });
+
+  test('nothing stands out, or the call fails: said, and nothing to add', async () => {
+    const s = store();
+    A.correctionsAdd(s, [{ projectId: 'p1', agentId: 'navigator', question: 'Q?', proposed: 'a', given: 'b' }]);
+    autopilotState.set({ store: s });
+    api.suggestLessons.mockResolvedValueOnce({ success: true, read: 1, rules: [] });
+    const none = Lessons.openLearnModal({ projectId: 'p1', agentId: 'navigator', label: 'Navigator' });
+    await Promise.resolve(); await Promise.resolve();
+    expect(none.textContent).toContain('No rule stands out in your corrections (1).');
+    expect(none.querySelector('[data-action="confirm"]').disabled).toBe(true);
+    api.suggestLessons.mockResolvedValueOnce({ success: false, error: 'Not logged in' });
+    const failed = Lessons.openLearnModal({ projectId: 'p1', agentId: 'navigator', label: 'Navigator' });
+    await Promise.resolve(); await Promise.resolve();
+    expect(failed.textContent).toContain('Could not read your corrections: Not logged in');
+  });
+
+  test('every few corrections main offers to learn: a toast that opens the same modal', () => {
+    let listener;
+    api.onLearn = jest.fn((cb) => { listener = cb; });
+    api.suggestLessons.mockReturnValue(new Promise(() => {}));
+    Lessons.wireLearnOffers();
+    listener({ projectId: 'p1', agentId: 'navigator', template: 'navigator', agentName: null, count: 5 });
+    const toast = Toast.showToast.mock.calls[0][0];
+    expect(toast).toMatchObject({ message: 'Navigator has new corrections of yours (5). Turn them into rules?', action: 'Learn' });
+    toast.onAction();
+    expect(document.getElementById('autopilot-learn-modal')).not.toBeNull();
+  });
+
+  test('a question a rule left to the user says so, with the rule', () => {
+    const html = Suggestion.suggestionHtml({ requestId: 'r9', agentId: 'navigator', template: 'navigator', kind: 'question', status: 'abstained', rule: 'Leave mockups to me' });
+    document.body.innerHTML = html;
+    expect(document.querySelector('.autopilot-text').textContent).toBe('Navigator leaves this one to you, as your rule says: Leave mockups to me');
   });
 
   test("the day's answers given alone, newest first, with the question and the answer", () => {

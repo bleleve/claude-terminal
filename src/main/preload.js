@@ -876,6 +876,7 @@ contextBridge.exposeInMainWorld('electron_api', {
     declineAuto: (args) => ipcRenderer.invoke('autopilot:decline-auto', args),
     addLesson: (args) => ipcRenderer.invoke('autopilot:add-lesson', args),
     removeLesson: (args) => ipcRenderer.invoke('autopilot:remove-lesson', args),
+    suggestLessons: (args) => ipcRenderer.invoke('autopilot:suggest-lessons', args),
     crewRecord: (args) => ipcRenderer.invoke('autopilot:crew-record', args),
     crewHandled: (args) => ipcRenderer.invoke('autopilot:crew-handled', args),
     crewWaiting: (args) => ipcRenderer.invoke('autopilot:crew-waiting', args),
@@ -888,6 +889,7 @@ contextBridge.exposeInMainWorld('electron_api', {
     onChanged: createListener('autopilot-changed'),
     onProposal: createListener('autopilot-proposal'),
     onProposalCleared: createListener('autopilot-proposal-cleared'),
+    onLearn: createListener('autopilot-learn'),
   },
 
   // ==================== SESSION WAITS ====================
