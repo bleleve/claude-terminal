@@ -573,14 +573,19 @@ const OWN_TICKET_SOURCES = ['start', 'manual', 'branch', 'pr'];
 
 /**
  * How closely a session holds a pull request, lowest first: it opened it or
- * carries its branch, then it was started from (or given) the ticket the
- * pull request is attached to, then the ticket is otherwise linked to it
- * (one it created and handed on, say). A topic's pilot comes after the
- * other sessions at each step: it plans the work, its sessions do it.
+ * carries its branch, then it drives the remote session the pull request
+ * comes from (only it can ask that session for the fix), then it was started
+ * from (or given) the ticket the pull request is attached to, then the
+ * ticket is otherwise linked to it (one it created and handed on, say). A
+ * topic's pilot comes after the other sessions at each step: it plans the
+ * work, its sessions do it.
  */
 function claimRank(row, td) {
   const via = row.viaTicket;
-  const base = !via ? 0 : OWN_TICKET_SOURCES.includes(via.source) ? 1 : 2;
+  let base = 3;
+  if (!via && !row.viaRemote) base = 0;
+  else if (row.pr?.remote?.sessionId) base = 1;
+  else if (via && OWN_TICKET_SOURCES.includes(via.source)) base = 2;
   return base * 2 + (td?.topicRole === 'pilot' ? 1 : 0);
 }
 

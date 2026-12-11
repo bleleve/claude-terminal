@@ -2362,6 +2362,7 @@
       "createdPrs": "Pull requests abiertas en esta sesión",
       "createdHere": "Abierta en esta sesión",
       "viaTicket": "Vía el ticket {key}",
+      "viaRemote": "Vía la sesión remota {id}",
       "commitsCount": "{count} commit(s) desde {base}",
       "prConnect": "Conectar GitHub",
       "prOnBase": "No hay pull request en la rama base.",

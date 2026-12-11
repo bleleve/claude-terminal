@@ -296,6 +296,56 @@ describe('the pull requests of its tickets', () => {
   });
 });
 
+describe('the pull requests of the remote sessions it drives', () => {
+  const linked = (...prs) => ({ of: jest.fn(async () => prs) });
+  const via = (n, key = 'ENG-142', source = 'tool') => ({ host: 'github.com', owner: 'acme', repo: 'app', number: n, url: `https://github.com/acme/app/pull/${n}`, viaTicket: { key, source } });
+  const remote = (n, sessionId = 'b298fbf0df91', repo = 'app') => ({ host: 'github.com', owner: 'acme', repo, number: n, url: `https://github.com/acme/${repo}/pull/${n}`, server: 'builder', tool: 'run', sessionId, at: n });
+  const activityWith = (remotes, prs = []) => ({ read: jest.fn(async () => ({ dirs: [d(proj, 1, ['cwd'])], prs, edits: [], remotes })) });
+  const pull = (overrides = {}) => async (owner, repo, number) => ({
+    authenticated: true,
+    pullRequest: { number, title: `#${number}`, state: 'open', url: `https://github.com/${owner}/${repo}/pull/${number}`, headSha: `h${number}`, headRef: `feat/x${number}`, baseRef: 'main', ...overrides[number] },
+  });
+
+  test('open ones become rows of their own, the latest read first; a ticket\'s says where it comes from', async () => {
+    github.getPullRequest.mockImplementation(pull({ 51: { state: 'merged' }, 53: { state: 'closed' } }));
+    const own = { host: 'github.com', owner: 'acme', repo: 'app', number: 9, url: 'https://github.com/acme/app/pull/9', at: 9 };
+    const o = await overview({ projectPath: proj, sessionId: 's1' }, {
+      activity: activityWith([remote(9), remote(41, 'cccccccc3333'), remote(50), remote(51), remote(52, 'dddddddd4444'), remote(53)], [own]),
+      tickets: linked(via(41)),
+    });
+    expect(o.createdPrs.map((c) => [c.number, c.viaTicket?.key || null, c.viaRemote?.sessionId || null, c.pullRequest.remote?.sessionId || null])).toEqual([
+      [9, null, null, null],
+      [41, 'ENG-142', null, 'cccccccc3333'],
+      [52, null, 'dddddddd4444', 'dddddddd4444'],
+      [50, null, 'b298fbf0df91', 'b298fbf0df91'],
+    ]);
+    expect(o.createdPrs[3].viaRemote).toEqual({ server: 'builder', tool: 'run', sessionId: 'b298fbf0df91' });
+  });
+
+  test('a session whose only pull requests come from a remote session is no longer the folder', async () => {
+    github.getPullRequest.mockImplementation(pull());
+    const o = await overview({ projectPath: proj, sessionId: 's1' }, { activity: activityWith([remote(50)]), tickets: linked() });
+    expect(o).toMatchObject({ mode: 'session', workspaces: [], createdPrs: [expect.objectContaining({ number: 50 })] });
+    expect(await overview({ projectPath: proj, sessionId: 's1' }, { activity: activityWith([]), tickets: linked() })).toMatchObject({ mode: 'project' });
+  });
+
+  test('a worktree here with the branch checked out is where it is fixed, on this repository only', async () => {
+    github.getPullRequest.mockImplementation(pull({
+      41: { headRef: 'feat/a' },
+      50: { headRef: 'feat/a', url: 'https://github.com/acme/other/pull/50' },
+      52: { headRef: 'main' },
+    }));
+    const o = await overview({ projectPath: proj, sessionId: 's1' }, {
+      activity: activityWith([remote(50, 'b298fbf0df91', 'other'), remote(52)]),
+      tickets: linked(via(41)),
+    });
+    const byNumber = Object.fromEntries(o.createdPrs.map((c) => [c.number, c.pullRequest]));
+    expect(byNumber[41].localDir).toBe(wtA);
+    expect(byNumber[50].localDir).toBeUndefined(); // acme/other is not a remote of the project
+    expect(byNumber[52].localDir).toBeUndefined(); // its head is the base's name
+  });
+});
+
 describe('createLinkedTicketPrs', () => {
   const { createLinkedTicketPrs } = _internals;
   const link = (key, at, extra = {}) => ({ ref: `linear:${key}`, connectionId: 'c1', status: 'linked', source: 'tool', at, ...extra });

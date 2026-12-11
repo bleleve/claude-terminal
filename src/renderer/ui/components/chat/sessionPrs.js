@@ -95,8 +95,9 @@ function workspacesOf(s) {
 
 /**
  * Every row of a summary: a pull request each (its worktree's, one the
- * session opened elsewhere, or one attached to a ticket linked to it, with
- * `viaTicket`), and the worktrees that need a pull request or a push.
+ * session opened elsewhere, one attached to a ticket linked to it, with
+ * `viaTicket`, or one from a remote session it drives, with `viaRemote`), and
+ * the worktrees that need a pull request or a push.
  * `wsIndex` is the worktree an action runs in.
  */
 function rowsOf(s) {
@@ -113,7 +114,9 @@ function rowsOf(s) {
   });
   for (const entry of s.mode === 'session' ? s.createdPrs : []) {
     const pr = entry.pullRequest;
-    if (pr) rows.push({ kind: 'pr', key: pr.url || `#${pr.number}`, pr, ws: null, wsIndex: null, createdHere: !entry.viaTicket, viaTicket: entry.viaTicket || null, verdict: prVerdict(pr) });
+    if (!pr) continue;
+    const outside = !!(entry.viaTicket || entry.viaRemote);
+    rows.push({ kind: 'pr', key: pr.url || `#${pr.number}`, pr, ws: null, wsIndex: null, createdHere: !outside, viaTicket: entry.viaTicket || null, viaRemote: entry.viaRemote || null, verdict: prVerdict(pr) });
   }
   return rows;
 }
@@ -240,21 +243,34 @@ function groupLabel(group) {
 
 function intro(pr, what, dir) {
   const branch = pr.headRef ? ` (branch \`${pr.headRef}\`)` : '';
+  const where = dir || pr.localDir || null;
   const lines = [`Pull request #${pr.number}${branch} of ${pr.repo} ${what}`];
-  if (dir) lines.push(`The branch is checked out in \`${dir}\`.`);
-  const via = viaTicketLine(pr);
-  if (via) lines.push(via);
+  if (where) lines.push(`The branch is checked out in \`${where}\`.`);
+  const origin = originLine(pr, where);
+  if (origin) lines.push(origin);
   return lines;
 }
 
 /**
- * For a pull request this session did not open but its ticket carries: where
- * it comes from, so the session knows it is its work without having opened
- * it, and that the branch may not be on this machine.
+ * For a pull request this session did not open (its ticket carries it, or a
+ * remote session it drives opened it): where it comes from, so the session
+ * knows it is its work, and who makes the fix. A worktree here with the
+ * branch checked out means here. Otherwise the remote session it comes from
+ * is asked, through the MCP server the session reaches it with: the app
+ * cannot reach that session, the session can.
  */
-function viaTicketLine(pr) {
-  if (!pr?.viaTicket?.key) return null;
-  return `It is attached to ${pr.viaTicket.key}, a ticket linked to this session, and was opened outside it: work on its branch wherever you can, or hand this on to whoever carries it.`;
+function originLine(pr, dir = null) {
+  const ticket = pr?.viaTicket?.key;
+  const remote = pr?.remote?.sessionId ? pr.remote : null;
+  if (!ticket && !remote) return null;
+  const from = ticket
+    ? `It is attached to ${ticket}, a ticket linked to this session, and was opened outside this session`
+    : 'It was opened outside this session';
+  if (dir) return `${from}: fix it in that worktree.`;
+  if (remote) {
+    return `${from}. It comes from the remote session \`${remote.sessionId}\`, which this session reaches through the \`${remote.server}\` MCP server: ask that session to make the fix, passing on what follows, then check its result.`;
+  }
+  return `${from}. If you started the session that opened it, ask that session to make the fix through the tool you started it with; otherwise work on its branch wherever you can, or hand this on to whoever carries it.`;
 }
 
 /** Conflicts with the base: merged in, so nothing already pushed is rewritten. */
@@ -322,5 +338,5 @@ module.exports = {
   conflictsPrompt,
   behindPrompt,
   reviewPrompt,
-  viaTicketLine,
+  originLine,
 };

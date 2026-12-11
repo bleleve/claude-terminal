@@ -14,7 +14,7 @@
 
 const fsp = require('fs').promises;
 const path = require('path');
-const { execGit, parseGitStatus } = require('../utils/git');
+const { execGit, parseGitStatus, parseWorktreeListOutput } = require('../utils/git');
 const github = require('./GitHubAuthService');
 const sessionActivity = require('./SessionActivityService');
 
@@ -540,6 +540,36 @@ function linkedTicketPrs() {
   return _linkedTicketPrs;
 }
 
+// ── Pull requests of the remote sessions the session drives ────────────────
+
+/** Pull requests taken from the remote sessions a session drives, the latest read first. */
+const MAX_REMOTE_PRS = 8;
+
+/** The remote session a pull request comes from, as the prompts name it. */
+const remoteOf = (r) => (r ? { server: r.server, tool: r.tool, sessionId: r.sessionId } : null);
+
+/**
+ * For pull requests opened outside the session: the worktree of this project
+ * that has the branch checked out, as `localDir`. Then the work is on this
+ * machine and is fixed there, whoever opened it. Only on a repository the
+ * project pushes to, and never a branch named like the base.
+ */
+async function markCheckouts(projectPath, prs) {
+  const wanted = prs.filter((pr) => pr?.headRef && pr.headRef !== pr.baseRef);
+  if (!wanted.length) return;
+  const repos = new Set(Object.values(parseRemotes(await execGit(projectPath, ['remote', '-v'])))
+    .map((url) => github.parseGitHubRemote(url))
+    .filter(Boolean)
+    .map((r) => `${r.owner}/${r.repo}`.toLowerCase()));
+  if (!repos.size) return;
+  const trees = parseWorktreeListOutput(await execGit(projectPath, ['worktree', 'list', '--porcelain']));
+  for (const pr of wanted) {
+    if (!repos.has(String(pr.repo || '').toLowerCase())) continue;
+    const tree = trees.find((w) => w.branch === pr.headRef && !w.bare && !w.prunable);
+    if (tree) pr.localDir = tree.path;
+  }
+}
+
 /** "a:b" for every pair whose a is an ancestor of b. Once true, true for good. */
 const ancestry = new Set();
 const MAX_ANCESTRY = 500;
@@ -589,10 +619,13 @@ async function markStacks(cwd, prs) {
  * What one session did in git: the worktrees it used, each with its branch
  * and that branch's pull request, the pull requests it created that no
  * shown worktree carries, then the open ones attached to its linked tickets
- * (`viaTicket` on the entry and on its pull request). Without a transcript to
- * read (a new tab, a session from elsewhere), or when the session never left
- * the project folder and has no such pull request, it is the project
- * folder's summary, as before.
+ * (`viaTicket` on the entry and on its pull request), then the open ones of
+ * the remote sessions it drives (`viaRemote`). A pull request opened outside
+ * the session carries `remote` when a remote session it drives is where it
+ * comes from, and `localDir` when a worktree here has its branch. Without a
+ * transcript to read (a new tab, a session from elsewhere), or when the
+ * session never left the project folder and has no such pull request, it is
+ * the project folder's summary, as before.
  *
  * @param {{ projectPath: string, sessionId?: string|null }} params
  * @param {{ activity?: { read: Function }, tickets?: { of: Function } }} [deps]
@@ -604,7 +637,12 @@ async function overview({ projectPath, sessionId = null } = {}, { activity = ses
   const own = act?.prs || [];
   const ownUrls = new Set(own.map((p) => p.url.toLowerCase()));
   const viaTickets = sessionId ? (await (tickets || linkedTicketPrs()).of(sessionId).catch(() => [])).filter((p) => !ownUrls.has(p.url.toLowerCase())) : [];
-  if (!spaces.length && !own.length && !viaTickets.length) return { ...(await summary(projectPath)), mode: 'project' };
+  const remotes = new Map((act?.remotes || []).map((r) => [r.url.toLowerCase(), r]));
+  const ticketUrls = new Set(viaTickets.map((p) => p.url.toLowerCase()));
+  const viaRemotes = [...remotes.values()].reverse()
+    .filter((r) => !ownUrls.has(r.url.toLowerCase()) && !ticketUrls.has(r.url.toLowerCase()))
+    .slice(0, MAX_REMOTE_PRS);
+  if (!spaces.length && !own.length && !viaTickets.length && !viaRemotes.length) return { ...(await summary(projectPath)), mode: 'project' };
 
   const budget = progressBudget();
   const workspaces = [];
@@ -629,9 +667,21 @@ async function overview({ projectPath, sessionId = null } = {}, { activity = ses
   for (const p of viaTickets) {
     if (shown.has(p.url.toLowerCase())) continue;
     const entry = await createdPullRequest(p, budget);
-    if (entry.pullRequest) entry.pullRequest.viaTicket = p.viaTicket;
+    const remote = remoteOf(remotes.get(p.url.toLowerCase()));
+    if (entry.pullRequest) Object.assign(entry.pullRequest, { viaTicket: p.viaTicket }, remote && { remote });
     createdPrs.push({ ...entry, viaTicket: p.viaTicket });
   }
+  for (const r of viaRemotes) {
+    if (shown.has(r.url.toLowerCase())) continue;
+    const entry = await createdPullRequest(r, budget);
+    // The tracker filters a ticket's pull requests; a remote session's are
+    // filtered here, once GitHub has said which are done.
+    if (entry.pullRequest && ['merged', 'closed'].includes(entry.pullRequest.state)) continue;
+    const remote = remoteOf(r);
+    if (entry.pullRequest) entry.pullRequest.remote = remote;
+    createdPrs.push({ ...entry, viaRemote: remote });
+  }
+  await markCheckouts(projectPath, createdPrs.filter((c) => c.viaTicket || c.viaRemote).map((c) => c.pullRequest)).catch(() => {});
   await markStacks(projectPath, [...workspaces.map((w) => w.pr?.pullRequest), ...createdPrs.map((c) => c.pullRequest)].filter(Boolean));
   return { isRepo: true, mode: 'session', workspaces, createdPrs };
 }
@@ -639,5 +689,5 @@ async function overview({ projectPath, sessionId = null } = {}, { activity = ses
 module.exports = {
   summary,
   overview,
-  _internals: { parseLog, parseRemotes, remoteHost, summarizeChecks, addStepProgress, summarizeReviews, workspacesOf, markStacks, topCache, ancestry, createLinkedTicketPrs },
+  _internals: { parseLog, parseRemotes, remoteHost, summarizeChecks, addStepProgress, summarizeReviews, workspacesOf, markStacks, topCache, ancestry, createLinkedTicketPrs, markCheckouts },
 };
