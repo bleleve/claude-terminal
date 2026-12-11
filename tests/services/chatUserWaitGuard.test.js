@@ -67,12 +67,13 @@ describe('a tab session waits on the user through a tool (UserWaitGuard)', () =>
     await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
     const { hooks, systemPrompt } = query.mock.calls[0][0].options;
     // On the fork the pilot's guard (PilotGuard: MCP tools, then AskUserQuestion) comes first, then this one,
-    // then the dated wait's (SessionWaitGuard), which has a Stop check too.
-    expect(hooks.PreToolUse.map((m) => m.matcher)).toEqual(['mcp__.*', 'AskUserQuestion', 'mcp__.*', 'mcp__.*']);
+    // then the dated wait's (SessionWaitGuard), which has a Stop check too and answers the CLI's cron tools.
+    expect(hooks.PreToolUse.map((m) => m.matcher)).toEqual(['mcp__.*', 'AskUserQuestion', 'mcp__.*', 'mcp__.*', 'CronCreate|CronList|CronDelete']);
     expect(hooks.Stop).toHaveLength(2);
     expect(systemPrompt).toMatchObject({ type: 'preset', preset: 'claude_code' });
     expect(systemPrompt.append).toMatch(/request_user_action/);
     expect(systemPrompt.append).toMatch(/session_wait_until/);
+    expect(systemPrompt.append).toMatch(/CronCreate/);
 
     // A session without a tab has nobody to wait on: neither.
     await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's2' });
