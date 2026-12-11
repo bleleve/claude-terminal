@@ -124,6 +124,7 @@ describe('the user on a proposal', () => {
     expect(result).toEqual({ behavior: 'allow', updatedInput: { questions: question.questions, answers: { 'Which runner?': 'Jest' } } });
     service.onResolved('r1', result, 'answered'); // what ChatService does next
     expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 1, streak: 1 });
+    expect(service.store.journal.pop()).toMatchObject({ event: 'unchanged', by: 'confirm' });
     // The renderer's copy follows: the strip shows the count without a reload.
     const last = sent.filter(([c]) => c === 'autopilot-changed').pop()[1];
     expect(last.store.stats['p1:navigator'].acceptedUnchanged).toBe(1);
@@ -133,6 +134,14 @@ describe('the user on a proposal', () => {
   test('answered otherwise in the session, the run breaks', () => {
     service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Which runner?': 'Vitest' } } }, 'answered');
     expect(service.store.stats['p1:navigator']).toMatchObject({ changed: 1, streak: 0 });
+    // The user answered, not the agent: the session is not told it did.
+    expect(service.store.journal.pop()).toMatchObject({ event: 'changed', by: 'user' });
+  });
+
+  test('answered on the card as the agent proposed, without Confirm, is still the user\'s answer', () => {
+    service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Which runner?': 'Jest' } } }, 'answered');
+    expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 1 });
+    expect(service.store.journal.pop()).toMatchObject({ event: 'unchanged', by: 'user' });
   });
 
   test('Dismiss leaves the prompt to the user and counts against the agent', () => {
@@ -420,6 +429,8 @@ describe('the journal (Cockpit)', () => {
       ['mechanic', 'waiting', '#160 Crew'],
     ]);
     expect(service.store.journal[1].held).toEqual({ reason: 'noTicket' });
+    expect(service.store.journal[2].by).toBe('confirm');
+    expect(service.store.journal[0].by).toBeUndefined();
     expect(service.crewWaiting({ projectId: 'p1', agentId: 'navigator' }).success).toBe(false);
   });
 
