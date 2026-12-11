@@ -1,6 +1,6 @@
 /**
  * The sessions bar as a strip that scrolls: what keeps the tab the user is on
- * in view, and what says a session waiting on them is out of it.
+ * in view.
  *
  * #terminals-tabs scrolls sideways once a group holds more sessions than fit,
  * and nothing used to move it. So a session added at the end of a long topic
@@ -17,14 +17,14 @@
  *   - keepInPlace(fn): run a reorder keeping the active tab where it is on
  *     screen, so a row can sort itself around the user without taking their
  *     place;
- *   - the edge marks: a session waiting on the user that is out of view, on
- *     either side, shows a mark at that edge; a click brings it into view;
  *   - --tab-strip-start: what the sticky pilot covers, which the scrollbar
  *     track takes as its margin, so the thumb runs beside the pilot.
  *
+ * A session waiting on the user, in view or not, in this topic or another,
+ * is the "your turn" button's (terminal/yourTurn.js), at the end of the row.
+ *
  * Measuring follows CLAUDE.md's drag-reorder rule: read first, write only
- * what changed. The marks measure only while a session of the shown group
- * waits on the user, which is a state check, not a layout.
+ * what changed.
  */
 
 'use strict';
@@ -43,47 +43,16 @@ function revealScroll({ scrollLeft, viewLeft, viewRight, left, right }) {
 }
 
 /**
- * Which tabs are out of view, on each side, the nearest first. A tab is out
- * of view once less than half of it shows: half a tab under the pilot reads
- * as hidden. An item's own `viewLeft` wins over the strip's (a pinned tab
- * outside any topic is not covered by the pilot).
- * @param {Array<{ left: number, right: number, viewLeft?: number }>} items
- * @returns {{ left: Array, right: Array }}
- */
-function outOfView(items, { viewLeft, viewRight }) {
-  const left = [];
-  const right = [];
-  for (const it of items) {
-    const mid = (it.left + it.right) / 2;
-    if (mid < (it.viewLeft ?? viewLeft)) left.push(it);
-    else if (mid > viewRight) right.push(it);
-  }
-  left.sort((a, b) => b.right - a.right);
-  right.sort((a, b) => a.left - b.left);
-  return { left, right };
-}
-
-const CHEVRON = {
-  left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>',
-  right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
-};
-
-/**
  * @param {Object} deps
  * @param {() => HTMLElement|null} deps.getBar #terminals-tabs
- * @param {() => HTMLElement[]} deps.waitingTabs the shown tabs that wait on
- *   the user, the sticky pilot excepted; read from state, never from layout
- * @param {(key: string, params?: Object) => string} deps.t
  */
-function createTabStrip({ getBar, waitingTabs, t }) {
+function createTabStrip({ getBar }) {
   const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
   let frame = null;
   let pendingReveal = false;
   let boundBar = null;
   let observedPilot = null;
-  let marks = null;
   const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => schedule()) : null;
-  const onScroll = () => schedule();
 
   function schedule() {
     if (frame != null) return;
@@ -116,7 +85,7 @@ function createTabStrip({ getBar, waitingTabs, t }) {
       start = Math.max(left, pilot.getBoundingClientRect().right + margin);
       cover = pilot.offsetWidth + margin;
     }
-    return { left, right, start, pilot, cover, barLeft: r.left };
+    return { left, right, start, pilot, cover };
   }
 
   /**
@@ -136,56 +105,9 @@ function createTabStrip({ getBar, waitingTabs, t }) {
 
   function bind(bar) {
     if (boundBar === bar) return;
-    if (boundBar) {
-      boundBar.removeEventListener('scroll', onScroll);
-      resizeObserver?.unobserve(boundBar);
-    }
+    if (boundBar) resizeObserver?.unobserve(boundBar);
     boundBar = bar;
-    bar.addEventListener('scroll', onScroll, { passive: true });
     resizeObserver?.observe(bar);
-  }
-
-  /** The two marks, made once, in the bar's row (absolutely placed over the bar's edges). */
-  function ensureMarks(bar) {
-    const row = bar.parentElement;
-    if (!row) return null;
-    if (marks && marks.left.parentElement === row) return marks;
-    marks?.left.remove();
-    marks?.right.remove();
-    const make = (side) => {
-      const el = document.createElement('button');
-      el.type = 'button';
-      el.className = `tab-strip-waiting ${side}`;
-      el.hidden = true;
-      el.innerHTML = side === 'left'
-        ? `${CHEVRON.left}<span class="topic-state-waiting"></span>`
-        : `<span class="topic-state-waiting"></span>${CHEVRON.right}`;
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const b = getBar();
-        const target = el._target;
-        if (b && target?.isConnected) revealEl(b, target);
-      });
-      row.appendChild(el);
-      return el;
-    };
-    marks = { left: make('left'), right: make('right') };
-    return marks;
-  }
-
-  function setMark(el, list, place) {
-    const show = list.length > 0;
-    el._target = show ? list[0].el : null;
-    if (el.hidden === show) el.hidden = !show;
-    if (!show) return;
-    const label = t('tabs.waitingOutOfView', { count: list.length });
-    if (el.title !== label) {
-      el.title = label;
-      el.setAttribute('aria-label', label);
-    }
-    for (const [prop, value] of Object.entries(place)) {
-      if (el.style[prop] !== value) el.style[prop] = value;
-    }
   }
 
   function update() {
@@ -199,31 +121,6 @@ function createTabStrip({ getBar, waitingTabs, t }) {
       if (act && !act.classList.contains('out-of-group') && act.style.display !== 'none') revealEl(bar, act);
     }
 
-    // The sessions waiting on the user that the strip hides.
-    const waiting = waitingTabs().filter((el) => el.isConnected);
-    let v = null;
-    const m = ensureMarks(bar);
-    if (m) {
-      if (waiting.length && bar.scrollWidth > bar.clientWidth) {
-        v = view(bar);
-        const items = [];
-        for (const el of waiting) {
-          // The sticky pilot is always in view.
-          if (el === v.pilot) continue;
-          const r = el.getBoundingClientRect();
-          if (r.width) items.push({ el, left: r.left, right: r.right, viewLeft: edgeFor(el, v) });
-        }
-        const out = outOfView(items, { viewLeft: v.start, viewRight: v.right });
-        const rowLeft = bar.parentElement.getBoundingClientRect().left;
-        // Each mark sits on its edge of the visible part: past the pilot on the left.
-        setMark(m.left, out.left, { left: `${Math.round(v.start - rowLeft)}px` });
-        setMark(m.right, out.right, { left: `${Math.round(v.right - rowLeft)}px` });
-      } else {
-        setMark(m.left, [], {});
-        setMark(m.right, [], {});
-      }
-    }
-
     // The track starts where the pilot ends: the thumb does not run under it.
     const pilot = stickyPilot(bar);
     if (pilot !== observedPilot) {
@@ -231,7 +128,7 @@ function createTabStrip({ getBar, waitingTabs, t }) {
       observedPilot = pilot;
       if (pilot) resizeObserver?.observe(pilot);
     }
-    const cover = pilot ? `${Math.round((v || view(bar)).cover + bar.clientLeft)}px` : '';
+    const cover = pilot ? `${Math.round(view(bar).cover + bar.clientLeft)}px` : '';
     if (bar.style.getPropertyValue('--tab-strip-start') !== cover) {
       if (cover) bar.style.setProperty('--tab-strip-start', cover);
       else bar.style.removeProperty('--tab-strip-start');
@@ -244,7 +141,7 @@ function createTabStrip({ getBar, waitingTabs, t }) {
       pendingReveal = true;
       schedule();
     },
-    /** Measure again, next frame: the pilot, the marks. */
+    /** Measure again, next frame: the pilot. */
     refresh() {
       schedule();
     },
@@ -268,15 +165,11 @@ function createTabStrip({ getBar, waitingTabs, t }) {
       return out;
     },
     destroy() {
-      if (boundBar) boundBar.removeEventListener('scroll', onScroll);
       resizeObserver?.disconnect();
-      marks?.left.remove();
-      marks?.right.remove();
-      marks = null;
       boundBar = null;
       observedPilot = null;
     },
   };
 }
 
-module.exports = { createTabStrip, revealScroll, outOfView };
+module.exports = { createTabStrip, revealScroll };

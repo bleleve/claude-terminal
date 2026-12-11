@@ -833,7 +833,8 @@
     "terminalRightClickPaste": "Tempel dengan klik kanan",
     "terminalRightClickCopyPaste": "Salin/tempel dengan klik kanan (gaya Windows Terminal)",
     "splitRight": "Bagi ke kanan",
-    "splitDown": "Bagi ke bawah"
+    "splitDown": "Bagi ke bawah",
+    "nextWaiting": "Sesi berikutnya yang menunggu Anda"
   },
   "contextMenu": {
     "newSubfolder": "Subfolder baru",
@@ -3514,7 +3515,15 @@
     "topicGroupTooltip": "{name}: klik untuk menampilkan sesinya, klik kanan untuk opsi lain",
     "topicGroupSessions": "Sesi: {count}",
     "topicGroupWaiting": "Menunggu jawaban Anda: {count}",
-    "waitingOutOfView": "Menunggu jawaban Anda, di luar tampilan: {count}",
+    "yourTurn": {
+      "label": "Giliranmu",
+      "next": "Buka {name} · {reason}",
+      "back": "Kembali ke {name}, tempat Anda mulai",
+      "backTo": "Kembali ke {name}",
+      "list": "Sesi yang menunggu Anda",
+      "menuTitle": "Menunggu Anda: {count}",
+      "unnamed": "Sesi tanpa nama"
+    },
     "topicGroupWorking": "Sedang bekerja: {count}",
     "topicGroupUnread": "Hasil untuk dibaca: {count}",
     "topicGroupNewSession": "Sesi baru di topik",
