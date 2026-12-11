@@ -38,6 +38,8 @@ function whatText(e) {
     const act = code ? t(`autopilot.mechanic.${code}`, { session: e.proposal?.session || '', check: e.proposal?.check || 'CI', base: e.proposal?.base || 'main' }) : '';
     return act ? `${act} · ${t('autopilot.journal.waitsForRest')}` : t('autopilot.journal.waitsForRest');
   }
+  // Told the user instead of asking a session: the subject line says which pull request.
+  if (e.event === 'notified') return '';
   const summary = e.proposal ? proposalSummary({ proposal: e.proposal }) : '';
   if (e.event === 'held') {
     const why = heldText({ held: e.held });

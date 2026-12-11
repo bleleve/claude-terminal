@@ -428,6 +428,21 @@ class AutopilotService {
     return { success: true };
   }
 
+  /**
+   * The Mechanic's relay to remote sessions, on or off. Like the mode: the
+   * default pack writes the agent, a project an override. Off, a pull request
+   * only a remote session can fix is a notification to the user instead.
+   */
+  setRemoteFixes({ projectId = null, agentId, enabled }) {
+    const agent = projectId ? A.agentIn(this.store, projectId, agentId) : this.store.defaults.agents.find((a) => a.id === agentId);
+    if (agent?.template !== 'mechanic') return { success: false, error: 'Only the Mechanic relays to remote sessions' };
+    const target = this._agentTarget(projectId, agentId);
+    if (!target) return { success: false, error: 'No such agent' };
+    target.write({ remoteFixes: !!enabled });
+    this._changed();
+    return { success: true };
+  }
+
   // ── The crew (renderer side) ───────────────────────────────────────────────
 
   _crewAgent(projectId, agentId) {
@@ -475,6 +490,20 @@ class AutopilotService {
     const agent = this._crewAgent(projectId, agentId);
     if (!agent) return { success: false, error: 'No crew agent here' };
     this._crewJournal(agent, projectId, 'waiting', entry);
+    this._changed();
+    return { success: true };
+  }
+
+  /**
+   * The Mechanic told the user instead of asking a session (its relay to
+   * remote sessions off): a journal line, and the state is not raised again.
+   * Not a proposal: neither the stats nor the hourly cap count it.
+   */
+  crewNotified({ projectId, agentId, key = null, entry = null }) {
+    const agent = this._crewAgent(projectId, agentId);
+    if (!agent) return { success: false, error: 'No crew agent here' };
+    if (key) A.markSeen(this.store, key);
+    this._crewJournal(agent, projectId, 'notified', entry);
     this._changed();
     return { success: true };
   }

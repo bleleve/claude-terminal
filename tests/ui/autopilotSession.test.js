@@ -47,7 +47,7 @@ function mount() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  window.electron_api.autopilot = { setAgentEnabled: jest.fn(), setMode: jest.fn(), setShift: jest.fn() };
+  window.electron_api.autopilot = { setAgentEnabled: jest.fn(), setMode: jest.fn(), setShift: jest.fn(), setRemoteFixes: jest.fn() };
   terminalsState.set({ terminals: new Map([[7, { project, mode: 'chat', name: 'ENG-12', tabId: 'tab-7' }]]), activeTerminal: 7 });
   autopilotState.set({ store: storeWith(), proposals: {}, handled: {} });
 });
@@ -106,6 +106,30 @@ test("the chip's pack switches an agent on or off, and its mode, for the session
   await frame();
   expect(row('navigator').classList.contains('off')).toBe(true);
   expect(document.activeElement).toBe(row('navigator').querySelector('.autopilot-toggle'));
+});
+
+test("the Mechanic's relay to remote sessions is switched here too, for the session's project", async () => {
+  const store = storeWith();
+  store.projects.p1 = { overrides: { mechanic: { remoteFixes: false } }, agents: [] };
+  autopilotState.set({ store });
+  mount();
+  document.querySelector('.chip').click();
+  const pop = document.querySelector('.chat-autopilot-pop');
+  expect(pop.querySelectorAll('.autopilot-remote')).toHaveLength(1);
+  const remote = pop.querySelector('[data-agent-id="mechanic"] .autopilot-remote-toggle');
+  expect(remote.checked).toBe(false);
+  expect(pop.querySelector('[data-agent-id="mechanic"] .autopilot-remote').textContent.trim()).toBe('Nudge remote sessions');
+  remote.checked = true;
+  remote.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(window.electron_api.autopilot.setRemoteFixes).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'mechanic', enabled: true });
+  expect(window.electron_api.autopilot.setAgentEnabled).not.toHaveBeenCalled();
+  // Main answers: the switch follows, and keeps the keyboard.
+  remote.focus();
+  autopilotState.set({ store: storeWith() });
+  await frame();
+  const again = pop.querySelector('[data-agent-id="mechanic"] .autopilot-remote-toggle');
+  expect(again.checked).toBe(true);
+  expect(document.activeElement).toBe(again);
 });
 
 test('off shift, the popover says so and resumes the shift', async () => {

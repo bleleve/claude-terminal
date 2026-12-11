@@ -4444,6 +4444,58 @@
   color: var(--bg-primary);
 }
 
+/*
+ * The Mechanic's relay to remote sessions: a footer of its own, the whole
+ * card wide, so its label holds on one line and it does not read as a third
+ * mode beside ASK and AUTO. A smaller switch than the agent's.
+ */
+.autopilot-agent:has(> .autopilot-remote) {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.autopilot-agent:has(> .autopilot-remote) > .autopilot-agent-body {
+  flex-basis: 0;
+}
+
+.autopilot-remote {
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.autopilot-agent.off .autopilot-remote {
+  opacity: 0.6;
+}
+
+.autopilot-remote-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.autopilot-remote .autopilot-switch {
+  margin-left: 0;
+  width: 22px;
+  height: 12px;
+}
+
+.autopilot-remote .autopilot-switch-track::after {
+  width: 8px;
+  height: 8px;
+}
+
+.autopilot-remote .autopilot-switch input:checked + .autopilot-switch-track::after {
+  transform: translateX(10px);
+}
+
 .autopilot-auto-in {
   font-weight: 600;
   color: var(--accent);

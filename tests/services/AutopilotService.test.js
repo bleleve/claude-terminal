@@ -394,6 +394,28 @@ describe('the crew reports', () => {
   });
 });
 
+describe("the Mechanic's relay to remote sessions", () => {
+  test('switched off in a project alone, or for every project on the default pack; only the Mechanic has one', () => {
+    expect(service.setRemoteFixes({ projectId: 'p1', agentId: 'mechanic', enabled: false })).toEqual({ success: true });
+    expect(service.store.projects.p1.overrides.mechanic).toEqual({ remoteFixes: false });
+    expect(A.relaysToRemote(A.agentIn(service.store, 'p1', 'mechanic'))).toBe(false);
+    expect(A.relaysToRemote(A.agentIn(service.store, 'p2', 'mechanic'))).toBe(true);
+    service.setRemoteFixes({ agentId: 'mechanic', enabled: false });
+    expect(A.relaysToRemote(service.store.defaults.agents.find((a) => a.id === 'mechanic'))).toBe(false);
+    expect(service.setRemoteFixes({ projectId: 'p1', agentId: 'navigator', enabled: false }).success).toBe(false);
+    expect(service.setRemoteFixes({ agentId: 'nobody', enabled: false }).success).toBe(false);
+  });
+
+  test('told the user instead: a journal line and the state settled, no proposal counted', () => {
+    const entry = { kind: 'pr', proposal: { code: 'ciFailed', session: 'Tab 1', pr: { number: 9, title: 'Fix', url: 'https://github.com/o/r/pull/9' } }, tabId: 'tab-1', subject: '#9 Fix' };
+    expect(service.crewNotified({ projectId: 'p1', agentId: 'mechanic', key: 'pr:9:ciFailed', entry })).toEqual({ success: true });
+    expect(service.store.seen['pr:9:ciFailed']).toEqual(expect.any(Number));
+    expect(service.store.stats['p1:mechanic']).toBeUndefined();
+    expect(service.store.journal.at(-1)).toMatchObject({ agentId: 'mechanic', event: 'notified', subject: '#9 Fix', tabId: 'tab-1' });
+    expect(service.crewNotified({ projectId: 'p1', agentId: 'navigator', key: 'x' }).success).toBe(false);
+  });
+});
+
 describe('the journal (Cockpit)', () => {
   const journal = () => service.store.journal.map((e) => [e.agentId, e.event, e.subject]);
 

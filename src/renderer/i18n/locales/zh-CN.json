@@ -5074,7 +5074,8 @@
         "held": "建议，等你确认",
         "abstained": "没有可建议的",
         "failed": "无法回答",
-        "waiting": "等待"
+        "waiting": "等待",
+        "notified": "已通知你"
       }
     },
     "land": {
@@ -5114,7 +5115,10 @@
       "changesRequested": "让 {session} 处理评审意见",
       "behind": "让 {session} 合入 {base}",
       "inherited": "{agent}：{checks} 在 {base} 上也失败，不该由此分支修复",
-      "sent": "{agent} 已让 {session} 继续工作"
+      "sent": "{agent} 已让 {session} 继续工作",
+      "notifyTitle": "#{number} 需要修复：{verdict}",
+      "remoteSwitch": "提醒远程会话",
+      "remoteSwitchTitle": "开启：只有远程会话能修复的拉取请求，会通过驱动该会话的标签页交给它（ASK 下提议，AUTO 下直接发送）。关闭：只通知你，不提醒任何会话。"
     },
     "autoInOne": "在 {project} 上为 AUTO",
     "autoInMany": "在 {count} 个项目上为 AUTO",

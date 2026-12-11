@@ -5074,7 +5074,8 @@
         "held": "propose, en attente de ton accord",
         "abstained": "n’avait rien à proposer",
         "failed": "n’a pas pu répondre",
-        "waiting": "attend"
+        "waiting": "attend",
+        "notified": "t’a notifié"
       }
     },
     "land": {
@@ -5114,7 +5115,10 @@
       "changesRequested": "Demander à {session} de traiter la review",
       "behind": "Demander à {session} d’intégrer {base}",
       "inherited": "{agent} : {checks} échoue aussi sur {base}, ce n’est pas à cette branche de le corriger",
-      "sent": "{agent} a relancé {session}"
+      "sent": "{agent} a relancé {session}",
+      "notifyTitle": "#{number} à corriger : {verdict}",
+      "remoteSwitch": "Relancer les sessions distantes",
+      "remoteSwitchTitle": "Allumé : une PR que seule une session distante peut corriger lui est confiée, via l’onglet qui la pilote (proposé en ASK, envoyé en AUTO). Éteint : tu es seulement notifié, et aucune session n’est relancée."
     },
     "autoInOne": "AUTO sur {project}",
     "autoInMany": "AUTO sur {count} projets",

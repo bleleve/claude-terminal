@@ -9,8 +9,8 @@
  *
  *   - a chip in the footer: the agents on duty for this project, and on a
  *     click, the project's whole pack with a switch and the ASK/AUTO chip
- *     for each agent (the Cockpit's, so a pack is set from the session it
- *     drives), then what they looked at and did for this session (the
+ *     for each agent, and the Mechanic's relay to remote sessions (the
+ *     Cockpit's, so a pack is set from the session it drives), then what they looked at and did for this session (the
  *     journal's lines for its tab) and what they wait for;
  *   - above the composer, the crew's proposals about this session, with
  *     Confirm and Set aside, like the board's;
@@ -29,7 +29,7 @@ const { escapeHtml } = require('../../../utils');
 const A = require('../../../../shared/autopilot');
 const { autopilotState } = require('../../../state/autopilot.state');
 const { companionSvg } = require('../companion');
-const { suggestionHtml, handleSuggestionClick, agentLabel, proposalSummary } = require('./autopilotSuggestion');
+const { suggestionHtml, handleSuggestionClick, agentLabel, proposalSummary, remoteRowHtml } = require('./autopilotSuggestion');
 
 /**
  * Whether a journal line is said in the conversation: the agent did something
@@ -114,6 +114,7 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
         <input type="checkbox" class="autopilot-toggle" ${a.enabled ? 'checked' : ''} aria-label="${escapeHtml(name)}">
         <span class="autopilot-switch-track"></span>
       </label>
+      ${remoteRowHtml(a)}
     </li>`;
   }
 
@@ -150,6 +151,13 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
     if (agentId && projectId) api()?.setMode({ projectId, agentId, mode: mode.dataset.next });
   }
   function onPopChange(e) {
+    const remote = e.target.closest('.autopilot-remote-toggle');
+    if (remote) {
+      const agentId = remote.closest('[data-agent-id]')?.dataset.agentId;
+      const projectId = projectIdOf(td());
+      if (agentId && projectId) api()?.setRemoteFixes({ projectId, agentId, enabled: remote.checked });
+      return;
+    }
     const toggle = e.target.closest('.autopilot-toggle');
     const agentId = toggle?.closest('[data-agent-id]')?.dataset.agentId;
     const projectId = projectIdOf(td());

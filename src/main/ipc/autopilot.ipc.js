@@ -31,12 +31,14 @@ function registerAutopilotHandlers() {
   ipcMain.handle('autopilot:add-agent', guard((args) => autopilot.addAgent(args)));
   ipcMain.handle('autopilot:remove-agent', guard((args) => autopilot.removeAgent(args)));
   ipcMain.handle('autopilot:set-mode', guard((args) => autopilot.setAgentMode(args)));
+  ipcMain.handle('autopilot:set-remote-fixes', guard((args) => autopilot.setRemoteFixes(args)));
   ipcMain.handle('autopilot:decline-auto', guard((args) => autopilot.declineAuto(args)));
   ipcMain.handle('autopilot:add-lesson', guard((args) => autopilot.addLesson(args)));
   ipcMain.handle('autopilot:remove-lesson', guard((args) => autopilot.removeLesson(args)));
   ipcMain.handle('autopilot:crew-record', guard((args) => autopilot.crewRecord(args)));
   ipcMain.handle('autopilot:crew-handled', guard((args) => autopilot.crewHandled(args)));
   ipcMain.handle('autopilot:crew-waiting', guard((args) => autopilot.crewWaiting(args)));
+  ipcMain.handle('autopilot:crew-notified', guard((args) => autopilot.crewNotified(args)));
   ipcMain.handle('autopilot:confirm', guard(({ requestId }) => autopilot.confirm(requestId)));
   ipcMain.handle('autopilot:dismiss', guard(({ requestId }) => autopilot.dismiss(requestId)));
   // A topic's report to its pilot (renderer PilotReports): the Navigator
