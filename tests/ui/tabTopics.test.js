@@ -862,6 +862,39 @@ describe('TerminalManager tab topics', () => {
       expect(state.getTerminal('t1').name).toBe('Checkout v2');
     });
 
+    test("a session made the pilot of a topic takes its name; the former pilot keeps its own", () => {
+      seedTab('t1', { name: 'Auth plan' }); seedTab('t2', { name: 'Login form', nameCustom: true });
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      manager.setTopicPilot('t1');
+      expect(state.getTerminal('t1')).toMatchObject({ name: 'Auth', nameCustom: true });
+      manager.setTopicPilot('t2');
+      expect(state.getTerminal('t2')).toMatchObject({ name: 'Auth', nameCustom: true });
+      expect(state.getTerminal('t1').name).toBe('Auth');
+    });
+
+    test('a pilot restored with its tab comes back under the name it was saved with', () => {
+      seedTab('t1', { name: 'Auth plan' });
+      manager.setTabTopic('t1', A, { restore: true });
+      expect(manager.setTopicPilot('t1', { restore: true })).toBe(true);
+      expect(state.getTerminal('t1').name).toBe('Auth plan');
+    });
+
+    test("renaming the topic renames its pilot, unless the user has named it otherwise since", () => {
+      seedTab('t1'); seedTab('t2', { name: 'Login form' });
+      manager.setTabTopic('t1', A);
+      manager.setTabTopic('t2', A);
+      manager.setTopicPilot('t1');
+      manager.renameTopic('a', '  Auth   v2 ');
+      expect(state.getTerminal('t1')).toMatchObject({ name: 'Auth v2', nameCustom: true });
+      expect(tabEl('t1').querySelector('.tab-name').textContent).toBe('Auth v2');
+      expect(state.getTerminal('t2').name).toBe('Login form'); // only the pilot
+
+      manager.updateTerminalTabName('t1', 'Auth planning', { custom: true }); // renamed by hand
+      manager.renameTopic('a', 'Auth v3');
+      expect(state.getTerminal('t1').name).toBe('Auth planning');
+    });
+
     test('it leads its group, and a topic has one', () => {
       seedTab('t1'); seedTab('t2'); seedTab('t3');
       manager.setTabTopic('t1', A);
@@ -919,7 +952,7 @@ describe('TerminalManager tab topics', () => {
       expect(state.getTerminal('t1')).toBeDefined();
       expect(toasts).toEqual([expect.objectContaining({
         type: 'warning',
-        title: '“Auth plan” stays open',
+        title: '“Auth” stays open', // the pilot goes by its topic's name
         message: expect.stringContaining('Still open: 1.'),
         action: 'Close topic',
       })]);

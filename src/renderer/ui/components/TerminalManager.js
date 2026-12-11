@@ -2177,7 +2177,11 @@ class TerminalManager extends BaseComponent {
   /**
    * Make a tab its topic's pilot: the session that plans the topic and hands
    * each ticket to a session of its own. One per topic: the previous pilot
-   * becomes a session like the others.
+   * becomes a session like the others, under the name it has.
+   *
+   * The pilot goes by its topic's name. A custom name, so the AI naming of its
+   * next turn does not take it back. Not on restore: the saved tab comes back
+   * under the name it was saved with.
    * @returns {boolean} whether it is the pilot now
    */
   setTopicPilot(id, { restore = false } = {}) {
@@ -2190,6 +2194,7 @@ class TerminalManager extends BaseComponent {
       if (String(tabId) !== String(id) && getTerminal(tabId)?.topicRole === 'pilot') updateTerminal(tabId, { topicRole: null });
     }
     updateTerminal(id, { topicRole: 'pilot' });
+    if (!restore) this.updateTerminalTabName(id, topic.name, { custom: true });
     this._refreshTopicGroups();
     if (!restore) require('../../services/TerminalSessionService').saveTerminalSessions();
     return true;
@@ -2403,12 +2408,19 @@ class TerminalManager extends BaseComponent {
     return true;
   }
 
-  /** Rename a topic on every tab that carries it. Its colour stays. */
+  /**
+   * Rename a topic on every tab that carries it. Its colour stays. Its pilot,
+   * which goes by the topic's name, follows, unless the user has named it
+   * otherwise since.
+   */
   renameTopic(topicId, name) {
     const topic = this.listTopics().find(tp => tp.id === topicId);
     const next = tabTopics.normalizeTopic({ id: topicId, name, color: topic?.color });
     if (!topic || !next) return false;
+    const pilot = topic.tabIds.find(tabId => getTerminal(tabId)?.topicRole === 'pilot');
+    const pilotFollows = pilot !== undefined && getTerminal(pilot).name === topic.name;
     for (const tabId of topic.tabIds) this.setTabTopic(tabId, next);
+    if (pilotFollows) this.updateTerminalTabName(pilot, next.name, { custom: true });
     return true;
   }
 
@@ -2501,11 +2513,9 @@ class TerminalManager extends BaseComponent {
       pilot: tabTopics.canPilot(termData),
     });
     const topic = picked ? tabTopics.newTopic(picked.name, picked.color) : null;
-    // The session a topic is made from runs it: it is the pilot, and it goes
-    // by the topic's name. A custom name, so the AI naming never takes it back.
-    if (topic && this.setTabTopic(id, topic) && this.setTopicPilot(id)) {
-      await this.updateTerminalTabName(id, topic.name, { custom: true });
-    }
+    // The session a topic is made from runs it: it is the pilot, so it goes by
+    // the topic's name (setTopicPilot).
+    if (topic && this.setTabTopic(id, topic)) this.setTopicPilot(id);
     return topic ? tabTopics.normalizeTopic(getTerminal(id)?.topic) : null;
   }
 
