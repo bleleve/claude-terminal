@@ -496,7 +496,8 @@ const fixedElsewhere = (row) => !!(row.viaTicket || row.viaRemote) && !row.ws &&
  * Not for a failure main has too, which is not the branch's to fix.
  */
 async function notifyUser(store, row, tabId, td, agent, projectId) {
-  const key = prKey(row.pr, row.verdict.code);
+  // Its own key: once the relay is back on, the same state is proposed.
+  const key = `notify:${prKey(row.pr, row.verdict.code)}`;
   if (settled(store, key) || _notifying.has(key)) return;
   _notifying.add(key);
   try {

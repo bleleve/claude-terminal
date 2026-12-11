@@ -366,7 +366,7 @@ describe('the Mechanic with its relay to remote sessions off', () => {
     expect(TerminalManager.sendToTab).not.toHaveBeenCalled();
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledWith('info', expect.stringContaining('#260'), expect.stringContaining('b298fbf0'), 1);
-    expect(api.autopilot.crewNotified).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'mechanic', key: expect.stringContaining('ciFailed'), entry: expect.objectContaining({ subject: '#260 Change 260', tabId: 'tab-1' }) }));
+    expect(api.autopilot.crewNotified).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'mechanic', key: expect.stringMatching(/^notify:.*ciFailed/), entry: expect.objectContaining({ subject: '#260 Change 260', tabId: 'tab-1' }) }));
     await Crew.evaluate();
     expect(notify).toHaveBeenCalledTimes(1);
   });
@@ -394,6 +394,19 @@ describe('the Mechanic with its relay to remote sessions off', () => {
     expect(notify).not.toHaveBeenCalled();
     expect(Crew.proposalForPr('https://github.com/o/r/pull/263')).toMatchObject({ status: 'ready', plan: { tabId: 1 } });
     expect(Crew.proposalForPr('https://github.com/o/r/pull/264')).toMatchObject({ status: 'ready', plan: { tabId: 2 } });
+  });
+
+  test('switched back on: the state the user was told about is proposed', async () => {
+    overviews.s1 = viaRemote(pr(266, { checks: red(), mergeableState: 'unstable' }));
+    const store = setup({ remoteFixes: false });
+    await Crew.evaluate();
+    expect(notify).toHaveBeenCalledTimes(1);
+    const { key } = api.autopilot.crewNotified.mock.calls[0][0];
+    // Main settles the notification's key, as crewNotified does.
+    autopilotState.set({ ...autopilotState.get(), store: { ...store, seen: { [key]: Date.now() }, projects: {} } });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr('https://github.com/o/r/pull/266')).toMatchObject({ status: 'ready', plan: { tabId: 1 } });
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   test('on in another project: that project\'s pull requests are still relayed', async () => {
