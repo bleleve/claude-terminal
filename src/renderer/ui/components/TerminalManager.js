@@ -57,6 +57,7 @@ const {
 const registry = require('../../../project-types/registry');
 const { createChatView } = require('./ChatView');
 const projectFs = require('../../utils/projectFs');
+const { isMissingFile } = require('../../utils/fsErrors');
 const { showContextMenu } = require('./ContextMenu');
 const { showConfirm, showPrompt } = require('./Modal');
 const tabTopics = require('./terminal/topics');
@@ -4192,7 +4193,10 @@ class TerminalManager extends BaseComponent {
     try {
       raw = await this._fsp.readFile(file, 'utf8');
     } catch (e) {
-      if (e?.code !== 'ENOENT') { this._topicsUnreadable = true; return null; }
+      // isMissingFile, never e.code: the preload bridge drops the code, and
+      // reading it here took the first launch's absent file for an unreadable
+      // one, so the store was never created and no topic ever came back.
+      if (!isMissingFile(e)) { this._topicsUnreadable = true; return null; }
       this._topicsCache = {};
       return this._topicsCache;
     }
