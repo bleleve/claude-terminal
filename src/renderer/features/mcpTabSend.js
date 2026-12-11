@@ -10,6 +10,13 @@
  * terminal tab sends through here too and has no such hook, and the crew's
  * verdict lives in this process.
  *
+ * To a chat tab, it goes framed as a message from another session
+ * (chat/relayedReports.js): the session reading it knows the user did not
+ * write it, and the chat draws it apart from the user's prompts. Who sent it
+ * comes from the tab PilotGuard stamped on the call; a session without that
+ * hook (a Claude session in a terminal tab) is still another session, only
+ * unnamed. A terminal tab gets the text as typed, and so does a slash command.
+ *
  * A send can put the session on hold (`hold`: why, in a line): the tab then
  * shows it waits on the sending tab (`callerTabId`, stamped by the sender's
  * hook) until the next message reaches it (terminal/sessionHold.js). Only a
@@ -18,6 +25,53 @@
  */
 
 'use strict';
+
+const { formatMessage, parseRelayed } = require('../ui/components/chat/relayedReports');
+
+/**
+ * Whether the tab `from` pilots the topic the tab `to` is in.
+ * @param {{ id: any, data: Object }|null} from
+ * @param {{ data: Object }} to
+ * @param {{ pilotOf?: (topicId: string) => any }} TerminalManager
+ */
+function pilotsTopicOf(from, to, TerminalManager) {
+  const topicId = to?.data?.topic?.id;
+  if (!from || !topicId || from.data?.topic?.id !== topicId) return false;
+  const pilot = typeof TerminalManager.pilotOf === 'function' ? TerminalManager.pilotOf(topicId) : null;
+  return pilot != null && String(pilot) === String(from.id);
+}
+
+/**
+ * A session's text for a chat session, framed with who sent it; a command
+ * stays a command, and a report or message already framed stays as it is.
+ * @param {string} text
+ * @param {{ sender: 'pilot'|'session', from?: string, tab?: string }} who
+ * @returns {string}
+ */
+function framed(text, who) {
+  if (!text.trim() || text.trimStart().startsWith('/') || parseRelayed(text)) return text;
+  return formatMessage({ text, ...who });
+}
+
+/**
+ * The text a session sends a tab: framed with who sent it for a chat tab,
+ * as typed for a terminal.
+ * @param {string} content what the agent wrote
+ * @param {{ id: any, data: Object }|null} to the tab it goes to
+ * @param {string|null|undefined} callerTabId the sending tab, when stamped
+ * @param {Object} TerminalManager
+ * @returns {string}
+ */
+function framedFor(content, to, callerTabId, TerminalManager) {
+  const text = String(content ?? '');
+  if (to?.data?.mode !== 'chat') return text;
+  const from = callerTabId ? TerminalManager.getTabByTabId(callerTabId) : null;
+  return framed(text, {
+    sender: pilotsTopicOf(from, to, TerminalManager) ? 'pilot' : 'session',
+    from: from?.data?.name || '',
+    tab: from ? callerTabId : '',
+  });
+}
 
 /**
  * @param {{ tabId: string, content: string, hold?: string, callerTabId?: string }} data what the tool sent
@@ -28,9 +82,10 @@ function sendForMcp(data, { TerminalManager, crew }) {
   const found = TerminalManager.getTabByTabId(data.tabId);
   const refusal = found ? crew.refuseSend(found.id) : null;
   if (refusal) return { ok: false, refused: 'finished', error: refusal };
+  const text = framedFor(data.content, found, data.callerTabId, TerminalManager);
   const reason = typeof data.hold === 'string' ? data.hold.trim() : '';
   const hold = reason && found?.data?.mode === 'chat' ? holdFrom(reason, data.callerTabId, TerminalManager) : null;
-  const res = TerminalManager.sendToTab(data.tabId, data.content, { background: true, ...(hold ? { hold } : {}) });
+  const res = TerminalManager.sendToTab(data.tabId, text, { background: true, ...(hold ? { hold } : {}) });
   return hold && res?.ok ? { ...res, held: true } : res;
 }
 
@@ -41,4 +96,4 @@ function holdFrom(reason, callerTabId, TerminalManager) {
   return { kind: 'hold', reason, by, bySession: caller?.data?.claudeSessionId || null, byName: caller?.data?.name || '' };
 }
 
-module.exports = { sendForMcp };
+module.exports = { sendForMcp, framedFor, framed };

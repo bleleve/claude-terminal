@@ -5812,7 +5812,12 @@
       "done": "已上线",
       "question": "问题",
       "report": "发现的工作",
-      "pr": "第二个 PR 被拒绝"
+      "pr": "第二个 PR 被拒绝",
+      "pilot": "领航会话",
+      "session": "会话",
+      "to": "发给",
+      "notSent": "未发送",
+      "otherTab": "另一个标签页"
     },
     "show": "查看",
     "head": "来自 {session}，超出其工单范围。领航会话要怎么处理？",

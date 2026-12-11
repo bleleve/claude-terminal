@@ -5812,7 +5812,12 @@
       "done": "Selesai",
       "question": "Pertanyaan",
       "report": "Pekerjaan ditemukan",
-      "pr": "PR kedua ditolak"
+      "pr": "PR kedua ditolak",
+      "pilot": "Pilot",
+      "session": "Sesi",
+      "to": "Ke",
+      "notSent": "Tidak terkirim",
+      "otherTab": "tab lain"
     },
     "show": "Lihat",
     "head": "Dari {session}, di luar tiketnya. Apa yang dilakukan pilot dengan ini?",

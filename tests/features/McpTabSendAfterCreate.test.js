@@ -168,10 +168,13 @@ describe('tab_send right after terminal_create', () => {
     expect(created.isError).toBeUndefined();
     const { tabId } = JSON.parse(created.content[0].text);
 
-    const res = await tabs.handle('tab_send', { tabId, content: 'Run the nightly evals' });
+    // As PilotGuard stamps a chat session's call: the agent's own tab.
+    const res = await tabs.handle('tab_send', { tabId, content: 'Run the nightly evals', callerTabId: 'tab-own' });
 
-    expect(res.content[0].text).toBe(`Sent to tab ${tabId} (chat).`);
-    expect(sent).toEqual([{ tabId, content: 'Run the nightly evals', opts: { background: true } }]);
+    // Named, so the sender's chat can say to whom once the tab has closed.
+    expect(res.content[0].text).toBe(`Sent to tab ${tabId} (chat): "demo".`);
+    // Framed as the calling session's message (features/mcpTabSend.js).
+    expect(sent).toEqual([{ tabId, content: '<session-message sender="session" from="demo" tab="tab-own">\nRun the nightly evals\n</session-message>', opts: { background: true } }]);
   }, 15000);
 
   test('finds the new tab in tabs.json by the time terminal_create learns its id', async () => {
@@ -197,7 +200,7 @@ describe('tab_send that puts a session on hold (terminal/sessionHold.js)', () =>
     expect(res.content[0].text).toContain('on hold until your next message');
     expect(sent).toEqual([{
       tabId,
-      content: 'Hold: change nothing until I write again.',
+      content: '<session-message sender="session" from="demo" tab="tab-own">\nHold: change nothing until I write again.\n</session-message>',
       opts: { background: true, hold: { kind: 'hold', reason: 'A review reads its worktree', by: 'tab-own', bySession: 'cli-own', byName: 'demo' } },
     }]);
   }, 15000);
