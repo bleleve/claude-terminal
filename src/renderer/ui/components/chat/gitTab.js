@@ -42,7 +42,7 @@ const { formatRelativeTimeIntl } = require('../../../utils/format');
 const { connectGitHub, connectButtonHtml, onGitHubAuthChanged } = require('../GitHubConnectModal');
 const {
   GROUPS, prVerdict, rowsOf, groupRows, attentionCount, noticesOf, repoLabeller, verdictText, groupLabel,
-  conflictsPrompt, behindPrompt, reviewPrompt,
+  conflictsPrompt, behindPrompt, reviewPrompt, viaTicketLine,
 } = require('./sessionPrs');
 
 const POLL_MS = 30_000;
@@ -144,6 +144,8 @@ function fixPrompt({ pr, check, logs, dir = null }) {
   const branch = pr.headRef ? ` (branch \`${pr.headRef}\`)` : '';
   const lines = [`The CI check "${check.name}" failed on pull request #${pr.number}${branch} of ${pr.repo}.`];
   if (dir) lines.push(`The branch is checked out in \`${dir}\`.`);
+  const via = viaTicketLine(pr);
+  if (via) lines.push(via);
   lines.push('');
   if (logs) {
     const fence = logs.includes('```') ? '````' : '```';
@@ -391,6 +393,7 @@ function rowDetailHtml(row) {
   }
   lines.push(detailLine(t('chat.git.detail.branch'), branchDetailHtml(row)));
   if (row.createdHere) lines.push(`<div class="session-git-pills"><span class="session-git-pill accent">${escapeHtml(t('chat.git.createdHere'))}</span></div>`);
+  else if (row.viaTicket?.key) lines.push(`<div class="session-git-pills"><span class="session-git-pill accent">${escapeHtml(t('chat.git.viaTicket', { key: row.viaTicket.key }))}</span></div>`);
   return `<div class="session-git-row-detail">${lines.join('')}</div>`;
 }
 
@@ -564,8 +567,10 @@ function createGitTab(deps) {
     if (summary?.mode === 'session') {
       // A reader of branches and titles gets every one the session has.
       for (const ws of summary.workspaces) deps.onSummary?.(ws);
+      // Not a ticket's pull request: its branch and title name the ticket it
+      // came from, and suggesting more from them would follow other people's work.
       for (const entry of summary.createdPrs) {
-        if (entry.pullRequest) deps.onSummary?.({ isRepo: true, branch: entry.pullRequest.headRef || null, pr: entry });
+        if (entry.pullRequest && !entry.viaTicket) deps.onSummary?.({ isRepo: true, branch: entry.pullRequest.headRef || null, pr: entry });
       }
     } else {
       deps.onSummary?.(summary);

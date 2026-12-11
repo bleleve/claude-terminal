@@ -2372,6 +2372,7 @@
       "removedWorktree": "Removida",
       "createdPrs": "Pull requests abertas nesta sessão",
       "createdHere": "Aberta nesta sessão",
+      "viaTicket": "Via ticket {key}",
       "commitsCount": "{count} commit(s) desde {base}",
       "prConnect": "Conectar o GitHub",
       "prOnBase": "Nenhuma pull request na branch base.",

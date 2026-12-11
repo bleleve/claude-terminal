@@ -233,7 +233,8 @@ function matchField(row, field, cond) {
       if (cond.null === false) return !!row.dueDate;
       break;
     case 'id':
-      if (cond.in) return cond.in.includes(row.id);
+      // Linear takes identifiers there as well as ids (checked against the API).
+      if (cond.in) return cond.in.includes(row.id) || cond.in.includes(row.identifier);
       break;
     case 'labels':
       if (cond.some?.id?.in) return row.labelIds.some((id) => cond.some.id.in.includes(id));
@@ -327,6 +328,26 @@ function resolve(operationName, v) {
           parent: row.parent
             ? { ...parentNode(row), children: { nodes: childrenOf(issues.find((r) => r.identifier === row.parent)).map((c) => ({ state: { type: stateOf(c).type } })) } }
             : null,
+        },
+      };
+    }
+    case 'TicketPullRequests': {
+      // The attachments of each issue, filtered and ordered as asked:
+      // `url.contains` is the one attachment filter evaluated here.
+      const keep = (a) => {
+        for (const [field, cond] of Object.entries(v.attachments || {})) {
+          if (field !== 'url' || cond.contains === undefined) throw new UnknownFilter(`fixture does not evaluate attachment ${field}: ${JSON.stringify(cond)}`);
+          if (!a.url.includes(cond.contains)) return false;
+        }
+        return true;
+      };
+      const all = issues.filter((row) => matches(row, v.filter)).slice(0, v.first);
+      return {
+        issues: {
+          nodes: all.map((row) => ({
+            identifier: row.identifier,
+            attachments: { nodes: (row.attachments || []).filter(keep).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((a) => ({ url: a.url, metadata: a.metadata })) },
+          })),
         },
       };
     }

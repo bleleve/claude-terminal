@@ -417,3 +417,48 @@ describe('writing tickets', () => {
     await expect(service.addComment(conn.id, '#1', '   ')).rejects.toThrow('The comment is empty');
   });
 });
+
+describe('pullRequests', () => {
+  const withPullRequests = (pullRequests) => createIssueTrackerService({
+    storePath,
+    secrets,
+    fetch,
+    registry: { ...registry, get: (id) => (id === 'fake' ? { ...fake, createClient: (opts) => ({ ...fake.createClient(opts), pullRequests }) } : null) },
+  });
+
+  test('only a URL that reads as a pull request gets through, with a state from the known list', async () => {
+    const conn = await service.connect('fake', fixture.secret);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const raw = jest.fn(async () => [
+      { key: 'ENG-142', pullRequests: [
+        { url: ' https://github.com/acme/demo-app/pull/57/ ', state: 'open' },
+        { url: 'https://github.com/acme/demo-app/pull/58', state: 'approved' },
+        { url: 'https://github.com/acme/demo-app/issues/9', state: 'open' },
+        { url: 'javascript:alert(1)', state: 'open' },
+        null,
+      ] },
+      { key: '', pullRequests: [{ url: 'https://github.com/acme/demo-app/pull/1', state: 'open' }] },
+      { key: 'ENG-151' },
+    ]);
+    const rows = await withPullRequests(raw).pullRequests(conn.id, ['ENG-142', 'ENG-151', 42, '']);
+    expect(raw).toHaveBeenCalledWith(['ENG-142', 'ENG-151']);
+    expect(rows).toEqual([
+      { key: 'ENG-142', pullRequests: [
+        { host: 'github.com', owner: 'acme', repo: 'demo-app', number: 57, url: 'https://github.com/acme/demo-app/pull/57', state: 'open' },
+        { host: 'github.com', owner: 'acme', repo: 'demo-app', number: 58, url: 'https://github.com/acme/demo-app/pull/58', state: null },
+      ] },
+      { key: 'ENG-151', pullRequests: [] },
+    ]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('4 unusable entries'));
+    warn.mockRestore();
+  });
+
+  test('a tracker that cannot say, or no usable key, answers an empty list without asking', async () => {
+    const conn = await service.connect('fake', fixture.secret);
+    expect(await service.pullRequests(conn.id, ['#1'])).toEqual([]);
+    const raw = jest.fn(async () => [{ key: 'ENG-1', pullRequests: [] }]);
+    expect(await withPullRequests(raw).pullRequests(conn.id, [])).toEqual([]);
+    expect(await withPullRequests(raw).pullRequests(conn.id, null)).toEqual([]);
+    expect(raw).not.toHaveBeenCalled();
+  });
+});

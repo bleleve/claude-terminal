@@ -561,3 +561,46 @@ describe('a new ticket', () => {
     expect(issue.subIssues).toBeNull();
   });
 });
+
+describe('the pull requests of linked tickets', () => {
+  const pr = (n, status, updatedAt) => ({
+    url: `https://github.com/acme/demo-app/pull/${n}`,
+    metadata: status === undefined ? {} : { status },
+    updatedAt,
+  });
+
+  test('come back per ticket, newest first, with the state Linear recorded', async () => {
+    fixture.patch('ENG-142', { attachments: [
+      pr(41, 'merged', '2026-10-01T10:00:00.000Z'),
+      pr(57, 'inReview', '2026-10-08T10:00:00.000Z'),
+      { url: 'https://www.figma.com/file/abc/Tickets', metadata: {}, updatedAt: '2026-10-09T08:00:00.000Z' },
+      pr(60, undefined, '2026-10-07T10:00:00.000Z'),
+    ] });
+    fixture.patch('ENG-151', { attachments: [pr(62, 'draft', '2026-10-05T10:00:00.000Z')] });
+    const rows = await client().pullRequests(['eng-142', 'ENG-151', 'ENG-142']);
+    expect(rows.sort((a, b) => a.key.localeCompare(b.key))).toEqual([
+      { key: 'ENG-142', pullRequests: [
+        { url: 'https://github.com/acme/demo-app/pull/57', state: 'open' },
+        { url: 'https://github.com/acme/demo-app/pull/60', state: null },
+        { url: 'https://github.com/acme/demo-app/pull/41', state: 'merged' },
+      ] },
+      { key: 'ENG-151', pullRequests: [{ url: 'https://github.com/acme/demo-app/pull/62', state: 'draft' }] },
+    ]);
+  });
+
+  test('skip the tickets that are finished or no longer exist', async () => {
+    fixture.patch('ENG-117', { attachments: [pr(12, 'open', '2026-09-01T10:00:00.000Z')] });
+    fixture.patch('ENG-110', { attachments: [pr(13, 'open', '2026-09-01T10:00:00.000Z')] });
+    const rows = await client().pullRequests(['ENG-117', 'ENG-110', 'ENG-128', fixture.unknownKey]);
+    expect(rows).toEqual([{ key: 'ENG-128', pullRequests: [] }]);
+  });
+
+  test('ask nothing when no key is usable', async () => {
+    const fetch = jest.fn(fixture.fetch);
+    const c = linear.createClient({ secret: fixture.secret, fetch });
+    expect(await c.pullRequests([])).toEqual([]);
+    expect(await c.pullRequests(['not a key', null, 42])).toEqual([]);
+    expect(await c.pullRequests()).toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
