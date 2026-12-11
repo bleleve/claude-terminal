@@ -350,6 +350,8 @@ function normalizeJournalEntry(raw) {
     tabId: str(raw.tabId, 120) || null,
   };
   if (raw.held && typeof raw.held === 'object' && typeof raw.held.reason === 'string') entry.held = { reason: str(raw.held.reason, 40) };
+  // Who answered an outcome: the agent on the user's Confirm, or the user alone.
+  if (raw.by === 'confirm' || raw.by === 'user') entry.by = raw.by;
   return entry;
 }
 

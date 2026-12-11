@@ -159,7 +159,7 @@ test('what an agent does to this session from now on is said in the conversation
 test('a report handed on with the user\'s Confirm is said as what became of it, not as a plan to revise', async () => {
   mount();
   const next = storeWith();
-  A.journalAdd(next, { projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'report', event: 'unchanged', proposal: { decision: 'pilot' }, tabId: 'tab-7' }, Date.now() + 10);
+  A.journalAdd(next, { projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'report', event: 'unchanged', by: 'confirm', proposal: { decision: 'pilot' }, tabId: 'tab-7' }, Date.now() + 10);
   A.journalAdd(next, { projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'report', event: 'handled', proposal: { decision: 'ticket' }, tabId: 'tab-7' }, Date.now() + 20);
   autopilotState.set({ store: next });
   await frame();
@@ -167,6 +167,17 @@ test('a report handed on with the user\'s Confirm is said as what became of it, 
     'Navigator did this on your Confirm: Hand it to the pilot',
     'Navigator did this alone: New ticket and session',
   ]);
+});
+
+test('a question the user answered on the card is not said as the agent\'s doing, whatever the answer', async () => {
+  mount();
+  const next = storeWith();
+  const asked = { projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'question', tabId: 'tab-7' };
+  A.journalAdd(next, { ...asked, event: 'changed', by: 'user', proposal: { decision: 'answer', answers: { 'Which runner?': 'Jest' } } }, Date.now() + 10);
+  A.journalAdd(next, { ...asked, event: 'unchanged', by: 'user', proposal: { decision: 'answer', answers: { 'Which linter?': 'ESLint' } } }, Date.now() + 20);
+  autopilotState.set({ store: next });
+  await frame();
+  expect(notices).toEqual([]);
 });
 
 test("a click on the chip lists who watches and what they did for this session", () => {

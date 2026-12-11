@@ -31,8 +31,13 @@ const { autopilotState } = require('../../../state/autopilot.state');
 const { companionSvg } = require('../companion');
 const { suggestionHtml, handleSuggestionClick, agentLabel, proposalSummary } = require('./autopilotSuggestion');
 
-/** Events of the journal said in the conversation: the agent did something to this session. */
-const NOTICED = ['handled', 'unchanged', 'changed'];
+/**
+ * Whether a journal line is said in the conversation: the agent did something
+ * to this session, alone or on the user's Confirm. An outcome the user gave on
+ * the card themselves is not: their answer is already there, and the agent
+ * sent nothing.
+ */
+const noticed = (e) => e.event === 'handled' || ((e.event === 'unchanged' || e.event === 'changed') && e.by === 'confirm');
 
 const api = () => window.electron_api?.autopilot;
 
@@ -47,7 +52,7 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
   const crew = () => require('../../../services/AutopilotCrew');
   const terminals = () => require('../../../state/terminals.state');
   const mountedAt = Date.now();
-  const noticed = new Set();
+  const said = new Set();
   let destroyed = false;
   let lastDock = null;
   let lastChip = null;
@@ -181,8 +186,8 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
     if (!data?.tabId || !store) return;
     for (const e of A.journalFor(store, { tabId: data.tabId, limit: 10 }).reverse()) {
       const key = `${e.at}|${e.agentId}|${e.event}`;
-      if (e.at < mountedAt || noticed.has(key) || !NOTICED.includes(e.event)) continue;
-      noticed.add(key);
+      if (e.at < mountedAt || said.has(key) || !noticed(e)) continue;
+      said.add(key);
       const what = e.proposal ? proposalSummary({ proposal: e.proposal }) : '';
       onNotice(t(e.event === 'handled' ? 'autopilot.session.didAlone' : 'autopilot.session.didOnConfirm', { agent: agentLabel(e), what }));
     }
