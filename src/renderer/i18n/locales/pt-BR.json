@@ -5127,12 +5127,12 @@
       "branchesKept": "Branches mantidos (não mesclados aqui): {names}"
     },
     "mechanic": {
-      "conflicts": "Pedir a {session} que resolva os conflitos com {base}",
-      "ciFailed": "Pedir a {session} que corrija o check {check}",
-      "changesRequested": "Pedir a {session} que trate a revisão",
-      "behind": "Pedir a {session} que integre {base}",
+      "conflicts": "Pedir à sessão que resolva os conflitos com {base}",
+      "ciFailed": "Pedir à sessão que corrija o check “{check}”",
+      "changesRequested": "Pedir à sessão que trate a revisão",
+      "behind": "Pedir à sessão que integre {base}",
       "inherited": "{agent}: {checks} também falha em {base}, não cabe a esta branch corrigir",
-      "sent": "{agent} pôs {session} de volta ao trabalho",
+      "sent": "{agent} pôs “{session}” de volta ao trabalho",
       "notifyTitle": "#{number} precisa de correção: {verdict}",
       "remoteSwitch": "Acionar sessões remotas",
       "remoteSwitchTitle": "Ligado: um pull request que só uma sessão remota pode corrigir é entregue a essa sessão, pela aba que a conduz (proposto em ASK, enviado em AUTO). Desligado: você só é avisado, e nenhuma sessão é acionada."

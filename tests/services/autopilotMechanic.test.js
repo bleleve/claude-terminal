@@ -186,7 +186,9 @@ describe('the Mechanic', () => {
     const cards = require('../../src/renderer/services/dashboard/moves').buildCards(terminalsState.get().terminals, Board.overviewOf);
     document.body.innerHTML = RealBoard.boardHtml(cards);
     const box = document.querySelector('.move-col[data-column="you"] .move-autopilot .autopilot-suggestion');
-    expect(box.textContent.replace(/\s+/g, ' ')).toContain('Mechanic suggests: Ask Tab 1 to fix the failing check test');
+    expect(box.textContent.replace(/\s+/g, ' ')).toContain('Mechanic suggests: Ask the session to fix the failing check “test”');
+    // Never the tab's name inside the sentence: often the first words of a prompt.
+    expect(box.textContent).not.toContain('Tab 1');
     expect([...box.querySelectorAll('.autopilot-steps li')].map((li) => li.textContent)).toEqual(['#212 Change 212']);
   });
 

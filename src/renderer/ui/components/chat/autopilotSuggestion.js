@@ -40,7 +40,10 @@ function proposalSummary(p) {
   if (prop.decision === 'land') return t('autopilot.proposal.land', { topic: prop.topic || '' });
   if (prop.decision === 'finish') return t('autopilot.proposal.finish', { topic: prop.topic || '' });
   if (prop.decision === 'close-pilot') return t('autopilot.proposal.closePilot', { topic: prop.topic || '' });
-  if (prop.decision === 'send') return t(`autopilot.mechanic.${prop.code}`, { session: prop.session || '', check: prop.check || 'CI', base: prop.base || 'main' });
+  // The session is not named: a tab's name is often the first words of its
+  // first prompt, which read as part of the sentence. The card sits in that
+  // session or under its pull request, and the journal shows the tab beside it.
+  if (prop.decision === 'send') return t(`autopilot.mechanic.${prop.code}`, { check: prop.check || 'CI', base: prop.base || 'main' });
   if (prop.decision === 'revise') return t('autopilot.proposal.revise', { feedback: prop.feedback || '' });
   return '';
 }

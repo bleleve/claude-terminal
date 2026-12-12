@@ -5127,12 +5127,12 @@
       "branchesKept": "Ramas conservadas (no fusionadas aquí): {names}"
     },
     "mechanic": {
-      "conflicts": "Pedir a {session} que resuelva los conflictos con {base}",
-      "ciFailed": "Pedir a {session} que arregle el check {check}",
-      "changesRequested": "Pedir a {session} que atienda la revisión",
-      "behind": "Pedir a {session} que integre {base}",
+      "conflicts": "Pedir a la sesión que resuelva los conflictos con {base}",
+      "ciFailed": "Pedir a la sesión que arregle el check «{check}»",
+      "changesRequested": "Pedir a la sesión que atienda la revisión",
+      "behind": "Pedir a la sesión que integre {base}",
       "inherited": "{agent}: {checks} también falla en {base}, no le toca a esta rama arreglarlo",
-      "sent": "{agent} volvió a poner a trabajar a {session}",
+      "sent": "{agent} volvió a poner a trabajar a «{session}»",
       "notifyTitle": "#{number} necesita un arreglo: {verdict}",
       "remoteSwitch": "Reactivar las sesiones remotas",
       "remoteSwitchTitle": "Activado: un pull request que solo una sesión remota puede arreglar se le encarga a esa sesión, a través de la pestaña que la dirige (propuesto en ASK, enviado en AUTO). Desactivado: solo recibes un aviso, y no se reactiva ninguna sesión."

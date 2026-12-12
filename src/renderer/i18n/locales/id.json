@@ -5127,12 +5127,12 @@
       "branchesKept": "Branch dipertahankan (belum di-merge di sini): {names}"
     },
     "mechanic": {
-      "conflicts": "Minta {session} menyelesaikan konflik dengan {base}",
-      "ciFailed": "Minta {session} memperbaiki check {check}",
-      "changesRequested": "Minta {session} menindaklanjuti review",
-      "behind": "Minta {session} memasukkan {base}",
+      "conflicts": "Minta sesi menyelesaikan konflik dengan {base}",
+      "ciFailed": "Minta sesi memperbaiki check “{check}”",
+      "changesRequested": "Minta sesi menindaklanjuti review",
+      "behind": "Minta sesi memasukkan {base}",
       "inherited": "{agent}: {checks} juga gagal di {base}, bukan tugas branch ini untuk memperbaikinya",
-      "sent": "{agent} meminta {session} bekerja lagi",
+      "sent": "{agent} meminta “{session}” bekerja lagi",
       "notifyTitle": "#{number} perlu diperbaiki: {verdict}",
       "remoteSwitch": "Ingatkan sesi jarak jauh",
       "remoteSwitchTitle": "Aktif: pull request yang hanya bisa diperbaiki oleh sesi jarak jauh diserahkan ke sesi itu, lewat tab yang mengendalikannya (diusulkan dalam ASK, dikirim dalam AUTO). Nonaktif: Anda hanya diberi tahu, dan tidak ada sesi yang diingatkan."
