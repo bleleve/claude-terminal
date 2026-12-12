@@ -157,7 +157,7 @@ test("the crew's proposals about this session sit above the composer, with Confi
   autopilotState.set({ proposals: { k1: { requestId: 'k1', kind: 'pr', template: 'mechanic', agentId: 'mechanic', status: 'ready', projectId: 'p1', proposal: { decision: 'send', code: 'conflicts', session: 'ENG-12', base: 'main', pr: { number: 212 } }, plan: { tabId: 7 } } } });
   await frame();
   expect(dock.hidden).toBe(false);
-  expect(dock.textContent).toContain('Ask ENG-12 to resolve the conflicts with main');
+  expect(dock.textContent).toContain('Ask the session to resolve the conflicts with main');
   dock.querySelector('.autopilot-confirm').click();
   expect(Crew.confirm).toHaveBeenCalledWith('k1');
 });
@@ -177,7 +177,7 @@ test('what an agent does to this session from now on is said in the conversation
   await frame();
   autopilotState.set({ store: { ...next } });
   await frame();
-  expect(notices).toEqual(['Mechanic did this alone: Ask ENG-12 to fix the failing check test']);
+  expect(notices).toEqual(['Mechanic did this alone: Ask the session to fix the failing check “test”']);
 });
 
 test('a report handed on with the user\'s Confirm is said as what became of it, not as a plan to revise', async () => {

@@ -5127,12 +5127,12 @@
       "branchesKept": "Branches gardées (pas mergées ici) : {names}"
     },
     "mechanic": {
-      "conflicts": "Demander à {session} de résoudre les conflits avec {base}",
-      "ciFailed": "Demander à {session} de corriger le check {check}",
-      "changesRequested": "Demander à {session} de traiter la review",
-      "behind": "Demander à {session} d’intégrer {base}",
+      "conflicts": "Demander à la session de résoudre les conflits avec {base}",
+      "ciFailed": "Demander à la session de corriger le check « {check} »",
+      "changesRequested": "Demander à la session de traiter la review",
+      "behind": "Demander à la session d’intégrer {base}",
       "inherited": "{agent} : {checks} échoue aussi sur {base}, ce n’est pas à cette branche de le corriger",
-      "sent": "{agent} a relancé {session}",
+      "sent": "{agent} a relancé « {session} »",
       "notifyTitle": "#{number} à corriger : {verdict}",
       "remoteSwitch": "Relancer les sessions distantes",
       "remoteSwitchTitle": "Allumé : une PR que seule une session distante peut corriger lui est confiée, via l’onglet qui la pilote (proposé en ASK, envoyé en AUTO). Éteint : tu es seulement notifié, et aucune session n’est relancée."

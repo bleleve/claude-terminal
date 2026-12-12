@@ -5127,12 +5127,12 @@
       "branchesKept": "保留的分支（此处未合并）：{names}"
     },
     "mechanic": {
-      "conflicts": "让 {session} 解决与 {base} 的冲突",
-      "ciFailed": "让 {session} 修复失败的检查 {check}",
-      "changesRequested": "让 {session} 处理评审意见",
-      "behind": "让 {session} 合入 {base}",
+      "conflicts": "让该会话解决与 {base} 的冲突",
+      "ciFailed": "让该会话修复失败的检查“{check}”",
+      "changesRequested": "让该会话处理评审意见",
+      "behind": "让该会话合入 {base}",
       "inherited": "{agent}：{checks} 在 {base} 上也失败，不该由此分支修复",
-      "sent": "{agent} 已让 {session} 继续工作",
+      "sent": "{agent} 已让“{session}”继续工作",
       "notifyTitle": "#{number} 需要修复：{verdict}",
       "remoteSwitch": "提醒远程会话",
       "remoteSwitchTitle": "开启：只有远程会话能修复的拉取请求，会通过驱动该会话的标签页交给它（ASK 下提议，AUTO 下直接发送）。关闭：只通知你，不提醒任何会话。"

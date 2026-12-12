@@ -35,7 +35,7 @@ function when(at, now = Date.now()) {
 function whatText(e) {
   if (e.event === 'waiting') {
     const code = e.proposal?.code;
-    const act = code ? t(`autopilot.mechanic.${code}`, { session: e.proposal?.session || '', check: e.proposal?.check || 'CI', base: e.proposal?.base || 'main' }) : '';
+    const act = code ? t(`autopilot.mechanic.${code}`, { check: e.proposal?.check || 'CI', base: e.proposal?.base || 'main' }) : '';
     return act ? `${act} · ${t('autopilot.journal.waitsForRest')}` : t('autopilot.journal.waitsForRest');
   }
   // Told the user instead of asking a session: the subject line says which pull request.

@@ -5127,12 +5127,12 @@
       "branchesKept": "Branches kept (not merged here): {names}"
     },
     "mechanic": {
-      "conflicts": "Ask {session} to resolve the conflicts with {base}",
-      "ciFailed": "Ask {session} to fix the failing check {check}",
-      "changesRequested": "Ask {session} to address the review",
-      "behind": "Ask {session} to bring {base} in",
+      "conflicts": "Ask the session to resolve the conflicts with {base}",
+      "ciFailed": "Ask the session to fix the failing check “{check}”",
+      "changesRequested": "Ask the session to address the review",
+      "behind": "Ask the session to bring {base} in",
       "inherited": "{agent}: {checks} fails on {base} too, not this branch’s to fix",
-      "sent": "{agent} sent {session} back to work",
+      "sent": "{agent} sent “{session}” back to work",
       "notifyTitle": "#{number} needs a fix: {verdict}",
       "remoteSwitch": "Nudge remote sessions",
       "remoteSwitchTitle": "On: a pull request only a remote session can fix goes to that session, through the tab that drives it (proposed in ASK, sent in AUTO). Off: you are only notified, and no session is nudged."
