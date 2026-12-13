@@ -5105,6 +5105,7 @@
       "keptDirs": "Gardés : {dirs}",
       "sessionNames": "Sessions : {names}",
       "pickSessions": "Sessions à fermer (décoche celles à garder ouvertes) :",
+      "openUnread": "Résultat non lu : ouvrir la session",
       "leftOpen": "Sessions laissées ouvertes : {names}",
       "cleanup": "Leurs processus, stacks Docker et branches mergées partent aussi",
       "pilotWhyTickets": "Ses tickets sont tous faits",

@@ -162,6 +162,22 @@ test("the crew's proposals about this session sit above the composer, with Confi
   expect(Crew.confirm).toHaveBeenCalledWith('k1');
 });
 
+test("on the pilot, the Ground crew's unread session is a link until it is read", async () => {
+  const terminals = new Map([[7, { project, mode: 'chat', name: 'Checkout plan', tabId: 'tab-7' }], [8, { project, mode: 'chat', name: 'ENG-13', unseenResultAt: 1000 }]]);
+  terminalsState.set({ terminals, activeTerminal: 7 });
+  mount();
+  const dock = document.querySelector('.dock');
+  autopilotState.set({ proposals: { f1: { requestId: 'f1', kind: 'landed', template: 'ground-crew', agentId: 'ground-crew', status: 'ready', projectId: 'p1', proposal: { decision: 'finish', topic: 'Checkout', sessions: ['ENG-13'] }, plan: { tabId: 7, topicId: 'tp1', sessions: [{ tabId: 8, name: 'ENG-13' }] } } } });
+  await frame();
+  expect(dock.querySelector('.autopilot-session-link').textContent).toBe('ENG-13');
+
+  // Read: a change of the tabs alone, and the dock follows it.
+  terminalsState.set({ terminals: new Map([...terminals].map(([id, td]) => [id, { ...td, unseenResultAt: null }])) });
+  await frame();
+  expect(dock.querySelector('.autopilot-session-link')).toBeNull();
+  expect(dock.textContent).toContain('Sessions: ENG-13');
+});
+
 test('what an agent does to this session from now on is said in the conversation, once', async () => {
   const store = storeWith();
   A.journalAdd(store, { projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'handled', proposal: { decision: 'send', code: 'ciFailed', session: 'ENG-12', check: 'test' }, tabId: 'tab-7' }, Date.now() - 60000);
