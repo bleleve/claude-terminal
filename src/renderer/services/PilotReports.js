@@ -233,6 +233,13 @@ function deliver({ tabId, report } = {}) {
   // The session gave its pilot the word it owed: the Navigator no longer
   // reads its rest as a stall (services/PilotStalls.js).
   if (straight && child) require('./PilotStalls').answered(found.id);
+  // Its pilot has what it did in this turn: a result left unread when it
+  // rests does not hold its closing for the user (AutopilotCrew). Its next
+  // turn drops the mark, like doneReportAt.
+  if ((entry.kind === 'done' || entry.kind === 'ready') && child) {
+    updateTerminal(found.id, { reportedAt: entry.at });
+    save();
+  }
   if (straight && child && target?.tabId) {
     const held = waitsOnUser(target);
     const res = held ? null : TM().sendToTab(target.tabId, messageFor(entry), { background: true });

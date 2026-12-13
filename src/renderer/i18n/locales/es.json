@@ -5265,6 +5265,7 @@
       },
       "revise": "Revisar el plan: {feedback}",
       "relay": "Avisar al piloto de quién se detuvo sin informar: {sessions}",
+      "result": "Pasar al piloto lo que “{session}” dejó sin leer: {line}",
       "land": "Aterrizar {topic}",
       "finish": "Cerrar las sesiones terminadas de {topic}",
       "closePilot": "Cerrar la piloto de {topic}"
@@ -5844,6 +5845,7 @@
       "report": "Trabajo encontrado",
       "pr": "Segunda PR rechazada",
       "stalled": "Detenida",
+      "result": "Resultado sin leer",
       "pilot": "Piloto",
       "session": "Sesión",
       "to": "Para",

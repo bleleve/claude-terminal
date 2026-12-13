@@ -5265,6 +5265,7 @@
       },
       "revise": "Revisi rencana: {feedback}",
       "relay": "Beri tahu pilot siapa yang berhenti tanpa melapor: {sessions}",
+      "result": "Teruskan ke pilot apa yang ditinggalkan “{session}” tanpa dibaca: {line}",
       "land": "Daratkan {topic}",
       "finish": "Tutup sesi {topic} yang sudah selesai",
       "closePilot": "Tutup pilot {topic}"
@@ -5844,6 +5845,7 @@
       "report": "Pekerjaan ditemukan",
       "pr": "PR kedua ditolak",
       "stalled": "Terhenti",
+      "result": "Hasil belum dibaca",
       "pilot": "Pilot",
       "session": "Sesi",
       "to": "Ke",

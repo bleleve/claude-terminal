@@ -447,6 +447,28 @@ describe('learning from corrections', () => {
     expect((await service.suggestLessons({ projectId: 'p1', agentId: 'ground-crew' })).success).toBe(false);
   });
 
+  test('an unread result is read by the topic\'s Navigator: one call, no transcript, no project folder, its answer made safe', async () => {
+    service.destroy();
+    service = makeService({ answer: { important: true, line: '  The migration is left for after the release.  ' } });
+    chat.runSinglePrompt.mockClear();
+    const res = await service.triageResult({ projectId: 'p1', agentId: 'navigator', session: 'ENG-12 Review', text: 'Done. The migration is left for after the release.' });
+    expect(res).toEqual({ success: true, important: true, line: 'The migration is left for after the release.' });
+    const call = chat.runSinglePrompt.mock.calls[0][0];
+    expect(call.cwd).toBe(dir);
+    expect(call.prompt).toContain('Session: ENG-12 Review');
+    expect(call.prompt).toContain('Done. The migration is left for after the release.');
+    expect(call.outputFormat.schema).toBe(A.TRIAGE_SCHEMA);
+    expect(call.model).toBe(A.AGENT_DEFAULT_MODEL);
+    expect(call.disallowedTools).toEqual(expect.arrayContaining(['Bash', 'Edit', 'Write']));
+    // Not for an agent that does not watch topics, nor with nothing to read.
+    expect((await service.triageResult({ projectId: 'p1', agentId: 'ground-crew', text: 'x' })).success).toBe(false);
+    expect((await service.triageResult({ projectId: 'p1', agentId: 'navigator', text: '  ' })).success).toBe(false);
+    // An important answer without its line is no reading.
+    service.destroy();
+    service = makeService({ answer: { important: true, line: '' } });
+    expect((await service.triageResult({ projectId: 'p1', agentId: 'navigator', text: 'Done.' })).success).toBe(false);
+  });
+
   test('a rule kept from a suggestion carries its words and its handoff', () => {
     const { lesson } = service.addLesson({ agentId: 'navigator', text: 'Leave mockups to me', words: 'Mockup, screenshot*', handoff: true });
     expect(lesson).toMatchObject({ text: 'Leave mockups to me', words: ['mockup', 'screenshot*'], handoff: true });
