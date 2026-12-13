@@ -288,3 +288,70 @@ describe('a question for the user, sent through the pilot', () => {
     expect(res.hookSpecificOutput.permissionDecision).toBe('deny');
   });
 });
+
+describe('a part reported ready', () => {
+  const REPORT_TOOL = 'mcp__claude-terminal__pilot_report';
+  const ACTION_TOOL = 'mcp__claude-terminal__request_user_action';
+  const READY = { title: 'PR 87 ready: approve this head', details: 'Not merged, as the brief says.', ready: true, prs: ['https://github.com/acme/web/pull/87'], proof: 'head 4f1c2a9, 15 checks green' };
+  const ACTION = { title: 'Approve PR 87 on GitHub at head 4f1c2a9', instructions: 'Open the PR, then Approve.' };
+  const ASK = { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Approve PR 87?', options: [{ label: 'Yes (Recommended)' }] }] } };
+  const askHook = (hooks) => hooks.PreToolUse.find((m) => m.matcher === ASK_MATCHER).hooks[0];
+
+  afterEach(() => jest.restoreAllMocks());
+
+  test('waits on the pilot: asking the user for its next step is refused, by action or by question, until a message reaches it', async () => {
+    // The session reported its pull request ready, then asked the user to
+    // approve it in its own tab while the pilot asked the same in its tab.
+    const t0 = 1_800_000_000_000;
+    const now = jest.spyOn(Date, 'now').mockReturnValue(t0);
+    const { hooks, pre, guard } = setup();
+    // Nothing reported yet: the session asks the user as it always did.
+    expect(await pre(ACTION_TOOL, ACTION)).toEqual({});
+
+    await pre(REPORT_TOOL, READY);
+    expect(guard.waitsOnPilot('t-12')).toBe(true);
+    now.mockReturnValue(t0 + 3 * 60_000);
+    const res = await pre(ACTION_TOOL, ACTION);
+    expect(res.hookSpecificOutput.permissionDecision).toBe('deny');
+    const reason = res.hookSpecificOutput.permissionDecisionReason;
+    expect(reason).toContain(`you told your pilot (Checkout plan) 3 min ago that your part is ready: "${READY.title}"`);
+    expect(reason).toContain('the pilot asks the user for it and sends you a message');
+    expect(reason).toContain('end your turn and wait for the pilot\'s message');
+    expect((await askHook(hooks)(ASK)).hookSpecificOutput.permissionDecisionReason).toBe(reason);
+
+    guard.messageReached('t-12');
+    expect(guard.waitsOnPilot('t-12')).toBe(false);
+    expect(await pre(ACTION_TOOL, ACTION)).toEqual({});
+    expect(await askHook(hooks)(ASK)).toEqual({});
+  });
+
+  test('a question sent up holds the session\'s actions as well', async () => {
+    const { pre } = setup();
+    await pre(REPORT_TOOL, { title: 'Ship the export change first?', details: 'Recommended: export first.', question: true });
+    const res = await pre(ACTION_TOOL, ACTION);
+    expect(res.hookSpecificOutput.permissionDecisionReason).toContain('you sent the user a question through your pilot (Checkout plan)');
+  });
+
+  test('an action asked with nothing pending costs the renderer no question', async () => {
+    const { pre, askChild } = setup();
+    expect(await pre(ACTION_TOOL, ACTION)).toEqual({});
+    expect(askChild).not.toHaveBeenCalled();
+  });
+
+  test('a pilot that left will take no next step: the session asks for itself', async () => {
+    const { pre, guard, askChild } = setup();
+    await pre(REPORT_TOOL, READY);
+    askChild.mockResolvedValueOnce(null);
+    expect(await pre(ACTION_TOOL, ACTION)).toEqual({});
+    expect(guard.waitsOnPilot('t-12')).toBe(false);
+  });
+
+  test('the tool tells the session the pilot asks the user, not it', async () => {
+    const { pre } = setup();
+    const res = await pre(REPORT_TOOL, READY);
+    const reply = await pilotTool.handle('pilot_report', res.hookSpecificOutput.updatedInput);
+    expect(reply.content[0].text).toContain('asks the user for what it needs (a review, an approval)');
+    expect(reply.content[0].text).toContain('do not ask the user for it yourself');
+    expect(pilotTool.tools[0].description).toContain('the pilot asks the user for what comes next (a review, an approval) and answers with a message, so do not ask the user for it yourself');
+  });
+});
