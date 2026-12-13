@@ -5126,6 +5126,12 @@
       "branches": "已删除的分支：{count}",
       "branchesKept": "保留的分支（此处未合并）：{names}"
     },
+    "stall": {
+      "quoted": "“{name}”",
+      "since": "自 {time} 起主题中没有任何进展",
+      "lastWords": "{session} 的最后一条消息：{words}",
+      "sent": "{agent} 已告知领航会话谁停下了：{sessions}"
+    },
     "mechanic": {
       "conflicts": "让该会话解决与 {base} 的冲突",
       "ciFailed": "让该会话修复失败的检查“{check}”",
@@ -5221,12 +5227,13 @@
       "plan": "计划",
       "report": "汇报",
       "landed": "已完成的主题",
-      "pr": "拉取请求"
+      "pr": "拉取请求",
+      "stalled": "停滞的会话"
     },
     "template": {
       "navigator": {
         "name": "领航员",
-        "description": "沿着你设定的方向：像你一样回答会话的问题、计划和汇报，由你确认。"
+        "description": "沿着你设定的方向：像你一样回答会话的问题、计划和汇报，由你确认；领航会话交代了工作的会话未汇报就停下时，告知领航会话。"
       },
       "ground-crew": {
         "name": "地勤",
@@ -5256,6 +5263,7 @@
         "ignore": "忽略"
       },
       "revise": "修改计划：{feedback}",
+      "relay": "告知领航会话谁未汇报就停下了：{sessions}",
       "land": "让 {topic} 落地",
       "finish": "关闭 {topic} 中已完成的会话",
       "closePilot": "关闭 {topic} 的领航会话"
@@ -5827,11 +5835,14 @@
     "toastPr": "{session} 试图创建第二个拉取请求：已转给领航会话",
     "toastDone": "{session} 已落地：{pilot} 接手下一步",
     "toastQuestion": "{session} 有个问题要问你：由 {pilot} 来问",
+    "toastReady": "{session} 已就绪：由 {pilot} 接手",
     "relayed": {
       "done": "已上线",
+      "ready": "已就绪",
       "question": "问题",
       "report": "发现的工作",
       "pr": "第二个 PR 被拒绝",
+      "stalled": "已停下",
       "pilot": "领航会话",
       "session": "会话",
       "to": "发给",
@@ -5847,11 +5858,13 @@
     "fromPr": "尝试了第二个拉取请求，已拒绝",
     "fromDone": "已完成",
     "fromQuestion": "向你提问",
+    "fromReady": "已就绪，等待领航会话",
     "more": "显示更多",
     "less": "收起",
     "headPr": "{session} 试图创建第二个拉取请求，已拒绝。领航会话要怎么处理？",
     "headDone": "{session} 报告其工作已落地。领航会话接下来该做什么？",
     "headQuestion": "{session} 在等你的决定。这里的 Claude 会问你，再把你的回答转给它",
+    "headReady": "{session} 报告其部分已就绪但尚未落地，正在等待领航会话。领航会话接下来该做什么？",
     "branch": "其改动可能在 {branch} 上",
     "held": "尚未发给 Claude：它要先等你回复",
     "heldGroup": "{count} 条汇报在等你先回复 Claude",

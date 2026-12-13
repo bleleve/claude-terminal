@@ -48,7 +48,7 @@ blocked on.
 
 | Agent | Job | How |
 |---|---|---|
-| **Navigator** | Answers a session's questions and plans the way the user would | A one-off Claude call, read-only (stage A) |
+| **Navigator** | Answers a session's questions and plans the way the user would; tells a pilot when a session it gave work to stopped without reporting | A one-off Claude call, read-only (stage A); the stall is a rule, no model |
 | **Mechanic** | Keeps a session's pull requests flying: red CI (once per head commit, after checking main is not red too), branch behind main, conflicts, changes requested | A rule: the prompts the session's Git tab already drafts, sent to the session; an inherited failure is told from the branch's own by reading the base's checks, not by a model |
 | **Ground crew** | Clears the runway after landing: a topic's sessions close once their tickets are all done (with no ticket, once their pull requests are merged), or once they report their work done to their pilot, their worktrees removed. It moves a ticket only on your Confirm | A rule, no model |
 
@@ -228,6 +228,43 @@ for the Mechanic), at most once a minute each, whatever screen is open. What
 the crew settled is remembered here as well as in main, so a prompt is
 never sent twice while main's answer is on its way.
 
+## A topic that stalls
+
+Seen on 2026-12-12: a pilot briefed a session ("open the pull request, get CI
+green, do not merge"), ended its turn on "I will check its pull request when
+it reports", and rested. The session got CI green, loaded `pilot_report`,
+found no case that fit (`done` meant merged), ended its turn on a summary the
+pilot never reads, and rested too. For eight hours nothing ran and nothing
+waited on the user, until they asked the pilot where it was.
+
+Two answers:
+
+- **`pilot_report` has a `ready` case**: the session's part is ready but has
+  not landed and waits on the pilot (a pull request open and green that its
+  brief leaves for the pilot to review or merge, or one waiting on a
+  reviewer). It goes straight to the pilot like `done`, without marking the
+  session finished for the Ground crew. The ticket brief says when to use it.
+- **The Navigator tells the pilot** (`services/PilotStalls.js`, run by the
+  crew's pass), by a rule and no model. A session **owes its pilot a word**
+  from the moment the pilot gives it work (its brief, a `tab_send` framed as
+  the pilot's, a ticket session launched in a topic with a pilot) until it
+  reports done, ready or a question; a message the user types into it makes
+  it the user's. A topic is **stalled** on such a session when a turn of it
+  ended since, no agent's `tab_wait` saw it come to rest, and both it and the
+  pilot rest with nothing to wake them (no prompt open, no background task,
+  no dated wait, no scheduled job, no hold) for two minutes. The Navigator
+  then proposes to tell the pilot, on the topic's card on the board and above
+  the composer of the pilot and of the session; in AUTO it does, within the
+  hourly cap. The pilot gets one message for every session it waits on: who
+  stopped, how long ago, its last message (read from its transcript, cut at
+  800 characters), and one line on what to do. Telling the pilot counts as
+  the session's word, and each state (the sessions and when each came to
+  rest) is told once.
+
+Topics only: a session outside a topic has no one to tell but the user,
+and telling "waiting on something that will never come" from "done" there
+would take a model reading every turn's end.
+
 ## How it runs
 
 ```
@@ -270,7 +307,7 @@ ChatService._handlePermission ──▶ AutopilotService (main)
 unreadable file latches saving off for the session. `lessons` is keyed like
 `stats`, with `*` for every project; `log` keeps a week of answers given
 alone, which is what the strip's day and the hourly cap count; `seen` keeps
-for a month the states the crew settled; `corrections` keeps for a month the
+for a month the states the crew settled (the Navigator's stalls among them); `corrections` keeps for a month the
 questions answered otherwise than proposed, and `learntAt` when the agent
 last read them, keyed like `stats`.
 

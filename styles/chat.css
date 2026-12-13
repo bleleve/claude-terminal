@@ -516,6 +516,11 @@ mark.chat-search-hit.current {
   --relayed-color: var(--warning);
 }
 
+/* A session that stopped without reporting, told by the Navigator. */
+.chat-relayed-report[data-kind="stalled"] {
+  --relayed-color: var(--warning);
+}
+
 .chat-relayed-report[data-kind="message"],
 .chat-relayed-report[data-kind="sent"] {
   --relayed-color: var(--info);
@@ -650,7 +655,8 @@ mark.chat-search-hit.current {
   font-weight: 600;
 }
 
-.chat-relayed-tally[data-kind="question"] {
+.chat-relayed-tally[data-kind="question"],
+.chat-relayed-tally[data-kind="stalled"] {
   color: var(--warning);
 }
 
@@ -7676,6 +7682,11 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 
 .pilot-report[data-kind="question"] {
   --report-color: var(--info);
+}
+
+/* Ready, not landed: it waits on the pilot. */
+.pilot-report[data-kind="ready"] {
+  --report-color: var(--accent);
 }
 
 /* The held reports on one line: they wait on the pilot's open prompt, which

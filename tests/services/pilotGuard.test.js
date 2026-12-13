@@ -52,6 +52,19 @@ describe('pilot_report', () => {
     expect(reply.content[0].text).toContain('Sent to the pilot session "Checkout plan"');
   });
 
+  test('with ready: filed as ready, links and proof apart; the tool tells the session to end its turn and wait', async () => {
+    // A part ready but not landed, that waits on the pilot: "done" meant
+    // merged, so a session told not to merge had nothing to report with.
+    const { pre, emitted } = setup();
+    const res = await pre('mcp__claude-terminal__pilot_report', { title: 'PR 87 is ready', details: 'Not merged, as the brief says.', ready: true, prs: ['https://github.com/acme/web/pull/87'], proof: 'head 4f1c2a9, 15 checks green' });
+    expect(emitted).toEqual([{ tabId: 't-12', report: { kind: 'ready', title: 'PR 87 is ready', details: 'Not merged, as the brief says.', prs: ['https://github.com/acme/web/pull/87'], proof: 'head 4f1c2a9, 15 checks green' } }]);
+    const reply = await pilotTool.handle('pilot_report', res.hookSpecificOutput.updatedInput);
+    expect(reply.isError).toBeUndefined();
+    expect(reply.content[0].text).toContain('end your turn and wait');
+    expect(pilotTool.tools[0].inputSchema.properties.ready.type).toBe('boolean');
+    expect(pilotTool.tools[0].description).toContain('With ready: true');
+  });
+
   test('with done: its pull requests and proof line go along, apart from its details', async () => {
     const { pre, emitted } = setup();
     await pre('mcp__claude-terminal__pilot_report', { title: 'B45 deployed', details: 'Unblocks B15.', done: true, prs: ['https://github.com/acme/web/pull/41', '', 7], proof: 'merge 1a2b3c4, deploy run 1234 green' });

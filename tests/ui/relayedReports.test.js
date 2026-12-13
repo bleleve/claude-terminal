@@ -161,6 +161,17 @@ describe('relayedReports', () => {
     expect([...rows].every((r) => !r.open)).toBe(true);
   });
 
+  test('a session that stopped and one that is ready are counted too: a relay of three stalls is not an empty line', () => {
+    const report = (kind, from) => formatReport({ kind, from, lines: ['x'] });
+    const host = document.createElement('div');
+    host.innerHTML = relayedHtml(parseRelayed([report('stalled', 'ENG-31'), report('ready', 'ENG-32'), report('stalled', 'ENG-33'), report('done', 'ENG-34')].join('\n\n')), { ...deps, t: (key, p) => (p ? `${key}:${p.count}` : key) });
+    expect([...host.querySelectorAll('.chat-relayed-group > summary .chat-relayed-tally')].map((el) => [el.dataset.kind, el.textContent])).toEqual([
+      ['stalled', 'pilotReports.relayed.stalled 2'],
+      ['ready', 'pilotReports.relayed.ready 1'],
+      ['done', 'pilotReports.relayed.done 1'],
+    ]);
+  });
+
   test('from several sessions, the line names none and each report keeps its sender', () => {
     const reports = ['ENG-12', 'ENG-13', 'ENG-12'].map((from, i) => ({ kind: 'done', from, title: `T${i}`, body: 'x' }));
     const host = document.createElement('div');

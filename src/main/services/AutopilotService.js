@@ -499,9 +499,17 @@ class AutopilotService {
 
   // ── The crew (renderer side) ───────────────────────────────────────────────
 
-  _crewAgent(projectId, agentId) {
+  /**
+   * The agent a renderer report comes from, if it may send one about `kind`.
+   * The Ground crew and the Mechanic are crew agents whole; the Navigator
+   * takes one crew kind (a topic that stalled), so its reports must say they
+   * are about that: its answers to prompts never come from the renderer.
+   */
+  _crewAgent(projectId, agentId, kind = null) {
     const agent = projectId && A.agentIn(this.store, projectId, agentId);
-    return agent && agent.kinds.some((k) => A.CREW_KINDS.includes(k)) ? agent : null;
+    if (!agent || !agent.kinds.some((k) => A.CREW_KINDS.includes(k))) return null;
+    if (kind) return A.CREW_KINDS.includes(kind) && agent.kinds.includes(kind) ? agent : null;
+    return A.isRule(agent) ? agent : null;
   }
 
   /**
@@ -512,7 +520,7 @@ class AutopilotService {
    */
   crewRecord({ projectId, agentId, outcome, key = null, seenKeys = [], entry = null }) {
     if (!['proposed', 'unchanged', 'changed', 'rejected'].includes(outcome)) return { success: false, error: 'Unknown outcome' };
-    const agent = this._crewAgent(projectId, agentId);
+    const agent = this._crewAgent(projectId, agentId, entry?.kind || null);
     if (!agent) return { success: false, error: 'No crew agent here' };
     A.recordStat(this.store.stats, A.statsKey(projectId, agentId), outcome);
     if (outcome !== 'proposed') for (const k of [key, ...(Array.isArray(seenKeys) ? seenKeys : [])]) if (k) A.markSeen(this.store, k);
@@ -541,7 +549,7 @@ class AutopilotService {
    * work to rest): only a journal line, so the user can tell it is on it.
    */
   crewWaiting({ projectId, agentId, entry = null }) {
-    const agent = this._crewAgent(projectId, agentId);
+    const agent = this._crewAgent(projectId, agentId, entry?.kind || null);
     if (!agent) return { success: false, error: 'No crew agent here' };
     this._crewJournal(agent, projectId, 'waiting', entry);
     this._changed();
@@ -554,7 +562,7 @@ class AutopilotService {
    * Not a proposal: neither the stats nor the hourly cap count it.
    */
   crewNotified({ projectId, agentId, key = null, entry = null }) {
-    const agent = this._crewAgent(projectId, agentId);
+    const agent = this._crewAgent(projectId, agentId, entry?.kind || null);
     if (!agent) return { success: false, error: 'No crew agent here' };
     if (key) A.markSeen(this.store, key);
     this._crewJournal(agent, projectId, 'notified', entry);
@@ -564,7 +572,7 @@ class AutopilotService {
 
   /** Something the crew did alone, in AUTO: the day's log and the hourly cap count it. */
   crewHandled({ projectId, agentId, kind, proposal = null, key = null, seenKeys = [], entry = null }) {
-    const agent = this._crewAgent(projectId, agentId);
+    const agent = this._crewAgent(projectId, agentId, kind || null);
     if (!agent || !A.CREW_KINDS.includes(kind)) return { success: false, error: 'No crew agent here' };
     A.logHandled(this.store, { projectId, agentId, template: agent.template, agentName: agent.name || null, kind, proposal });
     for (const k of [key, ...(Array.isArray(seenKeys) ? seenKeys : [])]) if (k) A.markSeen(this.store, k);

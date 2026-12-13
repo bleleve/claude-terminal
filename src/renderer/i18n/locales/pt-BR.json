@@ -5126,6 +5126,12 @@
       "branches": "Branches apagados: {count}",
       "branchesKept": "Branches mantidos (não mesclados aqui): {names}"
     },
+    "stall": {
+      "quoted": "“{name}”",
+      "since": "Nada se move no tópico desde {time}",
+      "lastWords": "Última mensagem de {session}: {words}",
+      "sent": "{agent} avisou o piloto de quem parou: {sessions}"
+    },
     "mechanic": {
       "conflicts": "Pedir à sessão que resolva os conflitos com {base}",
       "ciFailed": "Pedir à sessão que corrija o check “{check}”",
@@ -5221,12 +5227,13 @@
       "plan": "Planos",
       "report": "Relatos",
       "landed": "Tópicos concluídos",
-      "pr": "Pull requests"
+      "pr": "Pull requests",
+      "stalled": "Sessões paradas"
     },
     "template": {
       "navigator": {
         "name": "Navegador",
-        "description": "Mantém o rumo que você definiu: responde perguntas, planos e relatos das sessões como você faria, para você confirmar."
+        "description": "Mantém o rumo que você definiu: responde perguntas, planos e relatos das sessões como você faria, para você confirmar, e avisa um piloto quando uma sessão a quem ele deu trabalho para sem relatar."
       },
       "ground-crew": {
         "name": "Equipe de solo",
@@ -5256,6 +5263,7 @@
         "ignore": "Ignorar"
       },
       "revise": "Revisar o plano: {feedback}",
+      "relay": "Avisar o piloto de quem parou sem relatar: {sessions}",
       "land": "Pousar {topic}",
       "finish": "Fechar as sessões concluídas de {topic}",
       "closePilot": "Fechar a piloto de {topic}"
@@ -5827,11 +5835,14 @@
     "toastPr": "{session} tentou um segundo pull request: enviado ao piloto",
     "toastDone": "{session} pousou: {pilot} assume o próximo passo",
     "toastQuestion": "{session} tem uma pergunta para você: {pilot} a faz",
+    "toastReady": "{session} está pronta: {pilot} assume daqui",
     "relayed": {
       "done": "Entregue",
+      "ready": "Pronto",
       "question": "Pergunta",
       "report": "Trabalho encontrado",
       "pr": "Segundo PR recusado",
+      "stalled": "Parada",
       "pilot": "Piloto",
       "session": "Sessão",
       "to": "Para",
@@ -5847,11 +5858,13 @@
     "fromPr": "tentou uma 2ª pull request, recusada",
     "fromDone": "concluída",
     "fromQuestion": "faz uma pergunta",
+    "fromReady": "pronta, aguarda o piloto",
     "more": "Ver mais",
     "less": "Ver menos",
     "headPr": "{session} tentou um segundo pull request, recusado. O que o piloto faz com isso?",
     "headDone": "{session} diz que seu trabalho pousou. O que o piloto deve fazer agora?",
     "headQuestion": "{session} aguarda sua decisão. O Claude aqui pergunta a você e depois envia sua resposta",
+    "headReady": "{session} diz que sua parte está pronta, ainda não entregue, e aguarda o piloto. O que o piloto deve fazer agora?",
     "branch": "As alterações podem estar em {branch}",
     "held": "Ainda não enviado ao Claude: ele espera primeiro a sua resposta",
     "heldGroup": "{count} relatos aguardam a sua resposta ao Claude",

@@ -3745,6 +3745,10 @@ class ChatView extends BaseComponent {
   // pilot putting this session on hold), read by handleSend where the message
   // goes out. Set only for the span of that synchronous call.
   let outsideHold = null;
+  // Whether the message handleSend takes came from outside the composer (an
+  // agent's tab_send, a brief): what the user types is theirs, the rest is
+  // not. Set for the same span.
+  let sendingFromOutside = false;
 
   /**
    * A message is going out to the session: it puts it on hold, or it is the
@@ -3786,12 +3790,14 @@ class ChatView extends BaseComponent {
     }
     keepUserSelection = inBackground;
     outsideHold = hold || null;
+    sendingFromOutside = true;
     try {
       setInputText(text);
       handleSend();
     } finally {
       keepUserSelection = false;
       outsideHold = null;
+      sendingFromOutside = false;
     }
   }
 
@@ -4000,6 +4006,9 @@ class ChatView extends BaseComponent {
     // Past every early return: this message reaches the session. Before the
     // first await, while outsideHold still belongs to it.
     applyHold(outsideHold);
+    // Work from the topic's pilot, or the user taking the session over: what
+    // the Navigator reads to tell a stalled topic (services/PilotStalls.js).
+    if (terminalId != null) require('../../services/PilotStalls').noteMessage(terminalId, text, { fromOutside: sendingFromOutside });
     // The first prompt is the moment the premium notice has done its job.
     if (!hasSentPrompt) {
       hasSentPrompt = true;
@@ -10672,11 +10681,13 @@ class ChatView extends BaseComponent {
         }
       }
       keepUserSelection = openedInBackground;
+      sendingFromOutside = true;
       try {
         setInputText(initialPrompt);
         handleSend();
       } finally {
         keepUserSelection = false;
+        sendingFromOutside = false;
       }
     } else if (draftPrompt) {
       // Prefilled, not sent: the user reads it and adds their own instructions.

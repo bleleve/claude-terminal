@@ -22,7 +22,7 @@ npm run build:win        # Windows NSIS installer
 npm run build:mac        # macOS DMG
 npm run build:linux      # Linux AppImage
 npm run publish          # Build and publish Windows installer to update server
-npm test                 # Run Jest tests (jsdom, 420 test files)
+npm test                 # Run Jest tests (jsdom, 422 test files)
 npm run test:watch       # Jest in watch mode
 npm run check:docs       # Fail if CLAUDE.md or the README translations have drifted
 npm run lint             # ESLint over main, renderer, shared, MCP servers and scripts
@@ -98,7 +98,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/index.js            # Module loader & initialization
 ├── src/renderer/core/               # DI container, BaseService/Component/Panel, ApiProvider
 ├── src/renderer/state/              # 17 observable state modules
-├── src/renderer/services/           # 33 services + modular markdown renderer + mention sources
+├── src/renderer/services/           # 34 services + modular markdown renderer + mention sources
 ├── src/renderer/ui/companion/       # Claude companion desk pet: ClaudeCompanion (behaviour), sprite (pixel art, colours, accessories, props), sound (Web Audio), prompt (the first-launch question)
 ├── src/renderer/ambience/           # App themes: ThemeEngine, animated scenes (canvas), palette derivation, procedural ambient sound
 ├── src/renderer/ui/components/      # 38 UI components
@@ -108,7 +108,7 @@ Electron Renderer Process (Browser)
 ├── src/renderer/workflow-fields/    # 14 custom UI fields for workflow nodes
 ├── src/renderer/workflow-triggers/  # 12 trigger types (definition + configurator)
 ├── src/renderer/viewers/            # PDF viewer + 3D (three.js) viewer
-├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (5511 keys each)
+├── src/renderer/i18n/               # EN/FR/ES/ID/zh-CN/pt-BR locales (5522 keys each)
 └── src/renderer/utils/              # DOM, color, format, paths, icons, syntax highlighting, editor launch, projectFs (local/remote fs facade), nestedRepos (sub-folder repositories of a folder project and the one picked), focusGuard (keeps the user's focus and caret across a tab update an agent made)
 
 Project Types (Plugin System)
@@ -383,7 +383,8 @@ Base class `State.js`: observable, `subscribe()`, batched notifications via `req
 | `SessionRecapService.js` | Auto-generated session summaries |
 | `AutopilotCrew.js` | The Autopilot's crew (`design/autopilot.md`): the agents that watch topics and pull requests rather than a prompt, so they run where those live. The Mechanic sends a resting chat session the prompt its Git tab drafts for a pull request that needs it (conflicts, a red check, changes requested, a base to bring in), in the background, one at a time, once per state; a red check the base fails too is said and not sent, read from the base's checks rather than guessed. The Ground crew closes a topic's finished sessions at rest, never its pilot. Finished means its linked tickets all done or canceled with no pull request still open, or, for a session with no ticket, its pull requests all done with one merged, and then only ever proposed, since a session may open several pull requests and another may follow: a merged pull request never outweighs an open ticket, and the crew never moves a ticket itself. Their tabs close, then each worktree is cleaned (processes stopped, Compose stacks down, never volumes) and removed, never forced, its branch deleted with `git branch -d`. The pilot, once alone and finished by the same rule, is only ever proposed, in AUTO too. Ticket states are read at most every five minutes. ASK proposes on the topic's card on the board, whatever its column; AUTO closes finished sessions within the hourly cap, not over a result unread nor the tab on screen. Reads pull requests through the board's cache (`MoveBoard.refreshOverviews`, `only` the sessions it watches), and reports to main (`crew-record`, `crew-handled`) so stats, trust ladder, the day's log, the cap and the states already settled are the Navigator's |
 | `TicketSessions.js` | A session per ticket: one chat session on one ticket, in its own git worktree (beside the project, on the tracker's branch name or `key-slug`, reused when it exists, an existing local or remote branch checked out rather than recreated), inside a topic, with the ticket linked and its brief as first message. How a topic's **pilot** (the session that planned it, `termData.topicRole`, leading its group with a pilot's wings) hands the work out: from its Tickets tab, one ticket or all those without a session, sent at once; and from the Tickets screen, into the topic chosen there, brief left in the composer. A session in no topic becomes the pilot of a new one the first time it hands a ticket out. Each session records its `ticketRef`, saved with the tab |
-| `PilotReports.js` | What a topic's sessions send up to its pilot with the `pilot_report` tool, held in main by `PilotGuard`. A `done` report (the session's work landed) goes straight to the pilot as a message, so it takes the next step; so does a `question`, kept for a decision that changes the topic's plan or another session's work (one about the session's own ticket is asked in the session: a relayed question costs the pilot two turns); work found outside the session's own lands as a card. Answers main's question about who is whose, files each card on the pilot's tab (`termData.pilotReports`, saved with the tab; on the reporting session itself if the pilot left), with a toast. From the card above the pilot's composer (`chat/pilotReports`), the user turns it into a ticket in the reporting session's tracker plus a session of its own in the topic (`createIssue`, then `TicketSessions.launch`), hands it to Claude in the pilot's conversation, told to ask the user what to do with it, or ignores it. The card is worded as the pilot asking ("What should the pilot do with it?"). Nothing goes further without the user. A session that waits on its pilot, put on hold by it (`tab_send` with `hold`) or waiting for the answer to its `question`, carries `termData.onHold` (`components/terminal/sessionHold.js`, saved with the tab) until the next message reaches it, set and lifted in ChatView where every message goes out: a grey pause mark in place of its dot, a card above its composer (`chat/waitBanner`), `others` on the board, and the Mechanic and the Ground crew leave it alone. Without it, a held session read as one at rest, or dead |
+| `PilotReports.js` | What a topic's sessions send up to its pilot with the `pilot_report` tool, held in main by `PilotGuard`. A `done` report (the session's work landed) goes straight to the pilot as a message, so it takes the next step; so does a `ready` one (its part is ready, a pull request open and green, but has not landed and waits on the pilot), and a `question`, kept for a decision that changes the topic's plan or another session's work (one about the session's own ticket is asked in the session: a relayed question costs the pilot two turns); work found outside the session's own lands as a card. Answers main's question about who is whose, files each card on the pilot's tab (`termData.pilotReports`, saved with the tab; on the reporting session itself if the pilot left), with a toast. From the card above the pilot's composer (`chat/pilotReports`), the user turns it into a ticket in the reporting session's tracker plus a session of its own in the topic (`createIssue`, then `TicketSessions.launch`), hands it to Claude in the pilot's conversation, told to ask the user what to do with it, or ignores it. The card is worded as the pilot asking ("What should the pilot do with it?"). Nothing goes further without the user. A session that waits on its pilot, put on hold by it (`tab_send` with `hold`) or waiting for the answer to its `question`, carries `termData.onHold` (`components/terminal/sessionHold.js`, saved with the tab) until the next message reaches it, set and lifted in ChatView where every message goes out: a grey pause mark in place of its dot, a card above its composer (`chat/waitBanner`), `others` on the board, and the Mechanic and the Ground crew leave it alone. Without it, a held session read as one at rest, or dead |
+| `PilotStalls.js` | The Navigator's watch for a topic that stalled: its pilot waits on a session it gave work to, and that session stopped without reporting. A rule, no model. A session owes its pilot a word (`termData.owesPilotSince`, saved with the tab) from the pilot's brief or framed `tab_send`, or a ticket session launched under a pilot, until it reports done, ready or a question; a message the user types into it makes it the user's (noted in ChatView where every message goes out). Stalled when a turn of it ended since (`restedAt`), no agent's `tab_wait` saw it come to rest (`agentSawAt`), and it and the pilot both rest with nothing to wake them for two minutes. `AutopilotCrew` proposes telling the pilot (ASK) or does it (AUTO, hourly cap): one `<pilot-report kind="stalled">` per session with its last message, read from its transcript. Told once per state |
 | `SessionWaits.js` | Dated waits, renderer side. Puts each wait on the chat tabs of its conversation (`termData.wait`, not saved with the tab: a restored tab gets it back from main), which is what the tab's clock, the chat's banner (`chat/waitBanner`), the board (`others` until the date, `you` with reason `due` after) and the Ground crew (never closes a waiting session) read. A due wait brings its conversation back: reopened in a background chat tab if closed, then its prompt sent (`auto`, the user's choice per wait) or a notification and a Resume in the banner. Settled once the conversation works again after being seen idle, or when the user closes its tab. Waits due at launch wait for `ready()`, after the restore, so a tab is never opened twice |
 | `ProjectTypeExtensionLoader.js` | Renderer side of third-party project types. Returns before the IPC call when `projectTypeExtensionsEnabled` is false, so a machine that has never opted in never looks at the directory, and folds every load failure into one Toast rather than a stack of them. Written not to reject: it runs on the boot path |
 | `TerminalSessionService.js` | Session naming, pins, history |
@@ -485,7 +486,7 @@ A project's dashboard has four sub-views, switched by `_dashViews` and rendered 
 ### Internationalization (`src/renderer/i18n/locales/`)
 
 - **Languages:** French (default), English (fallback), Spanish, Indonesian, Simplified Chinese, Brazilian Portuguese (`fr.json`, `en.json`, `es.json`, `id.json`, `zh-CN.json`, `pt-BR.json`)
-- **Keys:** 5511 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
+- **Keys:** 5522 per locale, all six in exact sync (enforced by `tests/i18n/i18n-coherence.test.js`)
 - **Loading:** only `en.json` is bundled eagerly, as the guaranteed-loaded fallback for `t()`; the others are fetched by `initI18n()`
 - **Detection:** auto-detect from `navigator.language`, `DEFAULT_LANGUAGE` is `fr`
 - **Usage:** `t('projects.openFolder')`, `t('key', { count: 5 })`, `data-i18n="..."` for static HTML
@@ -858,7 +859,7 @@ Worker); neither is bundled into the desktop app.
 ## Testing
 
 ```bash
-npm test                    # Run all 420 unit test files (jsdom environment)
+npm test                    # Run all 422 unit test files (jsdom environment)
 npm run test:watch          # Watch mode
 npm run check:docs          # Verify this file and the READMEs still match the tree
 npm run lint                # ESLint (see below)
@@ -867,7 +868,7 @@ npm run test:e2e            # Playwright smoke test against the real Electron ap
 
 ### Unit tests (Jest)
 
-- **Framework:** Jest with jsdom, 420 test files
+- **Framework:** Jest with jsdom, 422 test files
 - **Setup:** `tests/setup.js` mocks `window.electron_nodeModules`, `window.electron_api`, `requestAnimationFrame`
 - **Pattern:** `**/tests/**/*.test.js`
 - **Directories:**

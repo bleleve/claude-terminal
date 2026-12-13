@@ -30,7 +30,7 @@ const { buildCards, moveCount } = require('../../services/dashboard/moves');
 const { verdictText } = require('./chat/sessionPrs');
 const { suggestionHtml, handleSuggestionClick } = require('./chat/autopilotSuggestion');
 const { autopilotState, proposalFor } = require('../../state/autopilot.state');
-const { proposalForTopic, proposalForPr, mechanicWaits } = require('../../services/AutopilotCrew');
+const { proposalForTopic, stallForTopic, proposalForPr, mechanicWaits } = require('../../services/AutopilotCrew');
 const { companionSvg } = require('./companion');
 const { waitDateLabel } = require('./terminal/sessionWait');
 const { holdHead, holderName } = require('./terminal/sessionHold');
@@ -163,20 +163,24 @@ function cardHtml(card, now) {
   // whatever the column: other sessions can still work, or wait on the user.
   // Resting and all merged without one, the plain Close.
   const landing = card.topic ? suggestionHtml(proposalForTopic(card.topic.id)) : '';
+  // The Navigator's, when nothing moves in the topic because a session
+  // stopped without reporting to its pilot (services/PilotStalls.js).
+  const stall = card.topic ? suggestionHtml(stallForTopic(card.topic.id)) : '';
+  const autopilot = [landing, stall].filter(Boolean).map((html) => `<div class="move-autopilot">${html}</div>`).join('');
   let body;
   if (card.column === 'you') {
     body = card.reasons.slice(0, 3).map((r) => reasonHtml(r, now)).join('')
       + (card.reasons.length > 3 ? `<div class="move-card-more">${escapeHtml(t('dashboard.moves.more', { count: card.reasons.length - 3 }))}</div>` : '')
-      + (landing ? `<div class="move-autopilot">${landing}</div>` : '');
+      + autopilot;
   } else if (card.column === 'working') {
     body = `<div class="move-card-line"><span class="move-working-dots"></span>${escapeHtml(t('dashboard.moves.working', { count: card.working }))}</div>`
-      + (landing ? `<div class="move-autopilot">${landing}</div>` : '');
+      + autopilot;
   } else if (card.column === 'others') {
     body = card.waiting.slice(0, 2).map((r) => reasonHtml(r, now)).join('')
-      + (landing ? `<div class="move-autopilot">${landing}</div>` : '');
+      + autopilot;
   } else {
     body = `<div class="move-card-line">${escapeHtml(card.allMerged ? t('dashboard.moves.allMerged') : t('dashboard.moves.sessions', { count: card.sessions }))}</div>`
-      + (landing ? `<div class="move-autopilot">${landing}</div>` : '')
+      + autopilot
       + (card.allMerged && card.topic && !landing ? `<button type="button" class="move-card-close" data-topic-id="${escapeHtml(card.topic.id)}">${escapeHtml(t('topics.closeTitle'))}</button>` : '');
   }
   return `<div class="move-card" data-column="${card.column}" data-tab-id="${escapeHtml(String(card.tabIds[0]))}" tabindex="0" role="button">

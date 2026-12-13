@@ -1304,6 +1304,9 @@ class TerminalManager extends BaseComponent {
       const patch = { status };
       if (unseen) patch.unseenResultAt = Date.now();
       else if (status === 'working' && termData.unseenResultAt) patch.unseenResultAt = null;
+      // When its last turn ended, seen or not: the Navigator reads a topic
+      // that stays still from it (services/PilotStalls.js).
+      if (status === 'ready' && previousStatus === 'working') patch.restedAt = Date.now();
       // A new turn: the work the session reported done (services/PilotReports.js)
       // is behind it, and the Ground crew no longer reads it as finished.
       if (status === 'working' && termData.doneReportAt) patch.doneReportAt = null;
@@ -4906,6 +4909,7 @@ class TerminalManager extends BaseComponent {
       if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
       if (Array.isArray(tab.pilotReports) && tab.pilotReports.length) updateTerminal(id, { pilotReports: tab.pilotReports });
       if (tab.doneReportAt) updateTerminal(id, { doneReportAt: tab.doneReportAt });
+      if (tab.owesPilot) require('../../services/PilotStalls').restore(id, tab.owesPilot);
       if (tab.onHold) {
         const onHold = sessionHold.makeHold(tab.onHold);
         if (onHold) updateTerminal(id, { onHold });

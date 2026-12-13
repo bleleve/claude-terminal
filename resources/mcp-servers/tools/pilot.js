@@ -5,10 +5,14 @@
  *
  * `pilot_report`: a session of a topic reports to the topic's pilot session.
  * With `done`, that its own work landed (pull request merged, deployed): the
- * pilot is told at once and takes the next step. With `question`, a decision
- * for the user that changes the topic's plan or another session's work: the
- * pilot puts it to the user and relays the answer, so the user answers it
- * once, in the pilot, and the session does not ask it as well. A question
+ * pilot is told at once and takes the next step. With `ready`, that its part
+ * is ready but not landed and waits on the pilot (a pull request open and
+ * green that the brief leaves for the pilot to review or merge): the pilot is
+ * told at once too, and the session is not taken for finished. With
+ * `question`, a decision for the user that changes the topic's plan or
+ * another session's work: the pilot puts it to the user and relays the
+ * answer, so the user answers it once, in the pilot, and the session does
+ * not ask it as well. A question
  * about the session's own ticket is not one: it is asked in the session,
  * where its context is, and costs the pilot no turn (each report is one).
  * Otherwise, work it found outside its own (a bug, a follow-up), instead of
@@ -25,15 +29,16 @@
 const tools = [
   {
     name: 'pilot_report',
-    description: 'For a session in a topic that has a pilot session (the session that plans the topic). Three uses. (1) With done: true, tell the pilot that your work landed, once your pull request is merged (and deployed, if it ships), in a few lines: what landed in title, the pull request links in prs, one line of proof in proof, and in details only what the topic\'s plan needs (what it unblocks, what differs from the plan, a follow-up). Leave out the checks, review rounds and logs: they stay in this session, where the pilot can read them. The pilot is told at once and starts what comes next. (2) With question: true, send the pilot a decision for the user that changes the topic\'s plan or another session\'s work (the topic\'s scope, which ticket goes first, a choice another session builds on) and that your work waits on: put the question, the options and your recommendation in details, in a few lines. The pilot puts it to the user and sends you the answer as a message, so the user answers it once: do not also ask it with AskUserQuestion, and wait for the pilot\'s message. A question about your own ticket alone (how to do it, which of two fixes) is not for the pilot: ask the user in this session with AskUserQuestion. (3) Otherwise, report work you found outside your own, such as a bug, a follow-up or a change another part of the code needs, instead of doing it here; the user decides whether it gets its own ticket and session, and you carry on with your work. A session outside any topic names the topic it works for with `topic`. Fails when there is no pilot to report to.',
+    description: 'For a session in a topic that has a pilot session (the session that plans the topic). Four uses. (1) With done: true, tell the pilot that your work landed, once your pull request is merged (and deployed, if it ships), in a few lines: what landed in title, the pull request links in prs, one line of proof in proof, and in details only what the topic\'s plan needs (what it unblocks, what differs from the plan, a follow-up). Leave out the checks, review rounds and logs: they stay in this session, where the pilot can read them. The pilot is told at once and starts what comes next. (2) With ready: true, tell the pilot your part is ready and waits on it, when it has not landed yet: your pull request is open and its checks are green, and your brief leaves the review, the merge or the next step to the pilot, or you wait on a reviewer. Same few lines as done (what is ready in title, the links in prs, one line of proof such as the green head in proof), then end your turn: the pilot answers with a message. Do not end your turn on a summary instead: the pilot does not read it and waits on you. (3) With question: true, send the pilot a decision for the user that changes the topic\'s plan or another session\'s work (the topic\'s scope, which ticket goes first, a choice another session builds on) and that your work waits on: put the question, the options and your recommendation in details, in a few lines. The pilot puts it to the user and sends you the answer as a message, so the user answers it once: do not also ask it with AskUserQuestion, and wait for the pilot\'s message. A question about your own ticket alone (how to do it, which of two fixes) is not for the pilot: ask the user in this session with AskUserQuestion. (4) Otherwise, report work you found outside your own, such as a bug, a follow-up or a change another part of the code needs, instead of doing it here; the user decides whether it gets its own ticket and session, and you carry on with your work. A session outside any topic names the topic it works for with `topic`. Fails when there is no pilot to report to.',
     inputSchema: {
       type: 'object',
       properties: {
         title: { type: 'string', description: 'One line: what landed, the decision asked, or what needs doing, as a ticket title would say it' },
         details: { type: 'string', description: 'Keep it short: the pilot re-reads it on every turn after. For done: what it unblocks, what differs from the plan and any follow-up, three sentences at most (cut at 600 characters); not the checks, review or logs. For question: the question, its options and your recommendation, and what in the topic\'s plan it changes. Otherwise: what you found and where (files, symptom, how to reproduce), enough for another session to pick it up' },
-        prs: { type: 'array', items: { type: 'string' }, description: 'For done: the URLs of the pull requests that landed' },
-        proof: { type: 'string', description: 'For done: one line that shows it shipped, such as the merge commit and the deploy run ("merge 1a2b3c4, deploy run 1234 green")' },
+        prs: { type: 'array', items: { type: 'string' }, description: 'For done: the URLs of the pull requests that landed. For ready: the URLs of the pull requests that are ready' },
+        proof: { type: 'string', description: 'For done: one line that shows it shipped, such as the merge commit and the deploy run ("merge 1a2b3c4, deploy run 1234 green"). For ready: one line that shows it is ready ("head 1a2b3c4, 15 checks green")' },
         done: { type: 'boolean', description: 'True when reporting that your own work landed, so the pilot takes the next step' },
+        ready: { type: 'boolean', description: 'True when your part is ready but has not landed and waits on the pilot (or on a reviewer): a pull request open with its checks green, that your brief leaves for the pilot to review or merge. The pilot is told at once; end your turn after' },
         question: { type: 'boolean', description: 'True when this is a decision for the user that changes the topic\'s plan or another session\'s work, and that your work waits on: the pilot asks the user and relays the answer to you. Not for a question about your own ticket alone: ask that in this session' },
         topic: { type: 'string', description: 'Only for a session that is not in a topic: the name of the topic whose pilot this is for (e.g. "Billing revamp"). Ignored when the session is in a topic, which goes to its own pilot' },
       },
@@ -53,6 +58,7 @@ async function handle(name, args) {
   }
   const pilot = typeof args.pilot === 'string' && args.pilot.trim() ? ` "${args.pilot.trim()}"` : '';
   if (args.done === true) return ok(`Sent to the pilot session${pilot}, which takes the next step from here.`);
+  if (args.ready === true) return ok(`Sent to the pilot session${pilot}. It reviews what is ready and sends you a message with what comes next: end your turn and wait for it.`);
   if (args.question === true) return ok(`Sent to the pilot session${pilot}. It puts the question to the user and sends you the answer as a message. Do not ask the user this yourself: carry on with what does not depend on the answer, or end your turn and wait for the pilot's message.`);
   return ok(`Sent to the pilot session${pilot}. It decides where this goes: do not do that work here. Carry on with your own work.`);
 }

@@ -46,7 +46,7 @@ const TAG = 'pilot-report';
 const MESSAGE_TAG = 'session-message';
 
 /** The kind as the pilot reads it, from the kind PilotReports files. */
-const KIND_NAMES = { done: 'done', question: 'question', report: 'found-work', pr: 'second-pr' };
+const KIND_NAMES = { done: 'done', ready: 'ready', question: 'question', report: 'found-work', pr: 'second-pr', stalled: 'stalled' };
 const KIND_OF = Object.fromEntries(Object.entries(KIND_NAMES).map(([k, v]) => [v, k]));
 
 /*
@@ -135,7 +135,7 @@ function parseLegacy(text) {
  * The reports and messages a user message is made of, or null when it is
  * anything else (or one with something more around it, drawn as written).
  * @param {string} text
- * @returns {Array<{ kind: 'done'|'question'|'report'|'pr'|'message', sender?: 'pilot'|'session', from: string, title: string, body: string }>|null}
+ * @returns {Array<{ kind: 'done'|'ready'|'question'|'report'|'pr'|'stalled'|'message', sender?: 'pilot'|'session', from: string, title: string, body: string }>|null}
  */
 function parseRelayed(text) {
   if (typeof text !== 'string' || !text.trim()) return null;
@@ -174,8 +174,12 @@ const OUTGOING_ICON = svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><p
 
 /** Reports in one message from this many on fold into a single line. */
 const GROUP_MIN = 3;
-/** The order a group's tally reads in: what asks something of the user first. */
-const TALLY_ORDER = ['question', 'pr', 'report', 'done'];
+/**
+ * The order a group's tally reads in: what asks something first (of the
+ * user, then of the pilot: a session that stopped, one that waits on it),
+ * then what came of the work.
+ */
+const TALLY_ORDER = ['question', 'stalled', 'pr', 'report', 'ready', 'done'];
 
 function reportHtml(r, { escapeHtml, renderMarkdown, t }, { showFrom = true } = {}) {
   const message = r.kind === 'message';

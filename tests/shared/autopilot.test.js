@@ -15,7 +15,7 @@ const plan = { plan: '1. Add the form\n2. Test it' };
 
 describe('agents and packs', () => {
   test('a template agent takes its kinds from the template; a custom one needs all its fields', () => {
-    expect(A.normalizeAgent({ id: 'navigator', template: 'navigator', enabled: true })).toMatchObject({ kinds: ['question', 'plan', 'report'], enabled: true, mode: 'ask' });
+    expect(A.normalizeAgent({ id: 'navigator', template: 'navigator', enabled: true })).toMatchObject({ kinds: ['question', 'plan', 'report', 'stalled'], enabled: true, mode: 'ask' });
     expect(A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: 'Refuse plans without tests', kinds: ['plan', 'nope'] })).toMatchObject({ kinds: ['plan'], enabled: false });
     expect(A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: '', kinds: ['plan'] })).toBeNull();
     expect(A.normalizeAgent({ id: 'c1', name: 'Reviewer', instructions: 'x', kinds: [] })).toBeNull();

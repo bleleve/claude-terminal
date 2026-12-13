@@ -28,9 +28,13 @@ const PROMPT_KINDS = ['question', 'plan'];
  * What the crew watches instead of a prompt, in the renderer, where the
  * topics, tabs and pull requests are (services/AutopilotCrew.js): `landed`, a
  * topic whose pull requests are all merged; `pr`, a session's pull request
- * that needs it (red CI, conflicts, behind its base, changes requested).
+ * that needs it (red CI, conflicts, behind its base, changes requested);
+ * `stalled`, a topic where nothing moves because a session the pilot gave
+ * work to stopped without reporting to it (services/PilotStalls.js). The
+ * Navigator takes that last one, by a rule: no model is asked.
  */
-const CREW_KINDS = ['landed', 'pr'];
+const STALL_KIND = 'stalled';
+const CREW_KINDS = ['landed', 'pr', STALL_KIND];
 /**
  * A report a topic's session sent its pilot (renderer services/PilotReports.js):
  * work found outside its ticket, a second pull request refused, or a handoff
@@ -103,10 +107,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const TEMPLATES = {
   // The Navigator charts the course the developer asked for: it answers a
-  // session's questions and plans the way they would.
+  // session's questions and plans the way they would, and tells a pilot when
+  // a session it gave work to stopped without a word (a rule, no model).
   navigator: {
     id: 'navigator',
-    kinds: ['question', 'plan', REPORT_KIND],
+    kinds: ['question', 'plan', REPORT_KIND, STALL_KIND],
     instructions: [
       'You are the navigator of the developer who owns this session.',
       'The session is blocked on them: it asked a question, proposed a plan, or one of its topic\'s sessions sent it a report to decide on.',
@@ -951,6 +956,7 @@ function handledToday(log, { projectId = null, agentId = null } = {}, now = Date
 module.exports = {
   PROMPT_KINDS,
   CREW_KINDS,
+  STALL_KIND,
   REPORT_KIND,
   REPORT_DECISIONS,
   KINDS,

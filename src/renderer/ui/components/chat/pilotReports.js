@@ -69,9 +69,11 @@ function createPilotReports({ hostEl, getTerminalId, revealPrompt = null }) {
     reportNoTicket: { icon: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>', from: 'pilotReports.fromOutsideWork', head: 'pilotReports.headNoTicket' },
     pr: { icon: '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9"/>', from: 'pilotReports.fromPr', head: 'pilotReports.headPr' },
     done: { icon: '<path d="m5 12 5 5 9-10"/>', from: 'pilotReports.fromDone', head: 'pilotReports.headDone' },
+    // Ready, not landed: an hourglass, since it waits on the pilot.
+    ready: { icon: '<path d="M6 3h12"/><path d="M6 21h12"/><path d="M7 3c0 5 10 7 10 9s-10 4-10 9"/><path d="M17 3c0 5-10 7-10 9s10 4 10 9"/>', from: 'pilotReports.fromReady', head: 'pilotReports.headReady' },
     question: { icon: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.7-.8 1.2v.4"/><path d="M12 16.5v.5"/>', from: 'pilotReports.fromQuestion', head: 'pilotReports.headQuestion' },
   };
-  const OWN_KIND = new Set(['pr', 'done', 'question']);
+  const OWN_KIND = new Set(['pr', 'done', 'ready', 'question']);
 
   // The prompt the pilot waits on, when there is one to go to.
   const pendingRequestId = () => {
@@ -104,14 +106,15 @@ function createPilotReports({ hostEl, getTerminalId, revealPrompt = null }) {
     const ready = proposal?.status === 'ready';
     // A ticket only when the app has a tracker to file it in: the button is
     // never drawn where it could only fail. Never for a question, which asks
-    // the user something rather than bringing work.
-    const ticket = r.kind !== 'question' && Reports.offersTicket(r);
+    // the user something rather than bringing work, nor for work ready, which
+    // is the session's own.
+    const ticket = r.kind !== 'question' && r.kind !== 'ready' && Reports.offersTicket(r);
     const primary = ready ? null : ticket ? 'session' : 'send';
     const progress = step
       ? `<div class="pilot-report-progress" role="status"><span class="pilot-report-spinner" aria-hidden="true"></span>${escapeHtml(t(`pilotReports.step.${step}`))}</div>`
       : '';
     const suggestion = progress || suggestionHtml(proposal);
-    const sendLabel = t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot');
+    const sendLabel = t(r.kind === 'done' || r.kind === 'ready' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot');
     const button = (act, label, filled) => `<button type="button" class="pilot-report-btn${filled ? ' primary' : ''}" data-act="${act}"${disabled}>${escapeHtml(label)}</button>`;
     const dismiss = button('dismiss', t('pilotReports.dismiss'), false);
     const heldLine = held && !inGroup ? `<div class="pilot-report-held">${escapeHtml(t('pilotReports.held'))}</div>` : '';

@@ -5126,6 +5126,12 @@
       "branches": "Branches supprimées : {count}",
       "branchesKept": "Branches gardées (pas mergées ici) : {names}"
     },
+    "stall": {
+      "quoted": "« {name} »",
+      "since": "Plus rien ne bouge dans le topic depuis {time}",
+      "lastWords": "Dernier message de {session} : {words}",
+      "sent": "{agent} a prévenu le pilote d’un arrêt : {sessions}"
+    },
     "mechanic": {
       "conflicts": "Demander à la session de résoudre les conflits avec {base}",
       "ciFailed": "Demander à la session de corriger le check « {check} »",
@@ -5221,12 +5227,13 @@
       "plan": "Plans",
       "report": "Remontées",
       "landed": "Topics terminés",
-      "pr": "Pull requests"
+      "pr": "Pull requests",
+      "stalled": "Sessions à l’arrêt"
     },
     "template": {
       "navigator": {
         "name": "Navigateur",
-        "description": "Tient le cap que tu as fixé : répond aux questions, plans et remontées des sessions comme tu le ferais, pour que tu confirmes."
+        "description": "Tient le cap que tu as fixé : répond aux questions, plans et remontées des sessions comme tu le ferais, pour que tu confirmes, et prévient un pilote quand une session à qui il a donné du travail s’arrête sans lui rendre compte."
       },
       "ground-crew": {
         "name": "Équipe au sol",
@@ -5256,6 +5263,7 @@
         "ignore": "L’ignorer"
       },
       "revise": "Revoir le plan : {feedback}",
+      "relay": "Signaler au pilote un arrêt sans compte rendu : {sessions}",
       "land": "Faire atterrir {topic}",
       "finish": "Fermer les sessions terminées de {topic}",
       "closePilot": "Fermer la pilote de {topic}"
@@ -5827,11 +5835,14 @@
     "toastPr": "{session} a tenté une 2e pull request : remontée à la pilote",
     "toastDone": "{session} a atterri : {pilot} prend la suite",
     "toastQuestion": "{session} a une question pour toi : {pilot} te la pose",
+    "toastReady": "{session} est prête : {pilot} prend la suite",
     "relayed": {
       "done": "Livré",
+      "ready": "Prêt",
       "question": "Question",
       "report": "Travail trouvé",
       "pr": "2e PR refusée",
+      "stalled": "À l’arrêt",
       "pilot": "Pilote",
       "session": "Session",
       "to": "À",
@@ -5847,11 +5858,13 @@
     "fromPr": "a tenté une 2e pull request, refusée",
     "fromDone": "terminée",
     "fromQuestion": "te pose une question",
+    "fromReady": "prête, attend la pilote",
     "more": "Voir plus",
     "less": "Voir moins",
     "headPr": "{session} a tenté une 2e pull request, refusée. Que fait la pilote ?",
     "headDone": "{session} dit que son travail a atterri. Que doit faire la pilote ensuite ?",
     "headQuestion": "{session} attend ta décision. Claude ici te la demande, puis lui transmet ta réponse",
+    "headReady": "{session} dit que sa part est prête, pas encore livrée, et attend la pilote. Que doit faire la pilote ensuite ?",
     "branch": "Ses changements sont peut-être sur {branch}",
     "held": "Pas encore transmis à Claude : il attend d'abord ta réponse",
     "heldGroup": "{count} remontées attendent ta réponse à Claude",
