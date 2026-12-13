@@ -19,8 +19,9 @@
  *     question, a "tell me when it's done") is sent back once to ask it with
  *     the right tool. The same hook sends back a topic's session that ends
  *     its turn owing its pilot a word (PilotGuard.owesReport), to report
- *     with `pilot_report`; one reason per turn, the user's wait first. The model decides whether it was waiting at all; the
- *     test below only picks the turns worth asking, and the second stop of a
+ *     with `pilot_report`; one reason per turn, the user's wait first. The
+ *     model decides whether it was waiting at all; the test below only
+ *     picks the turns worth asking, and the second stop of a
  *     turn always goes through, so a session cannot loop on it. Nor is a
  *     session sent back while it waits on its topic's pilot (PilotGuard):
  *     for the user's answer to a question it sent up, which already reached

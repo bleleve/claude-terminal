@@ -380,7 +380,6 @@ describe('a session ending its turn owing its pilot a word', () => {
     ['done', { done: true }],
     ['ready', { ready: true }],
     ['question', { question: true }],
-    ['found work', {}],
   ])('a %s report settles it until a message reaches the session again', async (_kind, flags) => {
     const { guard, pre, askChild } = setup({ child: OWES });
     await pre(REPORT_TOOL, { title: 'Review of PR 87', details: 'Two LOW findings.', ...flags });
@@ -389,6 +388,12 @@ describe('a session ending its turn owing its pilot a word', () => {
     expect(askChild).not.toHaveBeenCalled();
     // The pilot gives it more work: it owes a word on that.
     guard.messageReached('t-12');
+    expect(await guard.owesReport('t-12')).toBe(true);
+  });
+
+  test('found work does not settle it: the session still owes a word on its own', async () => {
+    const { guard, pre } = setup({ child: OWES });
+    await pre(REPORT_TOOL, { title: 'Flaky retry test in billing', details: 'Fails one run in ten.' });
     expect(await guard.owesReport('t-12')).toBe(true);
   });
 

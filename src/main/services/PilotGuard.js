@@ -137,8 +137,10 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
    */
   const answered = new Map();
   /**
-   * Tabs whose session reported to its pilot (any kind) since the last
-   * message reached it: its turn may end without being sent back to report.
+   * Tabs whose session reported on its own work to its pilot (done, ready or
+   * a question) since the last message reached it: its turn may end without
+   * being sent back to report. Found work does not count, as for the
+   * Navigator (renderer/services/PilotStalls.js).
    * @type {Set<string>}
    */
   const reported = new Set();
@@ -192,7 +194,8 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         const prs = Array.isArray(toolInput.prs) ? toolInput.prs.filter((p) => typeof p === 'string' && p.trim()).slice(0, 5).map((p) => clip(p, 300)) : [];
         const proof = clip(String(toolInput.proof || ''), 200);
         emit({ tabId: ctx.tabId, report: { kind, title, details: clip(String(toolInput.details || '')), ...(prs.length ? { prs } : {}), ...(proof ? { proof } : {}), ...(topic ? { topic } : {}) } });
-        reported.add(ctx.tabId);
+        // Found work is someone else's: the session still owes a word on its own.
+        if (kind !== 'report') reported.add(ctx.tabId);
         if (kind === 'question' || kind === 'ready') waiting.set(ctx.tabId, { kind, title, at: Date.now(), topic });
         return allow({ ...toolInput, delivered: true, pilot: child.pilot || '' });
       } catch (e) {
