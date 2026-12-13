@@ -1,5 +1,7 @@
 'use strict';
 
+const { isUserActionTool } = require('../../shared/user-action');
+
 /**
  * What a topic's sessions send up to its pilot (renderer/services/PilotReports.js).
  *
@@ -54,6 +56,16 @@
  * in the pilot, and then again in the session, whose prompt the pilot's
  * relayed answer sat queued behind.
  *
+ * A part reported `ready` waits on the pilot the same way: the review, the
+ * approval or the merge it needs is the pilot's next step, and the pilot asks
+ * the user for it. Until a message reaches the session, its AskUserQuestion
+ * and its `request_user_action` are refused, and the session is not sent back
+ * by the Stop hook for ending on what the user still has to do
+ * (UserWaitGuard's `waitsElsewhere`). A session used to report a pull request
+ * ready, get sent back by that hook for its last words ("approve this
+ * head"), and ask the user to approve it in its own tab while the pilot
+ * asked the same thing in its tab: the user marked both done.
+ *
  * Whether a tab has a pilot is asked of the renderer when it matters, not
  * fixed at start: a topic can get its pilot after its sessions started. A
  * failure here never blocks a session: the hook then lets the call through,
@@ -104,9 +116,10 @@ const stamp = (updatedInput) => ({ hookSpecificOutput: { hookEventName: 'PreTool
  */
 function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }) {
   /**
-   * Tabs whose session put a question to the user through its pilot and has
-   * not heard back since: tab id -> { title, at, topic }.
-   * @type {Map<string, { title: string, at: number, topic: string }>}
+   * Tabs whose session put a question to the user through its pilot, or
+   * reported its part ready, and has not heard back since:
+   * tab id -> { kind, title, at, topic }.
+   * @type {Map<string, { kind: 'question'|'ready', title: string, at: number, topic: string }>}
    */
   const waiting = new Map();
   /**
@@ -148,6 +161,9 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
           return deny(`Not created: in this topic, whether work becomes a ticket, and a session on it, is the pilot's decision${child.pilot ? ` (${child.pilot})` : ''}. What you were filing${title ? ` ("${title}")` : ''} was sent to the pilot as a report, so do not file it again: carry on with your own work.`);
         }
 
+        // The session asks the user to do something while it waits on its pilot.
+        if (isUserActionTool(toolName)) return await refuseWhileWaiting(ctx.tabId);
+
         if (!isReportTool(toolName)) return {};
 
         // A session outside any topic may name the one it works for.
@@ -162,7 +178,7 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         const prs = Array.isArray(toolInput.prs) ? toolInput.prs.filter((p) => typeof p === 'string' && p.trim()).slice(0, 5).map((p) => clip(p, 300)) : [];
         const proof = clip(String(toolInput.proof || ''), 200);
         emit({ tabId: ctx.tabId, report: { kind, title, details: clip(String(toolInput.details || '')), ...(prs.length ? { prs } : {}), ...(proof ? { proof } : {}), ...(topic ? { topic } : {}) } });
-        if (kind === 'question') waiting.set(ctx.tabId, { title, at: Date.now(), topic });
+        if (kind === 'question' || kind === 'ready') waiting.set(ctx.tabId, { kind, title, at: Date.now(), topic });
         return allow({ ...toolInput, delivered: true, pilot: child.pilot || '' });
       } catch (e) {
         log('[PilotGuard] PreToolUse failed, letting the call through:', e?.message || e);
@@ -170,22 +186,36 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
       }
     }
 
-    // The session asks the user while a question it sent through its pilot
-    // is still unanswered: most often the same one, asked twice.
+    /**
+     * Refused while the session waits on its pilot: a question it sent up
+     * (most often the same one, asked twice), or a part it reported ready
+     * (whose next step the pilot asks the user for).
+     * @param {string|null} tabId
+     */
+    async function refuseWhileWaiting(tabId) {
+      const open = tabId ? waiting.get(tabId) : null;
+      if (!open) return {};
+      // A pilot that left will relay nothing: the session asks for itself.
+      const child = await askChild(tabId, open.topic ? { topic: open.topic } : undefined);
+      if (!child) {
+        waiting.delete(tabId);
+        return {};
+      }
+      const minutes = Math.max(0, Math.round((Date.now() - open.at) / 60000));
+      const when = minutes < 1 ? 'just now' : `${minutes} min ago`;
+      const pilot = child.pilot ? ` (${child.pilot})` : '';
+      const title = open.title ? `: "${open.title}"` : '';
+      if (open.kind === 'ready') {
+        return deny(`Not asked: you told your pilot${pilot} ${when} that your part is ready${title}. What it needs next (a review, an approval, the merge) is the pilot's step: the pilot asks the user for it and sends you a message. Do not ask the user here as well, or they answer twice: end your turn and wait for the pilot's message.`);
+      }
+      return deny(`Not asked: you sent the user a question through your pilot${pilot} ${when}${title}. The pilot puts it to the user, who answers it once, there, and the pilot sends you the answer as a message. Do not ask it here as well: carry on with what does not depend on the answer, or end your turn. Ask any other question once the pilot's message has reached you: here if it is about your own ticket, with pilot_report and question: true if it changes the topic's plan.`);
+    }
+
+    // The session asks the user while it waits on its pilot.
     async function ask() {
       try {
         const ctx = getContext() || {};
-        const open = ctx.tabId ? waiting.get(ctx.tabId) : null;
-        if (!open) return {};
-        // A pilot that left will relay nothing: the session asks for itself.
-        const child = await askChild(ctx.tabId, open.topic ? { topic: open.topic } : undefined);
-        if (!child) {
-          waiting.delete(ctx.tabId);
-          return {};
-        }
-        const minutes = Math.max(0, Math.round((Date.now() - open.at) / 60000));
-        const when = minutes < 1 ? 'just now' : `${minutes} min ago`;
-        return deny(`Not asked: you sent the user a question through your pilot${child.pilot ? ` (${child.pilot})` : ''} ${when}${open.title ? `: "${open.title}"` : ''}. The pilot puts it to the user, who answers it once, there, and the pilot sends you the answer as a message. Do not ask it here as well: carry on with what does not depend on the answer, or end your turn. Ask any other question once the pilot's message has reached you: here if it is about your own ticket, with pilot_report and question: true if it changes the topic's plan.`);
+        return await refuseWhileWaiting(ctx.tabId);
       } catch (e) {
         log('[PilotGuard] PreToolUse on AskUserQuestion failed, letting the call through:', e?.message || e);
         return {};
@@ -218,7 +248,8 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
   }
 
   /**
-   * Whether the tab's session waits on its pilot for the user's answer.
+   * Whether the tab's session waits on its pilot: for the user's answer to a
+   * question it sent up, or for the next step of a part it reported ready.
    * @param {string|null} tabId
    */
   function waitsOnPilot(tabId) {

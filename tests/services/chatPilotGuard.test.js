@@ -148,6 +148,41 @@ test('a question sent through the pilot: the tab\'s own AskUserQuestion is refus
   expect(sent.filter((e) => e.channel === 'chat-pilot-child-query')).toHaveLength(queries);
 });
 
+test('a part reported ready: the tab asking the user for its next step is refused, and its prose wait left alone, until a message reaches the session', async () => {
+  // The session reported its pull request ready and was sent back by the
+  // Stop hook for "approve this head", then asked the user to approve it in
+  // its own tab while the pilot asked the same in its tab: answered twice.
+  const { service, query, sent } = load();
+  await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
+  const { hooks } = query.mock.calls[0][0].options;
+  const pre = hooks.PreToolUse[0].hooks[0];
+  const ask = hooks.PreToolUse.find((m) => m.matcher === 'AskUserQuestion').hooks[0];
+  const stop = hooks.Stop[0].hooks[0];
+  const answered = async (promise) => {
+    await new Promise((r) => setImmediate(r));
+    const q = sent.filter((e) => e.channel === 'chat-pilot-child-query').pop();
+    service.resolveChildQuery(q.data.requestId, { ticket: 'ENG-12', pilot: 'Checkout plan' });
+    return promise;
+  };
+  const WAIT = { stop_hook_active: false, last_assistant_message: 'PR 87 is green at 4f1c2a9. Please approve this head on GitHub and I merge it.' };
+  const ACTION = { tool_name: 'mcp__claude-terminal__request_user_action', tool_input: { title: 'Approve PR 87 on GitHub at head 4f1c2a9', instructions: 'Open the PR, then Approve.' } };
+  const ASK = { tool_name: 'AskUserQuestion', tool_input: { questions: [] } };
+
+  await answered(pre({ tool_name: 'mcp__claude-terminal__pilot_report', tool_input: { title: 'PR 87 ready: approve this head', details: 'Not merged.', ready: true, prs: ['https://github.com/acme/web/pull/87'], proof: 'head 4f1c2a9, 15 checks green' } }));
+  expect(sent.find((e) => e.channel === 'chat-pilot-report').data.report.kind).toBe('ready');
+  expect(await stop(WAIT)).toEqual({});
+  const refused = await answered(pre(ACTION));
+  expect(refused.hookSpecificOutput.permissionDecision).toBe('deny');
+  expect(refused.hookSpecificOutput.permissionDecisionReason).toContain('that your part is ready: "PR 87 ready: approve this head"');
+  expect((await answered(ask(ASK))).hookSpecificOutput.permissionDecision).toBe('deny');
+
+  // The pilot writes back: the session asks the user again as it would.
+  service.sendMessage('s1', 'Pilot: the user approved 4f1c2a9, merge it.');
+  expect(await stop(WAIT)).toMatchObject({ decision: 'block' });
+  expect(await pre(ACTION)).toEqual({});
+  expect(await ask(ASK)).toEqual({});
+});
+
 test('a ticket filed after the user answered the session\'s question goes through; after the Navigator answered alone in AUTO, it goes to the pilot', async () => {
   const { service, query, sent } = load();
   const LINEAR = 'mcp__claude_ai_Linear__save_issue';
