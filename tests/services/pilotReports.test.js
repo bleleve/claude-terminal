@@ -793,3 +793,138 @@ describe('a pilot waiting on the user gets nothing in its conversation until it 
     cards.destroy();
   });
 });
+
+describe('the stack over the pilot\'s composer stays short', () => {
+  const { updateTerminal } = require('../../src/renderer/state/terminals.state');
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const QUESTION = { requestId: 'perm-7', tool: 'AskUserQuestion', since: Date.now() };
+
+  beforeEach(() => {
+    api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
+  });
+
+  const mount = (deps = {}) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    return { host, cards: createPilotReports({ hostEl: host, getTerminalId: () => 1, ...deps }) };
+  };
+
+  test('held reports share one line that leads to the prompt they wait on; their cards unfold under it', async () => {
+    const revealPrompt = jest.fn(() => true);
+    const { host, cards } = mount({ revealPrompt });
+    updateTerminal(1, { pendingPermission: QUESTION });
+    Reports.deliver({ tabId: 't-relaunched', report: { kind: 'done', title: 'Step 1 live', details: 'x' } });
+    Reports.deliver({ tabId: 't-relaunched', report: { kind: 'done', title: 'Step 2 live', details: 'y' } });
+    Reports.deliver({ tabId: 't-12', report: { kind: 'question', title: 'Split it?', details: 'Recommended: split.' } });
+    await flush();
+
+    const group = () => host.querySelector('.pilot-report-group');
+    expect(host.children).toHaveLength(1);
+    expect(group().querySelector('.pilot-report-head').textContent).toBe('3 reports are waiting for your answer to Claude');
+    expect(group().querySelector('.pilot-report-head').title).toBe('Not sent to Claude yet: it is waiting for your answer first');
+    // Folded, none of the cards is drawn.
+    expect(group().querySelector('[data-id]')).toBeNull();
+
+    group().querySelector('[data-act="reveal-prompt"]').click();
+    expect(revealPrompt).toHaveBeenCalledWith('perm-7');
+
+    group().querySelector('.pilot-report-toggle').click();
+    expect(group().dataset.open).toBe('true');
+    expect(document.activeElement).toBe(group().querySelector(':scope > .pilot-report-line > .pilot-report-toggle'));
+    const inner = group().querySelectorAll('.pilot-report-group-list > .pilot-report');
+    expect([...inner].map((c) => c.querySelector('.pilot-report-title').textContent)).toEqual(['Step 1 live', 'Step 2 live', 'Split it?']);
+    // The line already says they wait: each card offers only to drop it.
+    expect(group().querySelector('.pilot-report-group-list .pilot-report-held')).toBeNull();
+    expect([...inner].every((c) => c.querySelector('[data-act="dismiss"]') && !c.querySelector('[data-act="send"]'))).toBe(true);
+
+    // One card dropped from inside the group.
+    inner[0].querySelector('[data-act="dismiss"]').click();
+    await flush();
+    expect(group().querySelector('.pilot-report-head').textContent).toBe('2 reports are waiting for your answer to Claude');
+    cards.destroy();
+  });
+
+  test('nothing to go to, no way there: no open prompt, or no view to bring it into', async () => {
+    const revealPrompt = jest.fn();
+    const { host, cards } = mount({ revealPrompt });
+    updateTerminal(1, { pendingPermission: QUESTION });
+    Reports.deliver({ tabId: 't-relaunched', report: { kind: 'done', title: 'A', details: 'x' } });
+    Reports.deliver({ tabId: 't-relaunched', report: { kind: 'done', title: 'B', details: 'y' } });
+    await flush();
+    expect(host.querySelector('[data-act="reveal-prompt"]')).not.toBeNull();
+
+    // A send that failed after a restart leaves them held with no prompt open.
+    TM.sendToTab.mockReturnValue({ ok: false, error: 'Chat view not ready yet' });
+    updateTerminal(1, { pendingPermission: null });
+    await flush();
+    expect(host.querySelector('.pilot-report-group')).not.toBeNull();
+    expect(host.querySelector('[data-act="reveal-prompt"]')).toBeNull();
+    cards.destroy();
+    TM.sendToTab.mockReturnValue({ ok: true });
+
+    const bare = mount();
+    updateTerminal(1, { pendingPermission: QUESTION });
+    await flush();
+    expect(bare.host.querySelector('.pilot-report-group')).not.toBeNull();
+    expect(bare.host.querySelector('[data-act="reveal-prompt"]')).toBeNull();
+    bare.cards.destroy();
+  });
+
+  test('Ignore all drops every held report and sends none of them; the cards to act on stay', async () => {
+    const { host, cards } = mount();
+    const live = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
+    updateTerminal(1, { pendingPermission: QUESTION });
+    Reports.deliver({ tabId: 't-relaunched', report: { kind: 'done', title: 'A', details: 'x' } });
+    Reports.deliver({ tabId: 't-relaunched', report: { kind: 'done', title: 'B', details: 'y' } });
+    await flush();
+    expect(host.querySelectorAll(':scope > .pilot-report')).toHaveLength(2);
+
+    host.querySelector('[data-act="dismiss-held"]').click();
+    await flush();
+    expect(host.querySelector('.pilot-report-group')).toBeNull();
+    expect(Reports.reportsOf(1).map((r) => r.id)).toEqual([live.id]);
+    updateTerminal(1, { pendingPermission: null });
+    Reports.releaseHeld();
+    expect(TM.sendToTab).not.toHaveBeenCalled();
+    cards.destroy();
+  });
+
+  test('a single held report keeps its own card', async () => {
+    const { host, cards } = mount({ revealPrompt: jest.fn() });
+    updateTerminal(1, { pendingPermission: QUESTION });
+    Reports.deliver({ tabId: 't-relaunched', report: { kind: 'done', title: 'A', details: 'x' } });
+    await flush();
+    expect(host.querySelector('.pilot-report-group')).toBeNull();
+    expect(host.querySelector('[data-held="true"] .pilot-report-held')).not.toBeNull();
+    cards.destroy();
+  });
+
+  test('past a few cards to act on, the newest show and the older fold behind a line above them', async () => {
+    const { host, cards } = mount();
+    const titles = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'];
+    for (const title of titles) Reports.deliver({ tabId: 't-12', report: { ...REPORT, title } });
+    await flush();
+
+    const shown = () => [...host.querySelectorAll(':scope > .pilot-report .pilot-report-title')].map((el) => el.textContent);
+    const others = () => host.querySelector(':scope > .pilot-report-others');
+    expect(shown()).toEqual(['F4', 'F5', 'F6']);
+    expect(host.firstElementChild).toBe(others());
+    expect(others().textContent).toBe('+3 more');
+    expect(others().getAttribute('aria-expanded')).toBe('false');
+
+    others().click();
+    expect(shown()).toEqual(titles);
+    expect(others().textContent).toBe('Show less');
+    expect(document.activeElement).toBe(others());
+
+    others().click();
+    expect(shown()).toEqual(['F4', 'F5', 'F6']);
+
+    // Down to four, a line would hide a single card: all four show.
+    for (const r of Reports.reportsOf(1).slice(0, 2)) Reports.remove(1, r.id);
+    await flush();
+    expect(others()).toBeNull();
+    expect(shown()).toEqual(['F3', 'F4', 'F5', 'F6']);
+    cards.destroy();
+  });
+});

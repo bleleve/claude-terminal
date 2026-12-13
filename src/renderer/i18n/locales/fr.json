@@ -5836,7 +5836,8 @@
       "session": "Session",
       "to": "À",
       "notSent": "Non envoyé",
-      "otherTab": "un autre onglet"
+      "otherTab": "un autre onglet",
+      "group": "{count} remontées"
     },
     "show": "Voir",
     "head": "Remonté par {session}, hors de son ticket. Que fait la pilote ?",
@@ -5853,6 +5854,10 @@
     "headQuestion": "{session} attend ta décision. Claude ici te la demande, puis lui transmet ta réponse",
     "branch": "Ses changements sont peut-être sur {branch}",
     "held": "Pas encore transmis à Claude : il attend d'abord ta réponse",
+    "heldGroup": "{count} remontées attendent ta réponse à Claude",
+    "answerIt": "Y répondre",
+    "dismissAll": "Tout ignorer",
+    "others": "+{count} autres",
     "openSession": "Nouveau ticket et session",
     "sendToPilot": "Demander à Claude ici",
     "nextStep": "Lancer la suite",
