@@ -142,8 +142,14 @@ A session of a topic that rests is finished when its work is over:
   rollout to watch), and that work needs the session and its context;
 - **without a ticket, its pull requests decide**: all done, one merged at
   least. A session may open several pull requests, the next one after the
-  last merged, so without a ticket the crew only ever proposes it, in AUTO
-  too: nothing says no other one is coming;
+  last merged, and without a ticket nothing says no other one is coming but
+  the session's own quiet. So in AUTO it closes by itself only once it has
+  rested ten minutes since its last merge and since its last turn, with no
+  scheduled job of its own; until then it is proposed, held with that reason.
+  A session opening its pull requests one after another is at work on the
+  next, or told to start it, well within that. Before this every such session
+  waited for the user's Confirm, so in a project with no tracker the crew in
+  AUTO closed nothing by itself;
 - **or the session says so itself**: it reported its work done to its pilot
   (`pilot_report`, kind `done`) and has taken no turn since, with none of its
   pull requests still open. Without a ticket, that is its word that no other

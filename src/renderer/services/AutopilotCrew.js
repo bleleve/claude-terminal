@@ -18,8 +18,12 @@
  *     (finishedBy): its linked tickets all done or canceled in the tracker,
  *     with none of its pull requests still open; or, for a session with no
  *     ticket, its pull requests all done, one merged at least. A session may
- *     open several pull requests, the next one after the last merged, so for
- *     a session without a ticket that is only ever proposed, in AUTO too. A merged pull
+ *     open several pull requests, the next one after the last merged, so in
+ *     AUTO a session without a ticket closes by itself only once it has
+ *     rested NO_TICKET_QUIET_MS since its last merge and its last turn, with
+ *     no scheduled job to wake it (quietSinceLanding); until then it is only
+ *     proposed. One that opens its pull requests one after another is at
+ *     work on the next, or told to start it, well within that. A merged pull
  *     request is not enough while a ticket stays open: a ticket can wait on
  *     purpose (checks due on a date, a rollout to watch), and that work needs
  *     the session. The crew does not move a ticket on its own. A finished session's
@@ -182,6 +186,42 @@ function prsOf(td, overviewOf) {
 /** All done, one merged at least: a session whose work landed. */
 function landedPrs(rows) {
   return rows.length > 0 && rows.every((r) => r.verdict.group === 'done') && rows.some((r) => r.pr.state === 'merged');
+}
+
+/**
+ * How long a session without a ticket must rest after its last pull request
+ * merged before AUTO closes it by itself. Without a ticket, only that says no
+ * other pull request is coming (2026-12-13: in a project with no tracker,
+ * every session the crew found finished waited for the user's Confirm, the
+ * crew set to AUTO notwithstanding).
+ */
+const NO_TICKET_QUIET_MS = 10 * 60 * 1000;
+
+/** When the last of these pull requests merged, or null when none says. */
+function lastMergedAt(rows) {
+  let last = null;
+  for (const r of rows) {
+    if (r.pr?.state !== 'merged') continue;
+    const at = Date.parse(r.pr.mergedAt || r.pr.updatedAt || '');
+    if (Number.isFinite(at) && (last === null || at > last)) last = at;
+  }
+  return last;
+}
+
+/**
+ * Whether a session without a ticket, its pull requests landed, has stayed
+ * quiet long enough to be closed without the user: NO_TICKET_QUIET_MS since
+ * its last merge and since its last turn ended, with no scheduled job of its
+ * own (being at work, a dated wait and a hold already keep it out of the
+ * finished ones). A merge time nobody gives keeps it proposed only, as
+ * before.
+ */
+function quietSinceLanding(td, rows, now) {
+  if (Array.isArray(td.crons) && td.crons.length) return false;
+  const merged = lastMergedAt(rows);
+  if (merged === null) return false;
+  const since = Math.max(merged, Number.isFinite(td.restedAt) ? td.restedAt : 0);
+  return now - since >= NO_TICKET_QUIET_MS;
 }
 
 const sessionKeyOf = (tabId, td) => td.claudeSessionId || `tab:${tabId}`;
@@ -1019,7 +1059,7 @@ async function evaluate(now = Date.now()) {
       // Unticked on an earlier proposal: the user keeps it open in this state.
       if (settled(store, keepKeyOf(topic.id, stateOf([id, td, done])))) continue;
       finished.push([id, td, done]);
-      if (done.why === 'prs') untracked++;
+      if (done.why === 'prs' && !quietSinceLanding(td, done.rows, now)) untracked++;
       if (done.why === 'reportTicketOpen') ticketOpen++;
     }
     if (finished.length) {
@@ -1037,7 +1077,8 @@ async function evaluate(now = Date.now()) {
           // A session's word that its work is over, against a ticket still
           // open: the user settles which is right. Only proposed.
           // Without a ticket, merged pull requests are all that says the work
-          // is over, and a session may open another one: only proposed.
+          // is over, and a session may open another one: only proposed until
+          // it has stayed quiet since its last merge (quietSinceLanding).
           const held = ticketOpen ? { reason: 'ticketOpen', count: ticketOpen }
             : untracked ? { reason: 'noTicket', count: untracked }
             : unread ? { reason: 'unread', count: unread }
