@@ -579,6 +579,77 @@ describe('on the board', () => {
     expect(box.querySelector('.autopilot-confirm').disabled).toBe(true);
   });
 
+  describe('a session whose result is still unread', () => {
+    const { handleSuggestionClick } = require('../../src/renderer/ui/components/chat/autopilotSuggestion');
+    let outer;
+    const draw = () => {
+      const cards = require('../../src/renderer/services/dashboard/moves').buildCards(terminalsState.get().terminals, Board.overviewOf);
+      document.body.innerHTML = RealBoard.boardHtml(cards);
+      return document.querySelector('.move-autopilot .autopilot-suggestion');
+    };
+    // A body of their own: an earlier test's listeners would handle each click twice.
+    const freshBody = () => document.body.replaceWith(document.createElement('body'));
+    beforeEach(() => {
+      freshBody();
+      outer = jest.fn();
+      document.body.addEventListener('click', outer);
+      document.body.addEventListener('click', (e) => handleSuggestionClick(e), true);
+    });
+    afterEach(freshBody);
+
+    test('alone: its name in the steps opens it, and the card does not open another tab', async () => {
+      setup({ tabs: [tab(1, { topicRole: 'pilot', name: 'Checkout plan' }), tab(2, { name: 'ENG-12 Address form', unseenResultAt: 1000 }), tab(3, { status: 'working' })] });
+      await Crew.evaluate();
+      const box = draw();
+      const step = box.querySelector('.autopilot-steps li');
+      expect(step.textContent).toBe('Sessions: ENG-12 Address form');
+      const link = step.querySelector('.autopilot-session-link');
+      expect(link.textContent).toBe('ENG-12 Address form');
+      expect(link.title).toBe('Unread result: open the session');
+      link.click();
+      expect(TerminalManager.revealTab).toHaveBeenCalledWith(2);
+      expect(outer).not.toHaveBeenCalled();
+
+      // Read: a name again, nothing to open.
+      terminalsState.get().terminals.get(2).unseenResultAt = null;
+      expect(draw().querySelector('.autopilot-session-link')).toBeNull();
+    });
+
+    test('in the boxes: its name opens it and leaves the box as it was; the box still unticks', async () => {
+      overviews.s3 = session([ws('/code/acme-eng-13', 42)]);
+      ticketStates['ENG-13'] = 'done';
+      setup({ tabs: [tab(1, { topicRole: 'pilot' }), tab(2, { name: 'ENG-12 Address form' }), tab(3, { name: 'ENG-13 Coupon field', unseenResultAt: 1000 })] });
+      await Crew.evaluate();
+      let box = draw();
+      const links = box.querySelectorAll('.autopilot-picks .autopilot-session-link');
+      expect([...links].map((a) => a.textContent)).toEqual(['ENG-13 Coupon field']);
+      // The read one keeps its name on its box.
+      expect(box.querySelectorAll('.autopilot-pick span')[0].textContent).toBe('ENG-12 Address form');
+      expect(box.querySelectorAll('.autopilot-pick-box')[1].getAttribute('aria-label')).toBe('ENG-13 Coupon field');
+      links[0].click();
+      expect(TerminalManager.revealTab).toHaveBeenCalledWith(3);
+      expect(Crew.proposalForTopic('tp1').excluded).toBeUndefined();
+      expect(outer).not.toHaveBeenCalled();
+
+      box.querySelectorAll('.autopilot-pick-box')[1].click();
+      expect(Crew.proposalForTopic('tp1').excluded).toEqual(['3']);
+      box = draw();
+      expect(box.querySelectorAll('.autopilot-pick-box')[1].checked).toBe(false);
+    });
+
+    test('in AUTO, the line saying the crew waits for the read opens that session', async () => {
+      setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot', name: 'Checkout plan' }), tab(2, { name: 'ENG-12 Address form', unseenResultAt: 1000 }), tab(3, { status: 'working' })], active: 1 });
+      await Crew.evaluate();
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'unread', count: 1 });
+      const held = draw().querySelector('.autopilot-held');
+      expect(held.tagName).toBe('BUTTON');
+      expect(held.textContent).toBe('Waits for you: a result is still unread');
+      held.click();
+      expect(TerminalManager.revealTab).toHaveBeenCalledWith(2);
+      expect(calls).toEqual([]);
+    });
+  });
+
   test('a pass reads only the sessions it watches', async () => {
     setup({ tabs: [tab(1), [5, { project, mode: 'chat', status: 'ready', claudeSessionId: 's5' }]] });
     await Crew.tick();

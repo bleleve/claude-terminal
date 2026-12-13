@@ -212,7 +212,9 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
   dockEl.addEventListener('click', onDockClick);
   chipEl.addEventListener('click', onChipClick);
   const unsubscribe = autopilotState.subscribe(draw);
-  const unsubscribeTabs = terminals().terminalsState.subscribe(drawChip);
+  // The dock too: a crew proposal links the sessions whose result is unread,
+  // and reading one is a change of the tabs, not of the Autopilot.
+  const unsubscribeTabs = terminals().terminalsState.subscribe(() => { if (!destroyed) { drawDock(); drawChip(); } });
   draw();
 
   return {
