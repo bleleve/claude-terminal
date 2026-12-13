@@ -69,6 +69,28 @@ describe('who is whose', () => {
     expect(Reports.answerFor('t-12')).toBeNull();
   });
 
+  test('a session of the topic says whether it owes its pilot a word, and whether something will wake it', () => {
+    const { updateTerminal } = require('../../src/renderer/state/terminals.state');
+    updateTerminal(2, { owesPilotSince: 1_800_000_000_000 });
+    expect(Reports.answerFor('t-12')).toEqual({ ticket: 'ENG-12', pilot: 'Checkout plan', ticketSession: true, owes: true });
+    const wakers = [
+      { pendingPermission: { requestId: 'r1' } },
+      { backgroundTasks: 1 },
+      { wait: { at: 1_800_000_100_000 } },
+      { crons: [{ id: 'c1' }] },
+      { onHold: { kind: 'hold' } },
+    ];
+    for (const waker of wakers) {
+      updateTerminal(2, waker);
+      expect(Reports.answerFor('t-12')).toEqual({ ticket: 'ENG-12', pilot: 'Checkout plan', ticketSession: true, owes: true, woken: true });
+      updateTerminal(2, { pendingPermission: null, backgroundTasks: 0, wait: null, crons: [], onHold: null });
+    }
+    expect(Reports.answerFor('t-12')).toEqual({ ticket: 'ENG-12', pilot: 'Checkout plan', ticketSession: true, owes: true });
+    // Only a member of the topic: one outside it naming the topic owes its pilot nothing.
+    updateTerminal(3, { owesPilotSince: 1_800_000_000_000 });
+    expect(Reports.answerFor('t-loose', { topic: 'checkout' })).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
+  });
+
   test('main\'s questions are answered, its reports filed', () => {
     Reports.init();
     api.chat.onPilotChildQuery.mock.calls[0][0]({ requestId: 'q1', tabId: 't-12' });
