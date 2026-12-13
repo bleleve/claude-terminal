@@ -672,6 +672,8 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
           if (tab.ticketRef && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
           if (Array.isArray(tab.pilotReports) && tab.pilotReports.length && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { pilotReports: tab.pilotReports });
           if (tab.doneReportAt && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { doneReportAt: tab.doneReportAt });
+          // Work its pilot gave it that it has not reported on (services/PilotStalls.js).
+          if (tab.owesPilot && restoredId != null) require('./src/renderer/services/PilotStalls').restore(restoredId, tab.owesPilot);
           // On hold by its pilot, or waiting for its answer (terminal/sessionHold.js).
           if (tab.onHold && restoredId != null) {
             const onHold = require('./src/renderer/ui/components/terminal/sessionHold').makeHold(tab.onHold);
@@ -1898,6 +1900,8 @@ if (api.mcpTab) {
           : ['idle', 'awaiting_permission', 'error'],
         timeoutMs: data.timeoutMs,
       });
+      // The agent waiting on it saw it come to rest: not a stall to tell it about.
+      if (result?.ok) require('./src/renderer/services/PilotStalls').sawRest(result.tabId, result.status);
       _writeTabResponse(requestId, result);
     } catch (e) {
       console.error('[MCP Tab] wait error:', e);
@@ -1915,6 +1919,7 @@ if (api.mcpTab) {
           : ['idle', 'awaiting_permission', 'error'],
         timeoutMs: data.timeoutMs,
       });
+      if (result?.ok) require('./src/renderer/services/PilotStalls').sawRest(result.tabId, result.status);
       _writeTabResponse(requestId, result);
     } catch (e) {
       console.error('[MCP Tab] wait_any error:', e);

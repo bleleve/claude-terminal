@@ -5,7 +5,8 @@
  *
  * A session reports to its topic's pilot with the Claude Terminal MCP
  * server's `pilot_report` tool: that its own work landed (`done`, the
- * handoff), a decision for the user it waits on that changes the topic's plan
+ * handoff), that its part is ready and waits on the pilot without having
+ * landed (`ready`), a decision for the user it waits on that changes the topic's plan
  * or another session's work (`question`; one about its own ticket is asked in
  * the session), or work it found outside its own (a bug, a follow-up). The MCP
  * server cannot tell which session called it; an SDK hook on every chat
@@ -154,10 +155,10 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         const child = await askChild(ctx.tabId, topic ? { topic } : undefined);
         // No pilot to report to: the tool itself says so.
         if (!child) return {};
-        const kind = toolInput.done === true ? 'done' : toolInput.question === true ? 'question' : 'report';
+        const kind = toolInput.done === true ? 'done' : toolInput.ready === true ? 'ready' : toolInput.question === true ? 'question' : 'report';
         const title = clip(String(toolInput.title || ''), 200);
-        // A done report's links and proof line come apart from its details,
-        // so the pilot gets them even when the details are cut short.
+        // A done or ready report's links and proof line come apart from its
+        // details, so the pilot gets them even when the details are cut short.
         const prs = Array.isArray(toolInput.prs) ? toolInput.prs.filter((p) => typeof p === 'string' && p.trim()).slice(0, 5).map((p) => clip(p, 300)) : [];
         const proof = clip(String(toolInput.proof || ''), 200);
         emit({ tabId: ctx.tabId, report: { kind, title, details: clip(String(toolInput.details || '')), ...(prs.length ? { prs } : {}), ...(proof ? { proof } : {}), ...(topic ? { topic } : {}) } });

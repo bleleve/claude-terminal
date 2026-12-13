@@ -89,6 +89,9 @@ function briefFor(issue, { topicName, dir, branch, pilot = false }) {
     // Questions stay here, where the context is: each one sent up costs the
     // pilot a turn to ask it and another to relay the answer.
     lines.push('Ask the user what this ticket needs decided here, with AskUserQuestion. Only a decision that changes the topic\'s plan or another session\'s work (the topic\'s scope, which ticket goes first, a choice another session builds on) goes to the pilot, with the same tool and `question: true`: the pilot asks the user and sends you the answer.');
+    // Ready but not landed: without a word the pilot never learns it, and
+    // both wait on the other (services/PilotStalls.js).
+    lines.push('When a pull request is ready (its checks green) and you have nothing left to do until it is reviewed or merged, tell the pilot with the same tool and `ready: true`: the links in `prs`, one line of proof in `proof`. Then end your turn: a summary alone never reaches the pilot.');
     // The handoff (services/PilotReports.js): the pilot starts what comes next.
     lines.push('Once the ticket\'s work has landed (its pull requests merged, and deployed if it ships), tell the pilot with the same tool and `done: true`, in a few lines: what landed, the pull request links in `prs`, one line of proof in `proof`, and what it unblocks. The checks, review and logs stay here, where the pilot can read them. The pilot takes the next step from there. Keep the ticket open until then: its state is what says this session is finished.');
   }
@@ -143,6 +146,9 @@ async function launch({ project, topic = null, connectionId, ref, issue = null, 
   // The connection too: a report this session sends its pilot may become a
   // ticket in the same tracker (services/PilotReports.js).
   if (id != null) terminals().updateTerminal(id, { ticketRef: ticket.ref || ref, ticketConnectionId: connectionId || null });
+  // Sent with a pilot to report to, its brief is work for the pilot's topic:
+  // the session owes the pilot a word on it (services/PilotStalls.js).
+  if (id != null && pilot && send) require('./PilotStalls').owe(id);
   return { id, dir, branch };
 }
 

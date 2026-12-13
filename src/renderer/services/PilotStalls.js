@@ -1,0 +1,217 @@
+/**
+ * A topic that stalled: its pilot waits on a session it gave work to, and
+ * that session stopped without a word to it.
+ *
+ * Seen in a real topic (2026-12-12): the pilot briefed a session ("open the
+ * pull request, get CI green, do not merge"), ended its turn on "I will check
+ * its pull request when it reports", and rested. The session got CI green,
+ * found no `pilot_report` that fit ("done" meant merged), ended its turn on a
+ * summary the pilot never reads, and rested too. Nothing ran and nothing
+ * waited on the user for eight hours, until the user asked the pilot where
+ * it was. `pilot_report` has a `ready` case for that now, and this is the
+ * net under it: the Navigator (AutopilotCrew) reads a stall from the tabs and
+ * tells the pilot, on Confirm in ASK, by itself in AUTO. A rule, no model.
+ *
+ * A session owes its pilot a word from the moment its pilot gives it work (a
+ * brief, a tab_send framed as the pilot's; a ticket session the pilot's topic
+ * launched) until it reports done, ready or a question. A message the user
+ * types into it makes it the user's: it owes the pilot nothing then.
+ *
+ * A topic is stalled on a session when all of this holds, for STALL_MS:
+ *
+ *   - the session owes its pilot a word, and a turn of its ended since;
+ *   - it rests with nothing to wake it: no prompt open, no background task,
+ *     no dated wait, no scheduled job, no hold;
+ *   - no agent saw it come to rest since (a pilot's tab_wait on it returns
+ *     then, and the pilot knows);
+ *   - the pilot rests the same way.
+ *
+ * Each stall is told once: its state is the sessions and the moment each
+ * came to rest. Telling the pilot also counts as the session's word, so a
+ * pilot that decides to wait is not told again until the session moves.
+ */
+
+'use strict';
+
+const { formatReport, parseRelayed } = require('../ui/components/chat/relayedReports');
+
+/** How long a topic must stay still before it counts as stalled. */
+const STALL_MS = 2 * 60 * 1000;
+/** How much of a session's last message reaches the pilot, and the card. */
+const EXCERPT_MAX = 800;
+const LINE_MAX = 160;
+
+const terminals = () => require('../state/terminals.state');
+const api = () => window.electron_api;
+
+function save() {
+  try { require('./TerminalSessionService').saveTerminalSessions(); } catch (e) { /* saved with the next change */ }
+}
+
+// ── What the tabs carry ──────────────────────────────────────────────────────
+//
+//   owesPilotSince  when its pilot last gave it work it has not reported on
+//   restedAt        when its last turn ended
+//   agentSawAt      when an agent's tab_wait last saw it come to rest
+
+/** The pilot gave the session work: it owes the pilot a word from now. */
+function owe(id, at = Date.now()) {
+  if (id == null || !terminals().getTerminal(id)) return;
+  terminals().updateTerminal(id, { owesPilotSince: at });
+  save();
+}
+
+/** The session reported to its pilot, or the pilot was told for it. */
+function answered(id) {
+  if (id == null || !terminals().getTerminal(id)?.owesPilotSince) return;
+  terminals().updateTerminal(id, { owesPilotSince: null });
+  save();
+}
+
+/**
+ * A message reaching a chat session (ChatView's send). One its pilot framed
+ * is work it owes the pilot a word on; one the user typed in its composer
+ * makes the session theirs. Anything else sent from outside (the Mechanic's
+ * fix, another session's message) leaves it as it was.
+ * @param {{ fromOutside: boolean }} how whether it came from outside the composer
+ */
+function noteMessage(id, text, { fromOutside = false } = {}) {
+  if (id == null) return;
+  const relayed = parseRelayed(text);
+  if (fromOutside) {
+    if (relayed?.some((r) => r.kind === 'message' && r.sender === 'pilot')) owe(id);
+    return;
+  }
+  if (!relayed) answered(id);
+}
+
+/** An agent's tab_wait saw the tab come to rest. */
+function sawRest(tabId, status) {
+  if (status !== 'idle') return;
+  const found = terminals().getTerminalByTabId(tabId);
+  if (found) terminals().updateTerminal(found.id, { agentSawAt: Date.now() });
+}
+
+/** What a saved tab keeps of it: only for a session that owes its pilot a word. */
+function saved(td) {
+  if (!td?.owesPilotSince) return null;
+  return { since: td.owesPilotSince, restedAt: td.restedAt || null, sawAt: td.agentSawAt || null };
+}
+
+/** Put it back on a restored tab. */
+function restore(id, raw) {
+  if (id == null || !raw || !Number.isFinite(raw.since)) return;
+  terminals().updateTerminal(id, {
+    owesPilotSince: raw.since,
+    ...(Number.isFinite(raw.restedAt) ? { restedAt: raw.restedAt } : {}),
+    ...(Number.isFinite(raw.sawAt) ? { agentSawAt: raw.sawAt } : {}),
+  });
+}
+
+// ── The rule ─────────────────────────────────────────────────────────────────
+
+/**
+ * Whether a chat session rests with nothing that will wake it, and has for
+ * STALL_MS. A session restored without a turn since has no `restedAt`: it
+ * rests from before, which is long enough.
+ */
+function stillFor(td, now) {
+  return td?.mode === 'chat'
+    && td.status === 'ready'
+    && !td.pendingPermission
+    && !(td.backgroundTasks > 0)
+    && !td.wait
+    && !(Array.isArray(td.crons) && td.crons.length)
+    && !td.onHold
+    && (!td.restedAt || now - td.restedAt >= STALL_MS);
+}
+
+/**
+ * The sessions of a topic stalled on its pilot, or none.
+ * @param {Array<[any, Object]>} tabs the topic's Claude sessions, as [terminal id, termData]
+ * @param {[any, Object]|null} pilot
+ * @returns {Array<[any, Object]>}
+ */
+function stalledIn(tabs, pilot, now = Date.now()) {
+  if (!pilot || !stillFor(pilot[1], now)) return [];
+  return tabs.filter(([, td]) => td !== pilot[1]
+    && !!td.owesPilotSince
+    && Number.isFinite(td.restedAt) && td.restedAt > td.owesPilotSince
+    && !(td.agentSawAt >= td.restedAt)
+    && stillFor(td, now));
+}
+
+/** The state a stall is told once for: each session and when it came to rest. */
+function stateOf(stalled) {
+  return stalled.map(([id, td]) => `${td.claudeSessionId || `tab:${id}`}@${td.restedAt}`).sort().join('|');
+}
+
+const cut = (s, n) => {
+  const text = String(s || '').trim();
+  return text.length > n ? `${text.slice(0, n - 1)}…` : text;
+};
+
+/** The first line of an excerpt, for a card's one line. */
+const firstLine = (text) => cut(String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '', LINE_MAX);
+
+/**
+ * A session's last words: the end of its last message, read from its
+ * transcript (the tab holds no copy of it). '' when it cannot be read.
+ */
+async function lastWords(td) {
+  const projectPath = td?.project?.path;
+  const sessionId = td?.claudeSessionId;
+  if (!projectPath || !sessionId) return '';
+  try {
+    const res = await api()?.chat?.loadHistory?.({ projectPath, sessionId, limit: 40 });
+    const msgs = res?.success && Array.isArray(res.messages) ? res.messages : [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i];
+      if (m?.role === 'assistant' && m.type === 'text' && String(m.text || '').trim()) return cut(m.text, EXCERPT_MAX);
+    }
+  } catch (e) { /* the pilot is told all the same */ }
+  return '';
+}
+
+/** "12 min", "3 h 05": how long ago, as the pilot reads it. */
+function ago(at, now) {
+  const min = Math.max(1, Math.round((now - at) / 60000));
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
+}
+
+/**
+ * What the pilot is told, in English like every prompt the app writes, and
+ * short (chat/relayedReports.js): who stopped, its last words, and one line
+ * on what to do. The chat folds it like a report.
+ * @param {Array<{ name: string, tab?: string, restedAt: number, excerpt?: string }>} sessions
+ */
+function messageFor(sessions, now = Date.now()) {
+  return sessions.map((s) => formatReport({
+    kind: 'stalled',
+    from: s.name || s.tab || '',
+    tab: s.tab || '',
+    lines: [
+      `It ended its turn ${ago(s.restedAt, now)} ago without reporting to you, and nothing runs in it now.${s.excerpt ? ' Its last message:' : ''}`,
+      // A blank line after the quote, or markdown carries the next line into it.
+      s.excerpt ? `${s.excerpt.split('\n').map((l) => `> ${l}`).join('\n')}\n` : '',
+      'Take the next step: send it what to do with tab_send, or tell the user what waits on them.',
+    ],
+  })).join('\n\n');
+}
+
+module.exports = {
+  STALL_MS,
+  owe,
+  answered,
+  noteMessage,
+  sawRest,
+  saved,
+  restore,
+  stillFor,
+  stalledIn,
+  stateOf,
+  lastWords,
+  firstLine,
+  messageFor,
+};

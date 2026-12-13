@@ -12,6 +12,11 @@
  *   - **done**: the session's work landed (its pull request merged, deployed).
  *     It goes straight to the pilot as a message, so the pilot takes the
  *     topic's next step without waiting on the user: that is the handoff.
+ *   - **ready**: the session's part is ready but has not landed, and waits on
+ *     the pilot (a pull request open and green, that its brief leaves for the
+ *     pilot to review or merge). Straight to the pilot as well. Without it a
+ *     session told "do not merge" had no report that fit, ended its turn on a
+ *     summary the pilot never reads, and both waited on the other.
  *   - **question**: a decision for the user that changes the topic's plan or
  *     another session's work, which the session's work waits on. It goes
  *     straight to the pilot too, which puts it to the user and relays the
@@ -147,13 +152,13 @@ function deliver({ tabId, report } = {}) {
   const targetId = child ? child.pilotId : found.id;
   const target = getTerminal(targetId);
   const from = found.data;
-  const kind = ['pr', 'done', 'question'].includes(report.kind) ? report.kind : 'report';
+  const kind = ['pr', 'done', 'ready', 'question'].includes(report.kind) ? report.kind : 'report';
   const entry = {
     id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     at: Date.now(),
     kind,
     title: String(report.title || '').slice(0, 200),
-    details: cut(report.details, kind === 'done' ? MAX_DONE_DETAILS : MAX_DETAILS),
+    details: cut(report.details, kind === 'done' || kind === 'ready' ? MAX_DONE_DETAILS : MAX_DETAILS),
     head: String(report.head || '').slice(0, 200),
     prs: Array.isArray(report.prs) ? report.prs.slice(0, 5).map((p) => String(p).slice(0, 300)) : [],
     proof: String(report.proof || '').replace(/\s+/g, ' ').trim().slice(0, 200),
@@ -183,9 +188,13 @@ function deliver({ tabId, report } = {}) {
   }
   // The handoff: a session whose work landed tells its pilot, which carries
   // on with the topic at once (queued behind its turn if it is working), or
-  // once the user has answered it (held on its card until then). A question
-  // goes the same way: the pilot asks it, and nobody needs to triage it first.
-  const straight = entry.kind === 'done' || entry.kind === 'question';
+  // once the user has answered it (held on its card until then). Work ready
+  // and a question go the same way: the pilot acts on them, and nobody needs
+  // to triage them first.
+  const straight = entry.kind === 'done' || entry.kind === 'ready' || entry.kind === 'question';
+  // The session gave its pilot the word it owed: the Navigator no longer
+  // reads its rest as a stall (services/PilotStalls.js).
+  if (straight && child) require('./PilotStalls').answered(found.id);
   if (straight && child && target?.tabId) {
     const held = waitsOnUser(target);
     const res = held ? null : TM().sendToTab(target.tabId, messageFor(entry), { background: true });
@@ -197,7 +206,7 @@ function deliver({ tabId, report } = {}) {
       try {
         require('../ui/components/Toast').showToast({
           type: 'info',
-          title: t(entry.kind === 'question' ? 'pilotReports.toastQuestion' : 'pilotReports.toastDone', { session: entry.from.ticket || entry.from.name, pilot: target.name || '' }),
+          title: t(entry.kind === 'question' ? 'pilotReports.toastQuestion' : entry.kind === 'ready' ? 'pilotReports.toastReady' : 'pilotReports.toastDone', { session: entry.from.ticket || entry.from.name, pilot: target.name || '' }),
           message: entry.title || entry.details.split('\n')[0].slice(0, 120),
           action: t('pilotReports.show'),
           onAction: () => show(targetId),
@@ -345,6 +354,10 @@ function messageFor(entry, { ticket = true } = {}) {
     // Sent without the user: the pilot carries on with the plan it holds, and
     // what is the user's call stays the user's.
     lines.push('Check it against the topic\'s plan and start what comes next; ask the user only what is theirs to decide. Its full account (checks, review, logs) stays in its tab.');
+  } else if (entry.kind === 'ready') {
+    // Ready but not landed: the session waits on the pilot, which is the one
+    // to move. Said in a line, so it does not wait in turn.
+    lines.push('It waits on you: review or merge it if the topic\'s plan gives you that, or tell the user it waits on them, then send it its next step with tab_send. Its full account stays in its tab.');
   } else if (entry.kind === 'question') {
     // The session was told not to ask it itself (PilotGuard): if the answer
     // never reaches it, it waits for nothing.

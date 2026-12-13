@@ -488,8 +488,17 @@ describe('the crew reports', () => {
     service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'unchanged', key: 'landed:tp1:a' });
     expect(service.store.stats['p1:ground-crew']).toMatchObject({ proposed: 1, acceptedUnchanged: 1, streak: 1 });
     expect(service.store.seen['landed:tp1:a']).toEqual(expect.any(Number));
-    // Only the crew reports from the renderer.
+    // Only the crew reports from the renderer: the Navigator only about a
+    // topic that stalled, which is the one crew kind it takes.
     expect(service.crewRecord({ projectId: 'p1', agentId: 'navigator', outcome: 'unchanged' }).success).toBe(false);
+    expect(service.crewRecord({ projectId: 'p1', agentId: 'navigator', outcome: 'unchanged', entry: { kind: 'question' } }).success).toBe(false);
+    expect(service.crewRecord({ projectId: 'p1', agentId: 'navigator', outcome: 'unchanged', entry: { kind: 'pr' } }).success).toBe(false);
+    expect(service.crewRecord({ projectId: 'p1', agentId: 'navigator', outcome: 'proposed', key: 'stalled:tp1:a', entry: { kind: 'stalled', proposal: { decision: 'relay', topic: 'Checkout', sessions: ['ENG-12'] } } })).toEqual({ success: true });
+    expect(service.store.stats['p1:navigator']).toMatchObject({ proposed: 1 });
+    expect(service.store.journal.at(-1)).toMatchObject({ agentId: 'navigator', kind: 'stalled', event: 'proposed', proposal: { decision: 'relay', sessions: ['ENG-12'] } });
+    expect(service.crewHandled({ projectId: 'p1', agentId: 'navigator', kind: 'stalled', proposal: { decision: 'relay' }, key: 'stalled:tp1:a' }).success).toBe(true);
+    expect(service.crewHandled({ projectId: 'p1', agentId: 'navigator', kind: 'question' }).success).toBe(false);
+    expect(service.crewHandled({ projectId: 'p1', agentId: 'ground-crew', kind: 'stalled' }).success).toBe(false);
     expect(service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'maybe' }).success).toBe(false);
   });
 

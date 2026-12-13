@@ -70,6 +70,11 @@
  * Pull requests are read the board's way (MoveBoard.refreshOverviews, one
  * shared cache), only for the sessions of a topic whose project has a crew
  * agent on, at most once a minute each.
+ *
+ * The Navigator watches topics here too, by a rule: a topic where nothing
+ * moves because a session its pilot gave work to stopped without reporting
+ * (services/PilotStalls.js). It tells the pilot, with that session's last
+ * words: on Confirm in ASK, by itself in AUTO within the hourly cap.
  */
 
 'use strict';
@@ -78,6 +83,7 @@ const A = require('../../shared/autopilot');
 const { t } = require('../i18n');
 const { autopilotState, proposalFor } = require('../state/autopilot.state');
 const { sessionPrRows } = require('./dashboard/moves');
+const Stalls = require('./PilotStalls');
 
 const TICK_MS = 60 * 1000;
 const SETTLE_MS = 3000;
@@ -744,6 +750,98 @@ function reportSent(label, p) {
   } catch (e) { /* no toast in tests without a DOM */ }
 }
 
+// ── The Navigator: a topic that stalled ──────────────────────────────────────
+
+const pilotOfTopic = (tabs) => tabs.find(([, td]) => td.topicRole === 'pilot') || null;
+
+/** The proposal's own words: what the suggestion line and the day's log show. */
+function stallProposalOf(plan) {
+  return { decision: 'relay', topic: plan.topic, topicId: plan.topicId, sessions: plan.sessions.map((s) => s.name) };
+}
+
+/**
+ * Tell the pilot, in one message for every session it waits on. Not once the
+ * pilot moved meanwhile: it may be on it already, and the next pass says.
+ * @returns {boolean} whether it went
+ */
+function relay(plan, now = Date.now()) {
+  const pilot = terminalsState().get().terminals.get(plan.pilotId);
+  if (!pilot?.tabId || !Stalls.stillFor(pilot, now)) return false;
+  const text = Stalls.messageFor(plan.sessions.map((s) => ({ name: s.name, tab: s.stableTabId, restedAt: s.restedAt, excerpt: s.excerpt })), now);
+  const res = require('../ui/components/TerminalManager').sendToTab(pilot.tabId, text, { background: true });
+  if (res?.ok !== true) return false;
+  // Told for them: the pilot has their word now, and it decides what follows.
+  for (const s of plan.sessions) Stalls.answered(s.tabId);
+  return true;
+}
+
+function reportRelayed(label, plan) {
+  try {
+    require('../ui/components/Toast').showToast({
+      type: 'info',
+      title: t('autopilot.stall.sent', { agent: label, sessions: plan.sessions.map((s) => `“${s.name}”`).join(', ') }),
+      message: plan.topic || '',
+      action: t('pilotReports.show'),
+      onAction: () => require('../ui/components/TerminalManager').revealTab?.(plan.pilotId),
+    });
+  } catch (e) { /* no toast in tests without a DOM */ }
+}
+
+/** One pass of the Navigator over the topics: the ones that stalled on their pilot. */
+async function evaluateStalls(store, terminals, standing, now) {
+  const { listTopics, isClaudeSession } = require('../ui/components/terminal/topics');
+  for (const topic of listTopics(terminals)) {
+    const tabs = topic.tabIds.map((id) => [id, terminals.get(id)]).filter(([, td]) => td && isClaudeSession(td));
+    const pilot = pilotOfTopic(tabs);
+    if (!pilot) continue;
+    const projectId = projectIdOf(pilot[1]);
+    const agent = A.agentFor(store, projectId, A.STALL_KIND);
+    if (!agent) continue;
+    const stalled = Stalls.stalledIn(tabs, pilot, now);
+    if (!stalled.length) continue;
+    const key = `stalled:${topic.id}:${hash(Stalls.stateOf(stalled))}`;
+    if (settled(store, key)) continue;
+    standing.add(key);
+    let p = proposalFor(key);
+    if (!p) {
+      const sessions = [];
+      for (const [id, td] of stalled) {
+        sessions.push({ tabId: id, stableTabId: td.tabId || null, name: td.name || '', restedAt: td.restedAt, excerpt: await Stalls.lastWords(td) });
+      }
+      const plan = { topicId: topic.id, topic: topic.name, pilotId: pilot[0], pilotName: pilot[1].name || '', sessions };
+      p = {
+        requestId: key,
+        projectId,
+        agentId: agent.id,
+        template: agent.template,
+        agentName: agent.name || null,
+        kind: A.STALL_KIND,
+        status: 'ready',
+        held: null,
+        proposal: stallProposalOf(plan),
+        plan,
+        at: now,
+      };
+      setProposal(p);
+      if (!_counted.has(key)) {
+        _counted.add(key);
+        api()?.autopilot?.crewRecord?.({ projectId, agentId: agent.id, outcome: 'proposed', key, entry: journalEntry(p) });
+      }
+    }
+    if (agent.mode !== 'auto') continue;
+    if (A.handledSince(store.log, agent.id, now - HOUR_MS) >= A.AUTO_CAP_PER_HOUR) {
+      if (p.held?.reason !== 'cap') setProposal({ ...p, held: { reason: 'cap', cap: A.AUTO_CAP_PER_HOUR } });
+      continue;
+    }
+    if (!relay(p.plan, now)) continue;
+    settle(key);
+    dropProposal(key);
+    standing.delete(key);
+    api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: A.STALL_KIND, proposal: p.proposal, key, entry: journalEntry(p) });
+    reportRelayed(labelOf(agent), p.plan);
+  }
+}
+
 // ── Proposals ────────────────────────────────────────────────────────────────
 
 function crewProposals() {
@@ -763,7 +861,7 @@ function proposalsForTab(id) {
   const piloted = td?.topicRole === 'pilot' ? td.topic?.id : null;
   return crewProposals().filter((p) => same(p.plan?.tabId)
     || (p.plan?.sessions || []).some((s) => same(s.tabId))
-    || (piloted && p.kind === 'landed' && p.plan?.topicId === piloted));
+    || (piloted && (p.kind === 'landed' || p.kind === A.STALL_KIND) && p.plan?.topicId === piloted));
 }
 
 function setProposal(p) {
@@ -782,6 +880,11 @@ const labelOf = (agent) => agent.name || t(`autopilot.template.${agent.template}
 /** The crew's proposal standing for a topic, or null: the board's card shows it. */
 function proposalForTopic(topicId) {
   return crewProposals().find((p) => p.kind === 'landed' && p.proposal?.topicId === topicId) || null;
+}
+
+/** The Navigator's proposal to tell a topic's pilot about a stall, or null: the board's card shows it too. */
+function stallForTopic(topicId) {
+  return crewProposals().find((p) => p.kind === A.STALL_KIND && p.proposal?.topicId === topicId) || null;
 }
 
 // ── A finished session is not woken ──────────────────────────────────────────
@@ -883,6 +986,7 @@ async function evaluate(now = Date.now()) {
   const standing = new Set();
 
   await evaluateMechanic(store, terminals, overviewOf, standing, now);
+  await evaluateStalls(store, terminals, standing, now);
 
   const activeId = terminalsState().get().activeTerminal;
   const { listTopics, isClaudeSession } = require('../ui/components/terminal/topics');
@@ -1020,6 +1124,15 @@ async function propose(key, plan, agent, projectId, held) {
 async function confirm(requestId) {
   const p = proposalFor(requestId);
   if (!p || p.status !== 'ready' || !p.plan) return false;
+  if (p.kind === A.STALL_KIND) {
+    // The pilot moved since: nothing stalls any more, and the next pass drops it.
+    if (!relay(p.plan)) return false;
+    settle(requestId);
+    dropProposal(requestId);
+    api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'unchanged', key: requestId, entry: journalEntry(p) });
+    reportRelayed(p.agentName || t(`autopilot.template.${p.template}.name`), p.plan);
+    return true;
+  }
   if (p.kind === 'pr') {
     // The session started working since: the proposal comes back once it rests.
     if (!sendPrompt(p.plan)) return false;
@@ -1159,6 +1272,7 @@ module.exports = {
   toggleSession,
   land,
   proposalForTopic,
+  stallForTopic,
   proposalForPr,
   proposalsForTab,
   finishedSession,

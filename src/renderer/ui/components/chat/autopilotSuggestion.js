@@ -27,6 +27,9 @@ function agentLabel(p) {
   return t('autopilot.agent');
 }
 
+/** Session names in a sentence, each quoted the way the language quotes a name. */
+const quotedNames = (names) => (names || []).filter(Boolean).map((name) => t('autopilot.stall.quoted', { name })).join(', ');
+
 /** What the proposal says, in one line. */
 function proposalSummary(p) {
   const prop = p?.proposal;
@@ -45,6 +48,8 @@ function proposalSummary(p) {
   // session or under its pull request, and the journal shows the tab beside it.
   if (prop.decision === 'send') return t(`autopilot.mechanic.${prop.code}`, { check: prop.check || 'CI', base: prop.base || 'main' });
   if (prop.decision === 'revise') return t('autopilot.proposal.revise', { feedback: prop.feedback || '' });
+  // The Navigator, on a topic that stalled: who it tells the pilot about.
+  if (prop.decision === 'relay') return t('autopilot.proposal.relay', { sessions: quotedNames(prop.sessions) });
   return '';
 }
 
@@ -76,6 +81,19 @@ function proposalSteps(p) {
   const prop = p?.proposal;
   // The Mechanic's: which pull request the prompt is about.
   if (prop?.decision === 'send' && prop.pr) return [`#${prop.pr.number} ${prop.pr.title || ''}`.trim()];
+  // The Navigator's relay: since when nothing moves, and what each session
+  // said last, which is what the pilot will read.
+  if (prop?.decision === 'relay') {
+    const sessions = Array.isArray(p.plan?.sessions) ? p.plan.sessions : [];
+    const since = Math.min(...sessions.map((x) => x.restedAt).filter(Number.isFinite));
+    const steps = Number.isFinite(since) ? [t('autopilot.stall.since', { time: new Date(since).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) })] : [];
+    const { firstLine } = require('../../../services/PilotStalls');
+    for (const x of sessions) {
+      const words = firstLine(x.excerpt);
+      if (words) steps.push(t('autopilot.stall.lastWords', { session: t('autopilot.stall.quoted', { name: x.name }), words }));
+    }
+    return steps;
+  }
   if (!['land', 'finish', 'close-pilot'].includes(prop?.decision)) return [];
   const steps = [];
   // Why a pilot can go: its tickets are done, or its own pull requests merged.

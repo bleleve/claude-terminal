@@ -516,6 +516,11 @@ mark.chat-search-hit.current {
   --relayed-color: var(--warning);
 }
 
+/* A session that stopped without reporting, told by the Navigator. */
+.chat-relayed-report[data-kind="stalled"] {
+  --relayed-color: var(--warning);
+}
+
 .chat-relayed-report[data-kind="message"],
 .chat-relayed-report[data-kind="sent"] {
   --relayed-color: var(--info);
@@ -7627,6 +7632,11 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 
 .pilot-report[data-kind="question"] {
   --report-color: var(--info);
+}
+
+/* Ready, not landed: it waits on the pilot. */
+.pilot-report[data-kind="ready"] {
+  --report-color: var(--accent);
 }
 
 /* Folded, the whole card: who reported, its title, what settles it, the
