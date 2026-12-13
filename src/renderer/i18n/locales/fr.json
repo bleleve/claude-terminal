@@ -5269,6 +5269,7 @@
       },
       "revise": "Revoir le plan : {feedback}",
       "relay": "Signaler au pilote un arrêt sans compte rendu : {sessions}",
+      "result": "Transmettre au pilote ce que « {session} » a laissé non lu : {line}",
       "land": "Faire atterrir {topic}",
       "finish": "Fermer les sessions terminées de {topic}",
       "closePilot": "Fermer la pilote de {topic}"
@@ -5848,6 +5849,7 @@
       "report": "Travail trouvé",
       "pr": "2e PR refusée",
       "stalled": "À l’arrêt",
+      "result": "Résultat non lu",
       "pilot": "Pilote",
       "session": "Session",
       "to": "À",

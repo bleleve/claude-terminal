@@ -1310,6 +1310,8 @@ class TerminalManager extends BaseComponent {
       // A new turn: the work the session reported done (services/PilotReports.js)
       // is behind it, and the Ground crew no longer reads it as finished.
       if (status === 'working' && termData.doneReportAt) patch.doneReportAt = null;
+      // Likewise what it reported in its last turn: this turn's result is new.
+      if (status === 'working' && termData.reportedAt) patch.reportedAt = null;
       updateTerminal(id, patch);
       const tab = document.querySelector(`.terminal-tab[data-id="${id}"]`);
       if (tab) {
@@ -4918,6 +4920,7 @@ class TerminalManager extends BaseComponent {
       }
       if (Array.isArray(tab.pilotReports) && tab.pilotReports.length) updateTerminal(id, { pilotReports: tab.pilotReports });
       if (tab.doneReportAt) updateTerminal(id, { doneReportAt: tab.doneReportAt });
+      if (tab.reportedAt) updateTerminal(id, { reportedAt: tab.reportedAt });
       if (tab.owesPilot) require('../../services/PilotStalls').restore(id, tab.owesPilot);
       if (tab.onHold) {
         const onHold = sessionHold.makeHold(tab.onHold);

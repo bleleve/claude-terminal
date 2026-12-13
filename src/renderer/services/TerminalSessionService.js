@@ -210,6 +210,9 @@ function _snapshotSessions() {
       ...(td.topic && td.ledBy ? { ledBy: ledByNow(td, terminals) } : {}),
       // That it reported its own work done, which the Ground crew reads after a restart too.
       ...(td.doneReportAt ? { doneReportAt: td.doneReportAt } : {}),
+      // That its pilot has its last turn's result (done or ready), which the
+      // Ground crew reads before holding a closing for an unread result.
+      ...(td.reportedAt ? { reportedAt: td.reportedAt } : {}),
       // Work its pilot gave it that it has not reported on: a stall the
       // Navigator still tells after a restart (services/PilotStalls.js).
       ...(td.owesPilotSince ? { owesPilot: require('./PilotStalls').saved(td) } : {}),

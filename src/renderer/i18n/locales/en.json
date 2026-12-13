@@ -5269,6 +5269,7 @@
       },
       "revise": "Revise the plan: {feedback}",
       "relay": "Tell the pilot who stopped without reporting: {sessions}",
+      "result": "Tell the pilot what “{session}” left unread: {line}",
       "land": "Land {topic}",
       "finish": "Close the finished sessions of {topic}",
       "closePilot": "Close the pilot of {topic}"
@@ -5848,6 +5849,7 @@
       "report": "Found work",
       "pr": "Second PR refused",
       "stalled": "Stopped",
+      "result": "Unread result",
       "pilot": "Pilot",
       "session": "Session",
       "to": "To",

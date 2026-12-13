@@ -5269,6 +5269,7 @@
       },
       "revise": "修改计划：{feedback}",
       "relay": "告知领航会话谁未汇报就停下了：{sessions}",
+      "result": "把“{session}”无人阅读的内容转告领航会话：{line}",
       "land": "让 {topic} 落地",
       "finish": "关闭 {topic} 中已完成的会话",
       "closePilot": "关闭 {topic} 的领航会话"
@@ -5848,6 +5849,7 @@
       "report": "发现的工作",
       "pr": "第二个 PR 被拒绝",
       "stalled": "已停下",
+      "result": "未读结果",
       "pilot": "领航会话",
       "session": "会话",
       "to": "发给",

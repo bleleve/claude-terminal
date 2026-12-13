@@ -411,6 +411,36 @@ class AutopilotService {
     return { success: true, rules: A.normalizeSuggestions(raw), read: corrections.length };
   }
 
+  /**
+   * Read a finished session's last message, which nobody read, before the
+   * Ground crew closes it in AUTO (services/AutopilotCrew.js): routine, or a
+   * line its pilot must hear first. The Navigator that watches the topic
+   * reads it, on its model; one call, with no transcript and no tool, run
+   * from the app's data folder so no project's CLAUDE.md is read either.
+   * @returns {Promise<{ success: boolean, important?: boolean, line?: string, error?: string }>}
+   */
+  async triageResult({ projectId, agentId, session = '', text = '' } = {}) {
+    const agent = this._crewAgent(projectId, agentId, A.STALL_KIND);
+    if (!agent) return { success: false, error: 'No Navigator watches this topic' };
+    if (typeof text !== 'string' || !text.trim()) return { success: false, error: 'Nothing to read' };
+    let model = A.AGENT_DEFAULT_MODEL;
+    try { model = this.resolveAgent(agent).model; } catch (e) { /* its file is gone: the default model still reads */ }
+    try {
+      const raw = await this.chat.runSinglePrompt({
+        cwd: path.dirname(this._file),
+        prompt: A.buildTriagePrompt({ session, text }),
+        model,
+        maxTurns: MAX_TURNS,
+        disallowedTools: MUTATING_TOOLS,
+        outputFormat: { type: 'json_schema', schema: A.TRIAGE_SCHEMA },
+      });
+      const read = A.normalizeTriage(raw);
+      return read ? { success: true, ...read } : { success: false, error: 'No reading came back' };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+
   // ── The user on a proposal ─────────────────────────────────────────────────
 
   /** Apply a proposal: the session gets the answer the agent proposed. */

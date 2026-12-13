@@ -5269,6 +5269,7 @@
       },
       "revise": "Revisar o plano: {feedback}",
       "relay": "Avisar o piloto de quem parou sem relatar: {sessions}",
+      "result": "Passar ao piloto o que “{session}” deixou sem leitura: {line}",
       "land": "Pousar {topic}",
       "finish": "Fechar as sessões concluídas de {topic}",
       "closePilot": "Fechar a piloto de {topic}"
@@ -5848,6 +5849,7 @@
       "report": "Trabalho encontrado",
       "pr": "Segundo PR recusado",
       "stalled": "Parada",
+      "result": "Resultado não lido",
       "pilot": "Piloto",
       "session": "Sessão",
       "to": "Para",

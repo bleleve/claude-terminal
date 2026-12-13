@@ -55,6 +55,8 @@
  * AUTO the finished sessions close by themselves within the
  * hourly cap, and it says what it did. Not over a result the user has not
  * read yet, nor the tab on screen: then it proposes, and says why it waits.
+ * A session's unread result is its pilot's first, when it has one: what it
+ * reported, or what the Navigator found worth passing on (unreadHolds).
  * It is a rule of the app's, not a model: nothing to instruct, nothing to
  * teach.
  *
@@ -926,6 +928,93 @@ async function evaluateStall(store, topic, { lead: pilot, sub, tabs }, standing,
   reportRelayed(labelOf(agent), p.plan);
 }
 
+// ── The Navigator: a result nobody read ──────────────────────────────────────
+//
+// A finished session whose last result nobody read held its closing for the
+// user, in AUTO too. A session a pilot briefs finishes off screen by nature:
+// in one project 33 of the Ground crew's 41 holds over two days were that
+// one, and it closed 3 sessions by itself (2026-12-13).
+//
+// For a session of a topic with a pilot (the sub-pilot that leads it, else
+// the topic's), that result is first the pilot's:
+//   - it reported done or ready in that turn (`reportedAt`): the pilot has
+//     it, and nothing holds;
+//   - otherwise the Navigator watching the topic reads its last message
+//     (AutopilotService.triageResult, on its model, once per turn). Routine:
+//     nothing holds. Something the pilot must know: that line goes to the
+//     pilot, counted in the Navigator's hourly cap, and then nothing holds.
+// A session with no pilot is the user's: its unread result still waits for
+// them. So does one while its reading runs or after it failed, and a line
+// the cap or a pilot waiting on the user keeps from going yet.
+
+/** `${session}@${turn}` -> { state: 'pending'|'quiet'|'important'|'told'|'failed', line? } */
+const _readings = new Map();
+
+/** One reading per turn: the turn's end names it. */
+const readingKey = (id, td) => `${sessionKeyOf(id, td)}@${td.restedAt || td.unseenResultAt || ''}`;
+
+/** Have the Navigator read a session's last message; the next pass looks at what it found. */
+function startReading(key, td, agent, projectId) {
+  _readings.set(key, { state: 'pending' });
+  (async () => {
+    let next = { state: 'failed' };
+    try {
+      const text = await Stalls.lastWords(td, A.TRIAGE_TEXT_MAX);
+      const res = text ? await api()?.autopilot?.triageResult?.({ projectId, agentId: agent.id, session: td.name || '', text }) : null;
+      if (res?.success) next = res.important ? { state: 'important', line: res.line } : { state: 'quiet' };
+    } catch (e) { /* unread it stays, for the user */ }
+    if (_readings.get(key)?.state === 'pending') _readings.set(key, next);
+    soon();
+  })();
+}
+
+/** Pass the line on to the pilot, in the background; not while the pilot waits on the user. */
+function tellPilot(pilotTd, td, line) {
+  if (!pilotTd?.tabId || pilotTd.pendingPermission) return false;
+  const { formatReport } = require('../ui/components/chat/relayedReports');
+  const text = formatReport({
+    kind: 'result',
+    from: td.name || td.tabId || '',
+    tab: td.tabId || '',
+    lines: [
+      'It finished and the Ground crew is closing it. Nobody read its last message, and the Navigator found this in it for you:',
+      `> ${line}\n`,
+      'Take it up, or tell the user. Its conversation stays on disk if you need more of it.',
+    ],
+  });
+  const res = require('../ui/components/TerminalManager').sendToTab(pilotTd.tabId, text, { background: true });
+  return res?.ok === true;
+}
+
+/**
+ * Whether a finished session's unread result still holds its closing in
+ * AUTO. Starts the Navigator's reading when there is none for this turn yet,
+ * and passes an important line on to the pilot.
+ * @param {[any, Object]|null} pilot the session the finished one reports to
+ */
+function unreadHolds(store, topic, [id, td], pilot, now) {
+  if (!td.unseenResultAt) return false;
+  if (!pilot || pilot[1] === td) return true;
+  if (td.reportedAt) return false;
+  const projectId = projectIdOf(td);
+  const agent = A.agentFor(store, projectId, A.STALL_KIND);
+  if (!agent) return true;
+  const key = readingKey(id, td);
+  const reading = _readings.get(key);
+  if (!reading) {
+    startReading(key, td, agent, projectId);
+    return true;
+  }
+  if (reading.state === 'quiet' || reading.state === 'told') return false;
+  if (reading.state !== 'important') return true;
+  if (A.handledSince(store.log, agent.id, now - HOUR_MS) >= A.AUTO_CAP_PER_HOUR) return true;
+  if (!tellPilot(pilot[1], td, reading.line)) return true;
+  _readings.set(key, { ...reading, state: 'told' });
+  const proposal = { decision: 'result', topic: topic.name, topicId: topic.id, sessions: [td.name || ''], line: reading.line };
+  api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: A.STALL_KIND, proposal, entry: { kind: A.STALL_KIND, proposal, tabId: td.tabId || null, subject: topic.name } });
+  return false;
+}
+
 // ── Proposals ────────────────────────────────────────────────────────────────
 
 function crewProposals() {
@@ -1080,7 +1169,7 @@ async function evaluate(now = Date.now()) {
   await evaluateStalls(store, terminals, standing, now);
 
   const activeId = terminalsState().get().activeTerminal;
-  const { listTopics, isClaudeSession, ledChildren } = require('../ui/components/terminal/topics');
+  const { listTopics, isClaudeSession, ledChildren, leadOf } = require('../ui/components/terminal/topics');
   for (const topic of listTopics(terminals)) {
     // A plain terminal in a topic is the topic's tool, not a session whose
     // work ends: it neither waits to be closed nor keeps the pilot open.
@@ -1127,7 +1216,14 @@ async function evaluate(now = Date.now()) {
           sessions: finished.map((f) => ({ ...sessionPlan(f[0], f[1], overviewOf, elsewhere, f[2]), keepKey: keepKeyOf(topic.id, stateOf(f)) })),
         });
         if (agent.mode === 'auto') {
-          const unread = finished.filter(([, td]) => td.unseenResultAt).length;
+          // An unread result is read once nothing else holds the closing, so
+          // the pilot hears of it when the session is about to go.
+          // Its pilot is the session that leads it (a sub-pilot), else the topic's.
+          const pilotOf = (id) => {
+            const lead = leadOf(terminals, id);
+            return lead != null && terminals.get(lead) ? [lead, terminals.get(lead)] : pilot;
+          };
+          const unread = ticketOpen || untracked ? 0 : finished.filter((f) => unreadHolds(store, topic, f, pilotOf(f[0]), now)).length;
           // A session's word that its work is over, against a ticket still
           // open: the user settles which is right. Only proposed.
           // Without a ticket, merged pull requests are all that says the work
@@ -1351,6 +1447,7 @@ function _reset() {
   _mechanicWaiting.clear();
   _waitNoted.clear();
   _ticketStates.clear();
+  _readings.clear();
 }
 
 /** Tests: no wait between closing the sessions and cleaning their worktrees. */

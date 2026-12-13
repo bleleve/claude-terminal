@@ -50,6 +50,8 @@ function proposalSummary(p) {
   if (prop.decision === 'revise') return t('autopilot.proposal.revise', { feedback: prop.feedback || '' });
   // The Navigator, on a topic that stalled: who it tells the pilot about.
   if (prop.decision === 'relay') return t('autopilot.proposal.relay', { sessions: quotedNames(prop.sessions) });
+  // The Navigator, on a finished session's unread result: what it passed on.
+  if (prop.decision === 'result') return t('autopilot.proposal.result', { session: prop.sessions?.[0] || '', line: prop.line || '' });
   return '';
 }
 
