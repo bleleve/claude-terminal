@@ -5160,7 +5160,7 @@
       "gate": "Menunggumu: ini menyangkut {gate}",
       "cap": "Menunggumu: {agent} sudah menjawab sendiri {count} kali dalam jam ini",
       "unread": "Menunggumu: ada hasil yang belum dibaca",
-      "noTicket": "Menunggu Anda: tanpa tiket, tidak ada yang memastikan tidak ada pull request lain",
+      "noTicket": "Tanpa tiket, hanya sesi yang tenang yang menandakan tidak ada pull request lain: sesi ditutup sendiri 10 menit setelah merge terakhirnya, kecuali mulai bekerja lagi",
       "ticketOpen": "Menunggu Anda: sesi melaporkan pekerjaannya selesai, tetapi tiketnya masih terbuka",
       "ticket": "Menunggu Anda: membuat tiket selalu Anda yang mengonfirmasi",
       "active": "Menunggumu: ini tab yang sedang tampil",

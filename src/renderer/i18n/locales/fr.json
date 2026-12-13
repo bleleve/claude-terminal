@@ -5160,7 +5160,7 @@
       "gate": "T’attend : ça touche {gate}",
       "cap": "T’attend : {agent} a déjà répondu seul {count} fois cette heure-ci",
       "unread": "T’attend : un résultat n’est pas encore lu",
-      "noTicket": "Attend ton accord : sans ticket, rien ne dit qu’aucune autre pull request n’arrive",
+      "noTicket": "Sans ticket, seul son calme dit qu’aucune autre pull request n’arrive : elle se ferme seule 10 minutes après sa dernière fusion, sauf si elle repart",
       "ticketOpen": "Attend ton accord : la session a signalé son travail terminé, mais son ticket est encore ouvert",
       "ticket": "T’attend : créer un ticket se confirme toujours",
       "active": "T’attend : c’est l’onglet à l’écran",

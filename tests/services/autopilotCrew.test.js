@@ -150,7 +150,7 @@ describe('finished sessions', () => {
     expect(Crew.proposalForTopic('tp1').proposal.sessions).toEqual(['ENG-12 Address form']);
   });
 
-  test('without a ticket, a session that may open another pull request is only proposed, in AUTO too', async () => {
+  test('without a ticket, a session that may open another pull request is only proposed while nothing says when its last one merged', async () => {
     links.s2 = [];
     setup({ mode: 'auto', tabs: standard(), active: 1 });
     await Crew.evaluate();
@@ -162,6 +162,75 @@ describe('finished sessions', () => {
     setup({ mode: 'auto', tabs: standard(), active: 1 });
     await Crew.evaluate();
     expect(calls).toContain('close 2');
+  });
+
+  describe('without a ticket, in AUTO: closed once quiet since its last merge', () => {
+    const MIN = 60 * 1000;
+    const NOW = Date.UTC(2026, 11, 13, 21, 0);
+    const merged = (n, at) => ({ pullRequest: { ...pr(n).pullRequest, mergedAt: new Date(at).toISOString() } });
+    const auto = (s2 = {}) => setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot', name: 'Checkout plan' }), tab(2, { name: 'Address form', ...s2 })], active: 1 });
+
+    beforeEach(() => { links.s2 = []; });
+
+    test('ten quiet minutes after its last merge, it closes by itself and says so', async () => {
+      overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 11 * MIN) })]);
+      auto({ restedAt: NOW - 30 * MIN });
+      await Crew.evaluate(NOW);
+      expect(calls).toContain('close 2');
+      expect(calls).toContain('remove /code/acme-address');
+      expect(api.autopilot.crewHandled).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'ground-crew', kind: 'landed' }));
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+    });
+
+    test('before that, only proposed; the same proposal lands once the time is up', async () => {
+      overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 4 * MIN) })]);
+      auto({ restedAt: NOW - 30 * MIN });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'noTicket', count: 1 });
+      await Crew.evaluate(NOW + 6 * MIN);
+      expect(calls).toContain('close 2');
+    });
+
+    test('the latest of its merges counts, and a turn it took after it', async () => {
+      overviews.s2 = session([
+        ws('/code/acme-address', 41, { pr: merged(41, NOW - 60 * MIN) }),
+        ws('/code/acme-address-2', 43, { pr: merged(43, NOW - 5 * MIN) }),
+      ]);
+      auto({ restedAt: NOW - 30 * MIN });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+
+      Crew._reset();
+      overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 60 * MIN) })]);
+      // It answered something a few minutes ago: quiet only since then.
+      auto({ restedAt: NOW - 3 * MIN });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'noTicket', count: 1 });
+    });
+
+    test('never by itself with a scheduled job of its own, nor without a merge time', async () => {
+      overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 120 * MIN) })]);
+      auto({ restedAt: NOW - 120 * MIN, crons: [{ id: 'j1' }] });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'noTicket', count: 1 });
+
+      Crew._reset();
+      overviews.s2 = session([ws('/code/acme-address', 41)]);
+      auto({ restedAt: NOW - 120 * MIN });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    });
+
+    test('a result the user has not read still waits for them', async () => {
+      overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 30 * MIN) })]);
+      auto({ restedAt: NOW - 30 * MIN, unseenResultAt: NOW - 30 * MIN });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'unread', count: 1 });
+    });
   });
 
   test('several pull requests: all merged and the ticket still open, it stays', async () => {
