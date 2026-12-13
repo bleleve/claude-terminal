@@ -860,7 +860,12 @@ class ChatService {
           // session for it would only cost it a turn. Its tab menu still sets one.
           hooks: mergeHooks(
             this._pilotGuard.hooksFor(() => ({ tabId: session.tabId, cwd: session.cwd || cwd })),
-            this._userWaitGuard.hooks({ waitsElsewhere: () => this._pilotGuard.waitsOnPilot(session.tabId) }),
+            // A remote CLI has none of this app's MCP tools, pilot_report
+            // included: it is not sent back to report.
+            this._userWaitGuard.hooks({
+              waitsElsewhere: () => this._pilotGuard.waitsOnPilot(session.tabId),
+              ...(remote ? {} : { owesReport: () => this._pilotGuard.owesReport(session.tabId) }),
+            }),
             remote ? null : this._sessionWaitGuard.hooksFor(() => ({
               tabId: session.tabId,
               cwd: session.cwd || cwd,
@@ -1352,7 +1357,14 @@ class ChatService {
         clearTimeout(timer);
         this._childQueries.delete(requestId);
         resolve(child && typeof child === 'object'
-          ? { ticket: String(child.ticket || ''), pilot: String(child.pilot || ''), ticketSession: child.ticketSession === true }
+          ? {
+            ticket: String(child.ticket || ''),
+            pilot: String(child.pilot || ''),
+            ticketSession: child.ticketSession === true,
+            // Whether it owes its pilot a word, and whether something will wake it (PilotGuard.owesReport).
+            ...(child.owes === true ? { owes: true } : {}),
+            ...(child.woken === true ? { woken: true } : {}),
+          }
           : null);
       });
       this._send('chat-pilot-child-query', { requestId, tabId, ...(topic ? { topic } : {}) });

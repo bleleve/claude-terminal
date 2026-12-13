@@ -122,15 +122,42 @@ function pilotNamed(topicName, id) {
 }
 
 /**
+ * Whether something will wake a session that ends its turn: a prompt open, a
+ * background task, a dated wait, a scheduled job, a hold. The same list the
+ * Navigator reads a rest by (PilotStalls.stillFor).
+ */
+function wakesItself(td) {
+  return !!td?.pendingPermission
+    || td?.backgroundTasks > 0
+    || !!td?.wait
+    || (Array.isArray(td?.crons) && td.crons.length > 0)
+    || !!td?.onHold;
+}
+
+/**
  * main's question, for the tab its stable id names: `{ ticket, pilot, ticketSession }`
  * or null. A session in a topic answers for its own; one outside any topic,
  * for the topic its report names.
+ *
+ * A session of the topic also says whether it owes its pilot a word
+ * (`owes`: the pilot gave it work it has not reported on, PilotStalls) and
+ * whether something will wake it (`woken`): main's Stop hook sends a turn
+ * that ends owing that word back once, to report (UserWaitGuard).
  */
 function answerFor(tabId, { topic = null } = {}) {
   const found = terminals().getTerminalByTabId(tabId);
   if (!found) return null;
-  const child = childOf(found.id) || (found.data?.topic?.id ? null : pilotNamed(topic, found.id));
-  return child ? { ticket: child.ticket, pilot: child.pilotTd.name || '', ticketSession: child.ticketSession } : null;
+  const own = childOf(found.id);
+  const child = own || (found.data?.topic?.id ? null : pilotNamed(topic, found.id));
+  if (!child) return null;
+  const td = found.data;
+  return {
+    ticket: child.ticket,
+    pilot: child.pilotTd.name || '',
+    ticketSession: child.ticketSession,
+    ...(own && td?.owesPilotSince ? { owes: true } : {}),
+    ...(own && wakesItself(td) ? { woken: true } : {}),
+  };
 }
 
 function save() {

@@ -243,7 +243,7 @@ found no case that fit (`done` meant merged), ended its turn on a summary the
 pilot never reads, and rested too. For eight hours nothing ran and nothing
 waited on the user, until they asked the pilot where it was.
 
-Two answers:
+Three answers:
 
 - **`pilot_report` has a `ready` case**: the session's part is ready but has
   not landed and waits on the pilot (a pull request open and green that its
@@ -272,6 +272,16 @@ Two answers:
   800 characters), and one line on what to do. Telling the pilot counts as
   the session's word, and each state (the sessions and when each came to
   rest) is told once.
+- **A session is sent back to report** (`UserWaitGuard`'s Stop hook, asking
+  `PilotGuard.owesReport`). A turn that ends while the session owes its pilot
+  a word, with nothing to wake it (no prompt open, no background task, no
+  dated wait, no scheduled job, no hold), is sent back once to call
+  `pilot_report`: done, ready or question. Not after a report since its last
+  message, not while it waits on its pilot, and only one reason per turn (a
+  wait on the user in prose comes first, a date in prose is the dated wait's).
+  A review or a check that writes its result to a file and stops now reports
+  `done`, which also tells the Ground crew its work is over: without a ticket
+  or a pull request, nothing else does. The Navigator stays the net under it.
 
 Topics only: a session outside a topic has no one to tell but the user,
 and telling "waiting on something that will never come" from "done" there
