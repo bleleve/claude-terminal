@@ -5829,6 +5829,8 @@
   },
   "ticketSessions": {
     "unreadable": "Tiket {key} tidak dapat dibaca",
+    "hasSession": "{key} sudah punya sesi: {name}",
+    "worktreeBusy": "Sudah ada sesi yang bekerja di {dir}: {name}",
     "worktreeFailed": "Tidak dapat membuka worktree tiket"
   },
   "pilotReports": {
@@ -5878,6 +5880,9 @@
     "doneAlone": "{agent}: {action}",
     "dismiss": "Abaikan",
     "opened": "{key} dibuat, sesinya sedang dimulai",
+    "openFiledSession": "Buka sesi untuk {key}",
+    "openedFiled": "Sesi untuk {key} sedang dimulai",
+    "sessionFailed": "{key} sudah dibuat, tetapi sesinya tidak terbuka",
     "failed": "Tidak bisa dilakukan: {error}",
     "gone": "Laporan ini sudah tidak ada",
     "noTracker": "Tidak ada pelacak tiket yang terhubung",

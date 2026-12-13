@@ -5829,6 +5829,8 @@
   },
   "ticketSessions": {
     "unreadable": "无法读取工单 {key}",
+    "hasSession": "{key} 已有会话：{name}",
+    "worktreeBusy": "已有会话在 {dir} 中工作：{name}",
     "worktreeFailed": "无法打开工单的工作树"
   },
   "pilotReports": {
@@ -5878,6 +5880,9 @@
     "doneAlone": "{agent}：{action}",
     "dismiss": "忽略",
     "opened": "已创建 {key}，其会话正在启动",
+    "openFiledSession": "打开 {key} 的会话",
+    "openedFiled": "{key} 的会话正在启动",
+    "sessionFailed": "已创建 {key}，但其会话未能打开",
     "failed": "无法完成：{error}",
     "gone": "此报告已不存在",
     "noTracker": "未连接任何工单系统",

@@ -5829,6 +5829,8 @@
   },
   "ticketSessions": {
     "unreadable": "Le ticket {key} n’a pas pu être lu",
+    "hasSession": "{key} a déjà une session : {name}",
+    "worktreeBusy": "Une session travaille déjà dans {dir} : {name}",
     "worktreeFailed": "Impossible d’ouvrir le worktree du ticket"
   },
   "pilotReports": {
@@ -5878,6 +5880,9 @@
     "doneAlone": "{agent} : {action}",
     "dismiss": "Ignorer",
     "opened": "{key} créé, sa session démarre",
+    "openFiledSession": "Ouvrir la session de {key}",
+    "openedFiled": "La session de {key} démarre",
+    "sessionFailed": "{key} a été créé, mais sa session ne s’est pas ouverte",
     "failed": "Impossible : {error}",
     "gone": "Cette remontée n'existe plus",
     "noTracker": "Aucun outil de tickets n'est connecté",

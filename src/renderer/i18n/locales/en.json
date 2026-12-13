@@ -5829,6 +5829,8 @@
   },
   "ticketSessions": {
     "unreadable": "Ticket {key} could not be read",
+    "hasSession": "{key} already has a session: {name}",
+    "worktreeBusy": "A session already works in {dir}: {name}",
     "worktreeFailed": "Could not open the ticket's worktree"
   },
   "pilotReports": {
@@ -5878,6 +5880,9 @@
     "doneAlone": "{agent}: {action}",
     "dismiss": "Ignore",
     "opened": "{key} created, its session is starting",
+    "openFiledSession": "Open the session for {key}",
+    "openedFiled": "The session for {key} is starting",
+    "sessionFailed": "{key} was created, but its session did not open",
     "failed": "Could not do it: {error}",
     "gone": "This report is no longer there",
     "noTracker": "No ticket tracker is connected",

@@ -144,6 +144,35 @@ describe('launching a ticket\'s session', () => {
     await TicketSessions.launch({ project, topic: null, connectionId: 'c1', ref: 'linear:ENG-12', worktree: false, onStep: (step) => seen.push(step) });
     expect(seen).toEqual(['session']);
   });
+
+  test('a ticket that has a session already, in any topic, opens nothing: the error names it and carries its tab', async () => {
+    terminalsState.set({ terminals: new Map([
+      [7, { project, mode: 'chat', status: 'ready', name: 'ENG-12 Fix', topic: { id: 'tp9', name: 'Elsewhere' }, ticketRef: 'linear:ENG-12' }],
+    ]) });
+    const err = await TicketSessions.launch({ project, topic: { id: 'tp1', name: 'Checkout' }, connectionId: 'c1', issue: issue() }).catch((e) => e);
+    expect(err).toMatchObject({ code: 'SESSION_EXISTS', tabId: 7, message: 'ENG-12 already has a session: ENG-12 Fix' });
+    expect(api.git.worktreeCreate).not.toHaveBeenCalled();
+    expect(TM.createTerminal).not.toHaveBeenCalled();
+  });
+
+  test('a worktree a Claude tab works in takes no second chat; a plain shell there does not count', async () => {
+    // Listed by git with forward slashes, in another case than the tab's own path (Windows).
+    api.git.worktreeList.mockResolvedValue({ success: true, worktrees: [{ path: 'E:/Code/acme-eng-12', branch: 'eng-12-fix-the-export-csv' }] });
+    terminalsState.set({ terminals: new Map([
+      [8, { project, mode: 'terminal', isBasic: true, status: 'ready', name: 'shell', cwd: 'E:\\code\\acme-eng-12' }],
+    ]) });
+    await TicketSessions.launch({ project, connectionId: 'c1', issue: issue() });
+    expect(TM.createTerminal).toHaveBeenCalledTimes(1);
+
+    TM.createTerminal.mockClear();
+    terminalsState.set({ terminals: new Map([
+      [9, { project, mode: 'terminal', isBasic: false, status: 'ready', name: 'claude', cwd: 'E:\\code\\acme-eng-12\\' }],
+    ]) });
+    const err = await TicketSessions.launch({ project, connectionId: 'c1', issue: issue() }).catch((e) => e);
+    expect(err).toMatchObject({ code: 'SESSION_EXISTS', tabId: 9 });
+    expect(err.message).toBe('A session already works in E:/Code/acme-eng-12: claude');
+    expect(TM.createTerminal).not.toHaveBeenCalled();
+  });
 });
 
 describe('from a session\'s Tickets tab', () => {
@@ -186,5 +215,24 @@ describe('from a session\'s Tickets tab', () => {
 
     sessions.reveal('2');
     expect(TM.revealTab).toHaveBeenCalledWith(2);
+  });
+
+  test('a ticket worked on in another topic counts as worked on; asked for it alone, that session is brought forward', async () => {
+    const topic = { id: 'tp1', name: 'Checkout', color: 'blue' };
+    terminalsState.set({ terminals: new Map([
+      [1, { project, mode: 'chat', status: 'ready', name: 'Pilot', topic, topicRole: 'pilot' }],
+      [5, { project, mode: 'chat', status: 'ready', name: 'ENG-12', topic: { id: 'tp9', name: 'Elsewhere' }, ticketRef: 'linear:ENG-12' }],
+    ]) });
+    TM.pilotOf.mockReturnValue(1);
+    const sessions = TicketSessions.forTab(() => 1);
+    expect(sessions.sessionFor('linear:ENG-12')).toBe(5);
+
+    expect(await sessions.open([links[0]])).toEqual({ opened: 0, failed: [] });
+    expect(TM.revealTab).toHaveBeenCalledWith(5);
+
+    // Among several, it is skipped and the others open.
+    const res = await sessions.open(links);
+    expect(res).toEqual({ opened: 1, failed: [] });
+    expect(TM.createTerminal.mock.calls.map(([, o]) => o.name.split(' ')[0])).toEqual(['ENG-13']);
   });
 });

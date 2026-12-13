@@ -110,6 +110,10 @@ function createPilotReports({ hostEl, getTerminalId, revealPrompt = null }) {
     // is the session's own.
     const ticket = r.kind !== 'question' && r.kind !== 'ready' && Reports.offersTicket(r);
     const primary = ready ? null : ticket ? 'session' : 'send';
+    // Its ticket filed by an earlier run whose session did not open: the
+    // button opens that ticket's session, and says so, rather than promise a
+    // new ticket it will not make.
+    const sessionLabel = r.filed ? t('pilotReports.openFiledSession', { key: r.filed.key }) : t('pilotReports.openSession');
     const progress = step
       ? `<div class="pilot-report-progress" role="status"><span class="pilot-report-spinner" aria-hidden="true"></span>${escapeHtml(t(`pilotReports.step.${step}`))}</div>`
       : '';
@@ -127,12 +131,12 @@ function createPilotReports({ hostEl, getTerminalId, revealPrompt = null }) {
     let quick;
     if (held) quick = heldLine + dismiss;
     else if (suggestion) quick = suggestion;
-    else quick = button(primary, primary === 'session' ? t('pilotReports.openSession') : sendLabel, true);
+    else quick = button(primary, primary === 'session' ? sessionLabel : sendLabel, true);
 
     // Unfolded, the report reads first, then what to do with it: the
     // Navigator's proposal (or the step under way) on the left, the user's
     // own buttons on the right.
-    const actions = held ? dismiss : [ticket ? button('session', t('pilotReports.openSession'), primary === 'session') : '', button('send', sendLabel, primary === 'send'), dismiss].join('');
+    const actions = held ? dismiss : [ticket ? button('session', sessionLabel, primary === 'session') : '', button('send', sendLabel, primary === 'send'), dismiss].join('');
     const body = isOpen
       ? `<div class="pilot-report-body">
           ${r.details ? `<div class="pilot-report-details">${escapeHtml(r.details)}</div>` : ''}
@@ -212,6 +216,8 @@ function createPilotReports({ hostEl, getTerminalId, revealPrompt = null }) {
       list.map((r) => { const p = proposalFor(`report:${r.id}`); return p ? [p.status, p.proposal?.decision || null, p.held?.reason || null] : null; }),
       list.map((r) => Reports.stepOf(r.id)),
       list.map((r) => Reports.offersTicket(r)),
+      // A ticket filed by a run whose session failed renames the button.
+      list.map((r) => r.filed?.key || ''),
       list.map((r) => open.has(r.id)),
       heldOpen, showAll, pendingRequestId(),
     ]);
@@ -286,6 +292,11 @@ function createPilotReports({ hostEl, getTerminalId, revealPrompt = null }) {
     }
     if (act === 'session') {
       try {
+        // Filed already: no team to ask for, only the session to open.
+        if (Reports.reportsOf(id).find((r) => r.id === reportId)?.filed) {
+          await openSession(id, reportId, null);
+          return;
+        }
         // The ticket goes in the reporting session's own ticket's team, or
         // the tracker's only one. With several and nothing to say which,
         // the user picks: never the first of them by default.
@@ -296,21 +307,30 @@ function createPilotReports({ hostEl, getTerminalId, revealPrompt = null }) {
         }
         await openSession(id, reportId, null);
       } catch (err) {
-        toast({ type: 'error', message: t('pilotReports.failed', { error: err.message }) });
+        failed(err);
       }
     }
   }
 
   async function openSession(id, reportId, containerId) {
+    const filedBefore = !!Reports.reportsOf(id).find((r) => r.id === reportId)?.filed;
     const res = await Reports.openSession(id, reportId, { containerId });
-    if (res) toast({ type: 'success', message: t('pilotReports.opened', { key: res.issue?.key || '' }) });
+    // The tab opens in the background: say which ticket it was, and whether
+    // it was created now or by the run that failed before.
+    if (res) toast({ type: 'success', message: t(filedBefore ? 'pilotReports.openedFiled' : 'pilotReports.opened', { key: res.issue?.key || '' }) });
+  }
+
+  // A ticket made before the failure is named: it is in the tracker now, and
+  // the card's button opens its session on the next click.
+  function failed(err) {
+    toast(err?.filed
+      ? { type: 'error', title: t('pilotReports.sessionFailed', { key: err.filed.key }), message: err.message }
+      : { type: 'error', message: t('pilotReports.failed', { error: err.message }) });
   }
 
   function pickContainer(btn, containers, onPick) {
     const rect = btn.getBoundingClientRect();
-    const run = (containerId) => onPick(containerId).catch((err) => {
-      toast({ type: 'error', message: t('pilotReports.failed', { error: err.message }) });
-    });
+    const run = (containerId) => onPick(containerId).catch(failed);
     // Once the click that asked for it is over. Opened while that click still
     // bubbles (where the ticket goes is looked up as the card lands, so the
     // answer is usually in and this runs in the same task), the menu's own

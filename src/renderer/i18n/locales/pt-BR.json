@@ -5829,6 +5829,8 @@
   },
   "ticketSessions": {
     "unreadable": "Não foi possível ler o ticket {key}",
+    "hasSession": "{key} já tem uma sessão: {name}",
+    "worktreeBusy": "Já há uma sessão trabalhando em {dir}: {name}",
     "worktreeFailed": "Não foi possível abrir o worktree do ticket"
   },
   "pilotReports": {
@@ -5878,6 +5880,9 @@
     "doneAlone": "{agent}: {action}",
     "dismiss": "Ignorar",
     "opened": "{key} criado, sua sessão está começando",
+    "openFiledSession": "Abrir a sessão de {key}",
+    "openedFiled": "A sessão de {key} está começando",
+    "sessionFailed": "{key} foi criado, mas sua sessão não abriu",
     "failed": "Não foi possível: {error}",
     "gone": "Este relato não existe mais",
     "noTracker": "Nenhum rastreador de tickets está conectado",

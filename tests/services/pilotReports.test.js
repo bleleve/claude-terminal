@@ -359,6 +359,58 @@ describe('the wait between the click and the session', () => {
     host.remove();
   });
 
+  test('a ticket created, then a session that fails to open: the ticket is kept on the card and named, and a retry opens its session without filing another', async () => {
+    TicketSessions.launch.mockRejectedValueOnce(new Error('fatal: not a git repository'));
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const cards = createPilotReports({ hostEl: host, getTerminalId: () => 1 });
+    Reports.deliver({ tabId: 't-12', report: REPORT });
+    await flush();
+    host.querySelector('[data-act="session"]').click();
+    await flush();
+    await flush();
+    expect(api.issueTrackers.createIssue).toHaveBeenCalledTimes(1);
+    // The toast says which ticket now exists in the tracker.
+    expect(showToast).toHaveBeenLastCalledWith({ type: 'error', title: 'ENG-20 was created, but its session did not open', message: 'fatal: not a git repository' });
+    // The card keeps it, saved with the tab, and its button says what it does now.
+    expect(getTerminal(1).pilotReports[0].filed).toEqual({ connectionId: 'c1', ref: 'linear:ENG-20', key: 'ENG-20', title: REPORT.title });
+    const button = host.querySelector('[data-act="session"]');
+    expect(button.textContent).toBe('Open the session for ENG-20');
+    expect(button.disabled).toBe(false);
+
+    // Restarted meanwhile, and the tracker gone: still offered, since the ticket exists.
+    Reports._reset();
+    api.issueTrackers.connections.mockResolvedValue({ ok: true, connections: [] });
+    expect(Reports.offersTicket(Reports.reportsOf(1)[0])).toBe(true);
+
+    host.querySelector('[data-act="session"]').click();
+    await flush();
+    await flush();
+    expect(api.issueTrackers.createIssue).toHaveBeenCalledTimes(1);
+    expect(TicketSessions.launch).toHaveBeenCalledTimes(2);
+    const retry = TicketSessions.launch.mock.calls[1][0];
+    // The ticket is read again by its ref: the card keeps only what names it.
+    expect(retry).toMatchObject({ project, topic, connectionId: 'c1', ref: 'linear:ENG-20' });
+    expect(retry).not.toHaveProperty('issue');
+    expect(Reports.reportsOf(1)).toEqual([]);
+    expect(showToast).toHaveBeenLastCalledWith({ type: 'success', message: 'The session for ENG-20 is starting' });
+    cards.destroy();
+    host.remove();
+  });
+
+  test('a filed ticket handed to Claude instead: the pilot is told it exists, and not to file another', async () => {
+    TicketSessions.launch.mockRejectedValueOnce(new Error('worktree path already exists'));
+    const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
+    const err = await Reports.openSession(1, entry.id).catch((e) => e);
+    expect(err.message).toBe('worktree path already exists');
+    expect(err.filed).toMatchObject({ key: 'ENG-20' });
+    Reports.sendToPilot(1, entry.id);
+    const text = TM.sendToTab.mock.calls[0][1];
+    expect(text).toContain('It is filed already, as ticket ENG-20, but its session did not open.');
+    expect(text).toContain('Do not file another ticket for it.');
+    expect(text).not.toContain('a ticket and a session of its own');
+  });
+
   test('confirmed from the Navigator, it says which ticket it made; done alone, the toast it already showed is enough', async () => {
     api.autopilot = { reportRaised: jest.fn(), reportSettled: jest.fn(), onApplyReport: jest.fn() };
     const a = Reports.deliver({ tabId: 't-12', report: REPORT }).entry;
