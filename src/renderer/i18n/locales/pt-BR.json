@@ -5836,7 +5836,8 @@
       "session": "Sessão",
       "to": "Para",
       "notSent": "Não enviado",
-      "otherTab": "outra aba"
+      "otherTab": "outra aba",
+      "group": "{count} relatos"
     },
     "show": "Ver",
     "head": "De {session}, fora do seu ticket. O que o piloto faz com isso?",
@@ -5853,6 +5854,10 @@
     "headQuestion": "{session} aguarda sua decisão. O Claude aqui pergunta a você e depois envia sua resposta",
     "branch": "As alterações podem estar em {branch}",
     "held": "Ainda não enviado ao Claude: ele espera primeiro a sua resposta",
+    "heldGroup": "{count} relatos aguardam a sua resposta ao Claude",
+    "answerIt": "Responder",
+    "dismissAll": "Ignorar todos",
+    "others": "+{count} mais",
     "openSession": "Novo ticket e sessão",
     "sendToPilot": "Perguntar ao Claude aqui",
     "nextStep": "Iniciar o próximo passo",

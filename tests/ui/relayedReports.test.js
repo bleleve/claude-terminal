@@ -132,4 +132,56 @@ describe('relayedReports', () => {
     expect(el.querySelector('.chat-relayed-title').textContent).toBe('Split?');
     expect(el.querySelector('.chat-msg-content').innerHTML).toBe('<p>Options</p>');
   });
+  test('several reports in one message fold into one line: how many, from whom, how many of each kind', () => {
+    const report = (kind, title) => formatReport({ kind, from: 'ENG-12 Fix the export', title, lines: ['x'] });
+    const text = [report('done', 'Step 1 live'), report('report', 'Dates off'), report('done', 'Step 2 live'), report('question', 'Split it?')].join('\n\n');
+    const host = document.createElement('div');
+    host.innerHTML = relayedHtml(parseRelayed(text), { ...deps, t: (key, p) => (p ? `${key}:${p.count}` : key) });
+
+    const group = host.querySelector(':scope > details.chat-relayed-group');
+    expect(host.children).toHaveLength(1);
+    expect(group.open).toBe(false);
+    expect(group.dataset.question).toBe('true');
+    const line = group.querySelector(':scope > summary');
+    expect(line.querySelector('.chat-relayed-kind').textContent).toBe('pilotReports.relayed.group:4');
+    expect(line.querySelector('.chat-relayed-from').textContent).toBe('ENG-12 Fix the export');
+    // What asks something of the user first, then what came of the work.
+    expect([...line.querySelectorAll('.chat-relayed-tally')].map((el) => [el.dataset.kind, el.textContent])).toEqual([
+      ['question', 'pilotReports.relayed.question 1'],
+      ['report', 'pilotReports.relayed.report 1'],
+      ['done', 'pilotReports.relayed.done 2'],
+    ]);
+    // Opened, each report on its own folded line, in the order it came, the
+    // sender the group's line already names not repeated.
+    const rows = group.querySelectorAll('.chat-relayed-list > details.chat-relayed-report');
+    expect([...rows].map((r) => [r.dataset.kind, r.querySelector('.chat-relayed-title').textContent])).toEqual([
+      ['done', 'Step 1 live'], ['report', 'Dates off'], ['done', 'Step 2 live'], ['question', 'Split it?'],
+    ]);
+    expect(group.querySelector('.chat-relayed-list .chat-relayed-from')).toBeNull();
+    expect([...rows].every((r) => !r.open)).toBe(true);
+  });
+
+  test('from several sessions, the line names none and each report keeps its sender', () => {
+    const reports = ['ENG-12', 'ENG-13', 'ENG-12'].map((from, i) => ({ kind: 'done', from, title: `T${i}`, body: 'x' }));
+    const host = document.createElement('div');
+    host.innerHTML = relayedHtml(reports, deps);
+    const group = host.querySelector('details.chat-relayed-group');
+    expect(group.querySelector(':scope > summary').querySelector('.chat-relayed-from')).toBeNull();
+    expect([...group.querySelectorAll('.chat-relayed-list .chat-relayed-from')].map((el) => el.textContent)).toEqual(['ENG-12', 'ENG-13', 'ENG-12']);
+  });
+
+  test('two reports stay two lines, and a message is never folded into a group', () => {
+    const host = document.createElement('div');
+    host.innerHTML = relayedHtml([{ kind: 'done', from: 'A', title: '1', body: 'x' }, { kind: 'done', from: 'A', title: '2', body: 'y' }], deps);
+    expect(host.querySelector('.chat-relayed-group')).toBeNull();
+    expect(host.querySelectorAll('details.chat-relayed-report')).toHaveLength(2);
+
+    host.innerHTML = relayedHtml([
+      { kind: 'done', from: 'A', title: '1', body: 'x' },
+      { kind: 'done', from: 'A', title: '2', body: 'y' },
+      { kind: 'message', sender: 'pilot', from: 'Plan', title: '', body: 'Go on' },
+    ], deps);
+    expect(host.querySelector('.chat-relayed-group')).toBeNull();
+    expect(host.querySelectorAll('details.chat-relayed-report')).toHaveLength(3);
+  });
 });
