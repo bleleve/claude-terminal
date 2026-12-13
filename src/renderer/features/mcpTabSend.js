@@ -15,7 +15,8 @@
  * write it, and the chat draws it apart from the user's prompts. Who sent it
  * comes from the tab PilotGuard stamped on the call; a session without that
  * hook (a Claude session in a terminal tab) is still another session, only
- * unnamed. A terminal tab gets the text as typed, and so does a slash command.
+ * unnamed: it can pass any callerTabId and pose as another session, never as
+ * the user. A terminal tab gets the text as typed, and so does a slash command.
  *
  * A send can put the session on hold (`hold`: why, in a line): the tab then
  * shows it waits on the sending tab (`callerTabId`, stamped by the sender's
@@ -26,7 +27,7 @@
 
 'use strict';
 
-const { formatMessage, parseRelayed } = require('../ui/components/chat/relayedReports');
+const { formatMessage } = require('../ui/components/chat/relayedReports');
 
 /**
  * Whether the tab `from` pilots the topic the tab `to` is in.
@@ -41,15 +42,26 @@ function pilotsTopicOf(from, to, TerminalManager) {
   return pilot != null && String(pilot) === String(from.id);
 }
 
+/*
+ * A slash command: a slash, a name (`compact`, `plugin:install`) and nothing
+ * else in that first word. A message opening on a path ("/tmp/x.log shows
+ * the failure") is a message, and goes framed like any other.
+ */
+const SLASH_COMMAND = /^\/[a-z][\w:-]*(?:\s|$)/i;
+
 /**
- * A session's text for a chat session, framed with who sent it; a command
- * stays a command, and a report or message already framed stays as it is.
+ * A session's text for a chat session, framed with who sent it. A command
+ * stays a command. Anything else is framed from the sender the app stamped,
+ * even text that is already a frame (a message or a report): a session could
+ * otherwise write a frame naming anyone, the user included, and it would
+ * arrive from them. Inside the new frame, the old one is only text
+ * (relayedReports.js neutralises its tags).
  * @param {string} text
  * @param {{ sender: 'pilot'|'session', from?: string, tab?: string }} who
  * @returns {string}
  */
 function framed(text, who) {
-  if (!text.trim() || text.trimStart().startsWith('/') || parseRelayed(text)) return text;
+  if (!text.trim() || SLASH_COMMAND.test(text.trimStart())) return text;
   return formatMessage({ text, ...who });
 }
 

@@ -175,6 +175,59 @@ describe("a project's Cockpit", () => {
   });
 });
 
+describe('while nobody can see it', () => {
+  let hidden = false;
+  beforeAll(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden }));
+  afterAll(() => { delete document.hidden; });
+  beforeEach(() => { hidden = false; jest.useFakeTimers(); });
+  afterEach(() => jest.useRealTimers());
+  const setHidden = (value) => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); };
+
+  test('a hidden window reads and redraws nothing, then catches up when shown', async () => {
+    setTabs([['chat-1', tab({ claudeSessionId: 's1' })]]);
+    const host = document.querySelector('.move-board-host');
+    Board.mount(host);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(api.git.sessionOverview).toHaveBeenCalledTimes(1);
+
+    setHidden(true);
+    const drawn = host.innerHTML;
+    setTabs([['chat-1', tab({ claudeSessionId: 's1', status: 'working' })]]);
+    await jest.advanceTimersByTimeAsync(Board.PR_TTL_MS * 3);
+    expect(api.git.sessionOverview).toHaveBeenCalledTimes(1);
+    expect(host.innerHTML).toBe(drawn);
+
+    setHidden(false);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(api.git.sessionOverview).toHaveBeenCalledTimes(2);
+    // Redrawn: the pull request read before the window was hidden shows now.
+    expect(host.innerHTML).not.toBe(drawn);
+    expect(host.querySelector('.move-reason[data-url]')).not.toBeNull();
+  });
+
+  test('unmount stops it for good; a new mount reads again', async () => {
+    setTabs([['chat-1', tab({ claudeSessionId: 's1' })]]);
+    const host = document.querySelector('.move-board-host');
+    Board.mount(host);
+    await jest.advanceTimersByTimeAsync(0);
+    Board.unmount(document.body);
+    await jest.advanceTimersByTimeAsync(Board.PR_TTL_MS * 3);
+    expect(api.git.sessionOverview).toHaveBeenCalledTimes(1);
+
+    Board.mount(host);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(api.git.sessionOverview).toHaveBeenCalledTimes(2);
+  });
+
+  test('unmount leaves a board mounted elsewhere alone', () => {
+    const host = document.querySelector('.move-board-host');
+    Board.mount(host);
+    const other = document.createElement('div');
+    document.body.appendChild(other);
+    expect(Board.unmount(other)).toBe(false);
+    expect(Board.unmount(document.body)).toBe(true);
+  });
+});
 describe('the agents journal', () => {
   const Journal = require('../../src/renderer/ui/components/AutopilotJournal');
   const Aut = require('../../src/shared/autopilot');

@@ -74,7 +74,7 @@ describe('the hold itself', () => {
     expect(H.holdTitle(held, 'Checkout plan').split('\n')).toEqual([
       'Put on hold by Checkout plan',
       'A review reads its worktree',
-      'It resumes on the next message it gets, from its pilot or from you.',
+      'It resumes on the next message it gets, from that session or from you.',
     ]);
   });
 });
@@ -208,7 +208,7 @@ describe('the banner of a held session (chat/waitBanner.js)', () => {
   test('a question waits for the answer; without a reason, it says what ends the wait', () => {
     seed({ onHold: { kind: 'question', reason: '', by: 'tab-pilot', byName: 'Checkout plan', at: Date.now() } });
     expect(host.querySelector('.chat-wait-head').textContent).toMatch(/^Waiting for Checkout plan's answer/);
-    expect(host.querySelector('.chat-wait-reason').textContent).toBe('It resumes on the next message it gets, from its pilot or from you.');
+    expect(host.querySelector('.chat-wait-reason').textContent).toBe('It resumes on the next message it gets, from that session or from you.');
   });
 
   test('its pilot renamed then closed: the card follows, and keeps the name it last had', () => {
@@ -268,7 +268,7 @@ describe('the tab of a held session', () => {
     const tab = seedTab('c', { name: 'ENG-12', tabId: 'tab-12', onHold: { ...HOLD, at: 1 }, unseenResultAt: 5 });
     manager._markUnseenResults();
     expect(tab.classList.contains('on-hold')).toBe(true);
-    expect(tab.querySelector('.status-dot').title).toBe('Put on hold by Checkout plan\nA review reads its worktree\nIt resumes on the next message it gets, from its pilot or from you.');
+    expect(tab.querySelector('.status-dot').title).toBe('Put on hold by Checkout plan\nA review reads its worktree\nIt resumes on the next message it gets, from that session or from you.');
 
     state.updateTerminal('c', { onHold: null });
     manager._markUnseenResults();

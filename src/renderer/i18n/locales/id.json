@@ -84,7 +84,7 @@
     "holdNoName": "Ditahan oleh sesi lain",
     "question": "Menunggu jawaban {name}",
     "questionNoName": "Menunggu jawaban pilotnya",
-    "resumes": "Sesi ini lanjut saat menerima pesan berikutnya, dari pilotnya atau darimu.",
+    "resumes": "Sesi ini lanjut saat menerima pesan berikutnya, dari sesi itu atau darimu.",
     "since": "sejak {time}",
     "open": "Lihat",
     "openTitle": "Buka {name}"

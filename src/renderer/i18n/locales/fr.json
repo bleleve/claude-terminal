@@ -84,7 +84,7 @@
     "holdNoName": "Mise en attente par une autre session",
     "question": "Attend la réponse de {name}",
     "questionNoName": "Attend la réponse de son pilote",
-    "resumes": "Elle reprend au prochain message qu’elle reçoit, de son pilote ou de toi.",
+    "resumes": "Elle reprend au prochain message qu’elle reçoit, de cette session ou de toi.",
     "since": "depuis {time}",
     "open": "Voir",
     "openTitle": "Aller à {name}"

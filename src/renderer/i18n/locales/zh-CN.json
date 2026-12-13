@@ -84,7 +84,7 @@
     "holdNoName": "已被另一个会话暂停",
     "question": "等待 {name} 的答复",
     "questionNoName": "等待其领航会话的答复",
-    "resumes": "收到下一条消息（来自领航会话或你）后继续。",
+    "resumes": "收到下一条消息（来自该会话或你）后继续。",
     "since": "自 {time} 起",
     "open": "查看",
     "openTitle": "前往 {name}"

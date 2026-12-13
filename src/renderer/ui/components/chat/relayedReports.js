@@ -49,8 +49,31 @@ const MESSAGE_TAG = 'session-message';
 const KIND_NAMES = { done: 'done', question: 'question', report: 'found-work', pr: 'second-pr' };
 const KIND_OF = Object.fromEntries(Object.entries(KIND_NAMES).map(([k, v]) => [v, k]));
 
-/** An attribute value: one line, no double quote to close it early. */
-const attr = (v) => String(v || '').replace(/"/g, '\'').replace(/\s+/g, ' ').trim();
+/*
+ * Either frame's own tag, wherever it appears in what a session wrote: a `<`
+ * or an escaped `&lt;` (any depth of `&amp;`) right before `session-message`,
+ * `pilot-report` or their closing forms, in any case, with spaces in between.
+ * Left as it is, a body holding `</session-message>` would close the frame
+ * early and what follows would read as the user's own words, to the session
+ * reading it and in the chat; a body holding a whole frame would arrive from
+ * whoever it names.
+ */
+const TAGS = `(?:${TAG}|${MESSAGE_TAG})`;
+const TAG_START = new RegExp(`(<|&(?:amp;)*lt;)(?=\\s*\\/?\\s*${TAGS})`, 'gi');
+const ESCAPED_TAG_START = new RegExp(`&((?:amp;)*)lt;(?=\\s*\\/?\\s*${TAGS})`, 'gi');
+
+/**
+ * What a session wrote, with every opening or closing frame tag in it turned
+ * into `&lt;session-message` / `&lt;pilot-report`, so no tag of its own can
+ * open or close a frame. An escape already there gets one more `amp;`, which
+ * keeps it apart from the ones added here: `unneutralise` gives back exactly
+ * what was written.
+ */
+const neutralise = (s) => String(s).replace(TAG_START, (m) => (m === '<' ? '&lt;' : `&amp;${m.slice(1)}`));
+const unneutralise = (s) => String(s).replace(ESCAPED_TAG_START, (_, amps) => (amps ? `&${amps.slice(4)}lt;` : '<'));
+
+/** An attribute value: one line, no double quote to close it early, no tag of its own. */
+const attr = (v) => neutralise(String(v || '').replace(/"/g, '\'').replace(/\s+/g, ' ').trim());
 
 /**
  * @param {{ kind: string, from: string, tab?: string, title?: string, lines: string[] }} report
@@ -60,7 +83,7 @@ function formatReport({ kind, from, tab = '', title = '', lines = [] }) {
   const attrs = [`kind="${KIND_NAMES[kind] || KIND_NAMES.report}"`, `from="${attr(from)}"`];
   if (tab) attrs.push(`tab="${attr(tab)}"`);
   if (title) attrs.push(`title="${attr(title)}"`);
-  return [`<${TAG} ${attrs.join(' ')}>`, ...lines.filter(Boolean), `</${TAG}>`].join('\n');
+  return [`<${TAG} ${attrs.join(' ')}>`, ...lines.filter(Boolean).map(neutralise), `</${TAG}>`].join('\n');
 }
 
 /**
@@ -72,7 +95,7 @@ function formatMessage({ text, sender = 'session', from = '', tab = '' }) {
   const attrs = [`sender="${sender === 'pilot' ? 'pilot' : 'session'}"`];
   if (from) attrs.push(`from="${attr(from)}"`);
   if (tab) attrs.push(`tab="${attr(tab)}"`);
-  return [`<${MESSAGE_TAG} ${attrs.join(' ')}>`, String(text ?? '').trim(), `</${MESSAGE_TAG}>`].join('\n');
+  return [`<${MESSAGE_TAG} ${attrs.join(' ')}>`, neutralise(String(text ?? '').trim()), `</${MESSAGE_TAG}>`].join('\n');
 }
 
 // Attributes are read quote by quote: a tab may be called "Export -> CSV".
@@ -80,7 +103,7 @@ const BLOCK = new RegExp(`<(${TAG}|${MESSAGE_TAG}) ((?:[^>"\\n]|"[^"\\n]*")*)>\\
 
 function attrsOf(s) {
   const out = {};
-  for (const m of s.matchAll(/(\w+)="([^"]*)"/g)) out[m[1]] = m[2];
+  for (const m of s.matchAll(/(\w+)="([^"]*)"/g)) out[m[1]] = unneutralise(m[2]);
   return out;
 }
 
@@ -120,9 +143,9 @@ function parseRelayed(text) {
   const rest = text.replace(BLOCK, (_, tag, attrs, body) => {
     const at = attrsOf(attrs);
     if (tag === MESSAGE_TAG) {
-      reports.push({ kind: 'message', sender: at.sender === 'pilot' ? 'pilot' : 'session', from: at.from || '', title: '', body: body.trim() });
+      reports.push({ kind: 'message', sender: at.sender === 'pilot' ? 'pilot' : 'session', from: at.from || '', title: '', body: unneutralise(body.trim()) });
     } else {
-      reports.push({ kind: KIND_OF[at.kind] || 'report', from: at.from || '', title: at.title || '', body: body.trim() });
+      reports.push({ kind: KIND_OF[at.kind] || 'report', from: at.from || '', title: at.title || '', body: unneutralise(body.trim()) });
     }
     return '';
   });

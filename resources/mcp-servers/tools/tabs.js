@@ -407,6 +407,10 @@ async function handle(name, args) {
 
       // Stamped by the app on a chat session's call (PilotGuard): which tab
       // writes, so the message can say who it is from, and a hold who asks.
+      // Only a chat session's stamp is trustworthy. A session in a terminal
+      // tab has no stamp hook, so it can pass any callerTabId and its message
+      // will read as coming from that tab. That impersonates another session,
+      // never the user: the text still arrives framed as a session's message.
       const hold = typeof args.hold === 'string' ? args.hold.trim() : '';
       const requestId = writeTrigger('send', {
         tabId: args.tabId,

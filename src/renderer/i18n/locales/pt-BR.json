@@ -84,7 +84,7 @@
     "holdNoName": "Colocada em espera por outra sessão",
     "question": "Aguardando a resposta de {name}",
     "questionNoName": "Aguardando a resposta do seu piloto",
-    "resumes": "Ela retoma na próxima mensagem que receber, do piloto ou sua.",
+    "resumes": "Ela retoma na próxima mensagem que receber, dessa sessão ou sua.",
     "since": "desde {time}",
     "open": "Ver",
     "openTitle": "Ir para {name}"
