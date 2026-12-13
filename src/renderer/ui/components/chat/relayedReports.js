@@ -149,24 +149,58 @@ const CHEVRON = svg('<path d="m15 18-6-6 6-6"/>', 'chat-relayed-chevron');
 /** An arrow going out: this session sent it to another. */
 const OUTGOING_ICON = svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>', 'chat-relayed-icon');
 
+/** Reports in one message from this many on fold into a single line. */
+const GROUP_MIN = 3;
+/**
+ * The order a group's tally reads in: what asks something first (of the
+ * user, then of the pilot: a session that stopped, one that waits on it),
+ * then what came of the work.
+ */
+const TALLY_ORDER = ['question', 'stalled', 'pr', 'report', 'ready', 'done'];
+
+function reportHtml(r, { escapeHtml, renderMarkdown, t }, { showFrom = true } = {}) {
+  const message = r.kind === 'message';
+  const label = message ? t(`pilotReports.relayed.${r.sender === 'pilot' ? 'pilot' : 'session'}`) : t(`pilotReports.relayed.${r.kind}`);
+  return `<details class="chat-relayed-report" data-kind="${escapeHtml(r.kind)}"${message ? ` data-sender="${escapeHtml(r.sender || 'session')}" open` : ''}><summary>`
+    + INCOMING_ICON
+    + `<span class="chat-relayed-kind">${escapeHtml(label)}</span>`
+    + (r.from && showFrom ? `<span class="chat-relayed-from">${escapeHtml(r.from)}</span>` : '')
+    + (r.title ? `<span class="chat-relayed-title">${escapeHtml(r.title)}</span>` : '')
+    + CHEVRON
+    + `</summary><div class="chat-msg-content">${renderMarkdown(r.body)}</div></details>`;
+}
+
 /**
  * One folded line per report, its body rendered once opened; a message open,
  * under a line saying who sent it. `<details>` keeps its state in an
  * attribute, so the transcript pruner rebuilding the entry from its outerHTML
  * keeps it open or shut.
+ *
+ * Several reports in one message (the held ones go together, once the pilot's
+ * prompt is answered) fold into one line of their own: how many, from whom
+ * when they share a sender, and how many of each kind. Opened, the reports
+ * under it, without repeating a sender the line already names. Thirteen lines
+ * that each repeat the session's full name were a wall in the transcript.
  */
-function relayedHtml(reports, { escapeHtml, renderMarkdown, t }) {
-  return reports.map((r) => {
-    const message = r.kind === 'message';
-    const label = message ? t(`pilotReports.relayed.${r.sender === 'pilot' ? 'pilot' : 'session'}`) : t(`pilotReports.relayed.${r.kind}`);
-    return `<details class="chat-relayed-report" data-kind="${escapeHtml(r.kind)}"${message ? ` data-sender="${escapeHtml(r.sender || 'session')}" open` : ''}><summary>`
-      + INCOMING_ICON
-      + `<span class="chat-relayed-kind">${escapeHtml(label)}</span>`
-      + (r.from ? `<span class="chat-relayed-from">${escapeHtml(r.from)}</span>` : '')
-      + (r.title ? `<span class="chat-relayed-title">${escapeHtml(r.title)}</span>` : '')
-      + CHEVRON
-      + `</summary><div class="chat-msg-content">${renderMarkdown(r.body)}</div></details>`;
-  }).join('');
+function relayedHtml(reports, deps) {
+  const { escapeHtml, t } = deps;
+  if (reports.length < GROUP_MIN || reports.some((r) => r.kind === 'message')) {
+    return reports.map((r) => reportHtml(r, deps)).join('');
+  }
+  const senders = new Set(reports.map((r) => r.from));
+  const from = senders.size === 1 ? reports[0].from : '';
+  const counts = {};
+  for (const r of reports) counts[r.kind] = (counts[r.kind] || 0) + 1;
+  const tally = TALLY_ORDER.filter((k) => counts[k])
+    .map((k) => `<span class="chat-relayed-tally" data-kind="${k}">${escapeHtml(t(`pilotReports.relayed.${k}`))} <b>${counts[k]}</b></span>`)
+    .join('');
+  return `<details class="chat-relayed-report chat-relayed-group" data-kind="group"${counts.question ? ' data-question="true"' : ''}><summary>`
+    + INCOMING_ICON
+    + `<span class="chat-relayed-kind">${escapeHtml(t('pilotReports.relayed.group', { count: reports.length }))}</span>`
+    + (from ? `<span class="chat-relayed-from">${escapeHtml(from)}</span>` : '')
+    + `<span class="chat-relayed-tallies">${tally}</span>`
+    + CHEVRON
+    + `</summary><div class="chat-relayed-list">${reports.map((r) => reportHtml(r, deps, { showFrom: !from })).join('')}</div></details>`;
 }
 
 /**

@@ -5847,7 +5847,8 @@
       "session": "Session",
       "to": "To",
       "notSent": "Not sent",
-      "otherTab": "another tab"
+      "otherTab": "another tab",
+      "group": "{count} reports"
     },
     "show": "Show",
     "head": "From {session}, outside its ticket. What should the pilot do with it?",
@@ -5866,6 +5867,10 @@
     "headReady": "{session} says its part is ready, not landed yet, and waits on the pilot. What should the pilot do next?",
     "branch": "Its changes may be on {branch}",
     "held": "Not sent to Claude yet: it is waiting for your answer first",
+    "heldGroup": "{count} reports are waiting for your answer to Claude",
+    "answerIt": "Answer it",
+    "dismissAll": "Ignore all",
+    "others": "+{count} more",
     "openSession": "New ticket and session",
     "sendToPilot": "Ask Claude here",
     "nextStep": "Start the next step",

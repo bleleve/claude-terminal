@@ -5847,7 +5847,8 @@
       "session": "Sesión",
       "to": "Para",
       "notSent": "No enviado",
-      "otherTab": "otra pestaña"
+      "otherTab": "otra pestaña",
+      "group": "{count} informes"
     },
     "show": "Ver",
     "head": "De {session}, fuera de su ticket. ¿Qué hace el piloto con esto?",
@@ -5866,6 +5867,10 @@
     "headReady": "{session} dice que su parte está lista, aún sin entregar, y espera al piloto. ¿Qué debe hacer el piloto ahora?",
     "branch": "Sus cambios pueden estar en {branch}",
     "held": "Aún no se ha enviado a Claude: primero espera tu respuesta",
+    "heldGroup": "{count} informes esperan tu respuesta a Claude",
+    "answerIt": "Responder",
+    "dismissAll": "Ignorar todos",
+    "others": "+{count} más",
     "openSession": "Nuevo ticket y sesión",
     "sendToPilot": "Preguntar a Claude aquí",
     "nextStep": "Empezar el siguiente paso",

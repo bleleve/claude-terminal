@@ -5847,7 +5847,8 @@
       "session": "Sesi",
       "to": "Ke",
       "notSent": "Tidak terkirim",
-      "otherTab": "tab lain"
+      "otherTab": "tab lain",
+      "group": "{count} laporan"
     },
     "show": "Lihat",
     "head": "Dari {session}, di luar tiketnya. Apa yang dilakukan pilot dengan ini?",
@@ -5866,6 +5867,10 @@
     "headReady": "{session} melaporkan bagiannya sudah siap, belum mendarat, dan menunggu pilot. Apa yang harus dilakukan pilot selanjutnya?",
     "branch": "Perubahannya mungkin ada di {branch}",
     "held": "Belum dikirim ke Claude: Claude menunggu jawabanmu dulu",
+    "heldGroup": "{count} laporan menunggu jawabanmu untuk Claude",
+    "answerIt": "Jawab",
+    "dismissAll": "Abaikan semua",
+    "others": "+{count} lagi",
     "openSession": "Tiket dan sesi baru",
     "sendToPilot": "Tanya Claude di sini",
     "nextStep": "Mulai langkah berikutnya",
