@@ -497,6 +497,7 @@ describe('where the ticket goes, whatever the session that reported', () => {
 
     host.querySelector('[data-act="session"]').click();
     await flush();
+    await flush();
     expect(api.issueTrackers.createIssue).not.toHaveBeenCalled();
     const menu = document.querySelector('.context-menu');
     expect(menu.querySelector('.context-menu-header').textContent).toBe('New ticket in');
@@ -506,6 +507,23 @@ describe('where the ticket goes, whatever the session that reported', () => {
     await flush();
     expect(api.issueTrackers.createIssue.mock.calls[0]).toEqual(['c1', expect.objectContaining({ containerId: 'team-ops' })]);
     expect(Reports.reportsOf(1)).toEqual([]);
+    done();
+  });
+
+  test('the team menu outlives the click that opened it', async () => {
+    const { host, done } = cardsOn();
+    Reports.deliver({ tabId: 't-relaunched', report: REPORT });
+    await flush();
+    // A real click runs the card's handler, then its microtasks, then goes on
+    // bubbling to the document, where the menu's click-outside listener is.
+    host.querySelector('[data-act="session"]').click();
+    for (let i = 0; i < 30; i++) await null;
+    document.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    // Past the 150 ms a closed menu takes to leave the page.
+    await new Promise((r) => setTimeout(r, 250));
+    const menu = document.querySelector('.context-menu[role="menu"]');
+    expect(menu?.classList.contains('show')).toBe(true);
+    expect([...menu.querySelectorAll('.context-menu-label')].map((el) => el.textContent)).toEqual(['Engineering', 'Ops']);
     done();
   });
 

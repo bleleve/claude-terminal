@@ -311,14 +311,23 @@ function createPilotReports({ hostEl, getTerminalId, revealPrompt = null }) {
     const run = (containerId) => onPick(containerId).catch((err) => {
       toast({ type: 'error', message: t('pilotReports.failed', { error: err.message }) });
     });
-    require('../ContextMenu').showContextMenu({
-      x: rect.left,
-      y: rect.bottom + 4,
-      items: [
-        { header: t('pilotReports.pickContainer') },
-        ...containers.map((c) => ({ label: c.name, onClick: () => run(c.id) })),
-      ],
-    });
+    // Once the click that asked for it is over. Opened while that click still
+    // bubbles (where the ticket goes is looked up as the card lands, so the
+    // answer is usually in and this runs in the same task), the menu's own
+    // click-outside listener on the document took that very click for one
+    // outside it and closed the menu before it was drawn: with several teams,
+    // the ticket could not be filed at all.
+    setTimeout(() => {
+      if (destroyed) return;
+      require('../ContextMenu').showContextMenu({
+        x: rect.left,
+        y: rect.bottom + 4,
+        items: [
+          { header: t('pilotReports.pickContainer') },
+          ...containers.map((c) => ({ label: c.name, onClick: () => run(c.id) })),
+        ],
+      });
+    }, 0);
   }
 
   hostEl.addEventListener('click', onClick);
