@@ -150,7 +150,7 @@ describe('finished sessions', () => {
     expect(Crew.proposalForTopic('tp1').proposal.sessions).toEqual(['ENG-12 Address form']);
   });
 
-  test('without a ticket, a session that may open another pull request is only proposed, in AUTO too', async () => {
+  test('without a ticket, a session that may open another pull request is only proposed while nothing says when its last one merged', async () => {
     links.s2 = [];
     setup({ mode: 'auto', tabs: standard(), active: 1 });
     await Crew.evaluate();
@@ -162,6 +162,75 @@ describe('finished sessions', () => {
     setup({ mode: 'auto', tabs: standard(), active: 1 });
     await Crew.evaluate();
     expect(calls).toContain('close 2');
+  });
+
+  describe('without a ticket, in AUTO: closed once quiet since its last merge', () => {
+    const MIN = 60 * 1000;
+    const NOW = Date.UTC(2026, 11, 13, 21, 0);
+    const merged = (n, at) => ({ pullRequest: { ...pr(n).pullRequest, mergedAt: new Date(at).toISOString() } });
+    const auto = (s2 = {}) => setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot', name: 'Checkout plan' }), tab(2, { name: 'Address form', ...s2 })], active: 1 });
+
+    beforeEach(() => { links.s2 = []; });
+
+    test('ten quiet minutes after its last merge, it closes by itself and says so', async () => {
+      overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 11 * MIN) })]);
+      auto({ restedAt: NOW - 30 * MIN });
+      await Crew.evaluate(NOW);
+      expect(calls).toContain('close 2');
+      expect(calls).toContain('remove /code/acme-address');
+      expect(api.autopilot.crewHandled).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'ground-crew', kind: 'landed' }));
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+    });
+
+    test('before that, only proposed; the same proposal lands once the time is up', async () => {
+      overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 4 * MIN) })]);
+      auto({ restedAt: NOW - 30 * MIN });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'noTicket', count: 1 });
+      await Crew.evaluate(NOW + 6 * MIN);
+      expect(calls).toContain('close 2');
+    });
+
+    test('the latest of its merges counts, and a turn it took after it', async () => {
+      overviews.s2 = session([
+        ws('/code/acme-address', 41, { pr: merged(41, NOW - 60 * MIN) }),
+        ws('/code/acme-address-2', 43, { pr: merged(43, NOW - 5 * MIN) }),
+      ]);
+      auto({ restedAt: NOW - 30 * MIN });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+
+      Crew._reset();
+      overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 60 * MIN) })]);
+      // It answered something a few minutes ago: quiet only since then.
+      auto({ restedAt: NOW - 3 * MIN });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'noTicket', count: 1 });
+    });
+
+    test('never by itself with a scheduled job of its own, nor without a merge time', async () => {
+      overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 120 * MIN) })]);
+      auto({ restedAt: NOW - 120 * MIN, crons: [{ id: 'j1' }] });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'noTicket', count: 1 });
+
+      Crew._reset();
+      overviews.s2 = session([ws('/code/acme-address', 41)]);
+      auto({ restedAt: NOW - 120 * MIN });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    });
+
+    test('a result the user has not read still waits for them', async () => {
+      overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 30 * MIN) })]);
+      auto({ restedAt: NOW - 30 * MIN, unseenResultAt: NOW - 30 * MIN });
+      await Crew.evaluate(NOW);
+      expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'unread', count: 1 });
+    });
   });
 
   test('several pull requests: all merged and the ticket still open, it stays', async () => {
@@ -577,6 +646,77 @@ describe('on the board', () => {
     box.querySelectorAll('.autopilot-pick-box')[0].click();
     box = draw();
     expect(box.querySelector('.autopilot-confirm').disabled).toBe(true);
+  });
+
+  describe('a session whose result is still unread', () => {
+    const { handleSuggestionClick } = require('../../src/renderer/ui/components/chat/autopilotSuggestion');
+    let outer;
+    const draw = () => {
+      const cards = require('../../src/renderer/services/dashboard/moves').buildCards(terminalsState.get().terminals, Board.overviewOf);
+      document.body.innerHTML = RealBoard.boardHtml(cards);
+      return document.querySelector('.move-autopilot .autopilot-suggestion');
+    };
+    // A body of their own: an earlier test's listeners would handle each click twice.
+    const freshBody = () => document.body.replaceWith(document.createElement('body'));
+    beforeEach(() => {
+      freshBody();
+      outer = jest.fn();
+      document.body.addEventListener('click', outer);
+      document.body.addEventListener('click', (e) => handleSuggestionClick(e), true);
+    });
+    afterEach(freshBody);
+
+    test('alone: its name in the steps opens it, and the card does not open another tab', async () => {
+      setup({ tabs: [tab(1, { topicRole: 'pilot', name: 'Checkout plan' }), tab(2, { name: 'ENG-12 Address form', unseenResultAt: 1000 }), tab(3, { status: 'working' })] });
+      await Crew.evaluate();
+      const box = draw();
+      const step = box.querySelector('.autopilot-steps li');
+      expect(step.textContent).toBe('Sessions: ENG-12 Address form');
+      const link = step.querySelector('.autopilot-session-link');
+      expect(link.textContent).toBe('ENG-12 Address form');
+      expect(link.title).toBe('Unread result: open the session');
+      link.click();
+      expect(TerminalManager.revealTab).toHaveBeenCalledWith(2);
+      expect(outer).not.toHaveBeenCalled();
+
+      // Read: a name again, nothing to open.
+      terminalsState.get().terminals.get(2).unseenResultAt = null;
+      expect(draw().querySelector('.autopilot-session-link')).toBeNull();
+    });
+
+    test('in the boxes: its name opens it and leaves the box as it was; the box still unticks', async () => {
+      overviews.s3 = session([ws('/code/acme-eng-13', 42)]);
+      ticketStates['ENG-13'] = 'done';
+      setup({ tabs: [tab(1, { topicRole: 'pilot' }), tab(2, { name: 'ENG-12 Address form' }), tab(3, { name: 'ENG-13 Coupon field', unseenResultAt: 1000 })] });
+      await Crew.evaluate();
+      let box = draw();
+      const links = box.querySelectorAll('.autopilot-picks .autopilot-session-link');
+      expect([...links].map((a) => a.textContent)).toEqual(['ENG-13 Coupon field']);
+      // The read one keeps its name on its box.
+      expect(box.querySelectorAll('.autopilot-pick span')[0].textContent).toBe('ENG-12 Address form');
+      expect(box.querySelectorAll('.autopilot-pick-box')[1].getAttribute('aria-label')).toBe('ENG-13 Coupon field');
+      links[0].click();
+      expect(TerminalManager.revealTab).toHaveBeenCalledWith(3);
+      expect(Crew.proposalForTopic('tp1').excluded).toBeUndefined();
+      expect(outer).not.toHaveBeenCalled();
+
+      box.querySelectorAll('.autopilot-pick-box')[1].click();
+      expect(Crew.proposalForTopic('tp1').excluded).toEqual(['3']);
+      box = draw();
+      expect(box.querySelectorAll('.autopilot-pick-box')[1].checked).toBe(false);
+    });
+
+    test('in AUTO, the line saying the crew waits for the read opens that session', async () => {
+      setup({ mode: 'auto', tabs: [tab(1, { topicRole: 'pilot', name: 'Checkout plan' }), tab(2, { name: 'ENG-12 Address form', unseenResultAt: 1000 }), tab(3, { status: 'working' })], active: 1 });
+      await Crew.evaluate();
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'unread', count: 1 });
+      const held = draw().querySelector('.autopilot-held');
+      expect(held.tagName).toBe('BUTTON');
+      expect(held.textContent).toBe('Waits for you: a result is still unread');
+      held.click();
+      expect(TerminalManager.revealTab).toHaveBeenCalledWith(2);
+      expect(calls).toEqual([]);
+    });
   });
 
   test('a pass reads only the sessions it watches', async () => {

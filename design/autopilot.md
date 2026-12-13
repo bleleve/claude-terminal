@@ -142,8 +142,14 @@ A session of a topic that rests is finished when its work is over:
   rollout to watch), and that work needs the session and its context;
 - **without a ticket, its pull requests decide**: all done, one merged at
   least. A session may open several pull requests, the next one after the
-  last merged, so without a ticket the crew only ever proposes it, in AUTO
-  too: nothing says no other one is coming;
+  last merged, and without a ticket nothing says no other one is coming but
+  the session's own quiet. So in AUTO it closes by itself only once it has
+  rested ten minutes since its last merge and since its last turn, with no
+  scheduled job of its own; until then it is proposed, held with that reason.
+  A session opening its pull requests one after another is at work on the
+  next, or told to start it, well within that. Before this every such session
+  waited for the user's Confirm, so in a project with no tracker the crew in
+  AUTO closed nothing by itself;
 - **or the session says so itself**: it reported its work done to its pilot
   (`pilot_report`, kind `done`) and has taken no turn since, with none of its
   pull requests still open. Without a ticket, that is its word that no other
@@ -241,7 +247,7 @@ found no case that fit (`done` meant merged), ended its turn on a summary the
 pilot never reads, and rested too. For eight hours nothing ran and nothing
 waited on the user, until they asked the pilot where it was.
 
-Two answers:
+Three answers:
 
 - **`pilot_report` has a `ready` case**: the session's part is ready but has
   not landed and waits on the pilot (a pull request open and green that its
@@ -256,7 +262,13 @@ Two answers:
   it the user's. A topic is **stalled** on such a session when a turn of it
   ended since, no agent's `tab_wait` saw it come to rest, and both it and the
   pilot rest with nothing to wake them (no prompt open, no background task,
-  no dated wait, no scheduled job, no hold) for two minutes. The Navigator
+  no dated wait, no scheduled job, no hold) for two minutes. The pilot's own
+  background tasks and scheduled jobs are the exception: a pilot that chains
+  watchers (a pull request's checks, one session going quiet) is never
+  without one, and the rule never ran for its topic while a review session
+  it briefed sat finished for half an hour. They only lengthen the wait to
+  ten minutes, which leaves a watcher that does cover the session the time
+  to wake the pilot first. The Navigator
   then proposes to tell the pilot, on the topic's card on the board and above
   the composer of the pilot and of the session; in AUTO it does, within the
   hourly cap. The pilot gets one message for every session it waits on: who
@@ -264,6 +276,16 @@ Two answers:
   800 characters), and one line on what to do. Telling the pilot counts as
   the session's word, and each state (the sessions and when each came to
   rest) is told once.
+- **A session is sent back to report** (`UserWaitGuard`'s Stop hook, asking
+  `PilotGuard.owesReport`). A turn that ends while the session owes its pilot
+  a word, with nothing to wake it (no prompt open, no background task, no
+  dated wait, no scheduled job, no hold), is sent back once to call
+  `pilot_report`: done, ready or question. Not after a report since its last
+  message, not while it waits on its pilot, and only one reason per turn (a
+  wait on the user in prose comes first, a date in prose is the dated wait's).
+  A review or a check that writes its result to a file and stops now reports
+  `done`, which also tells the Ground crew its work is over: without a ticket
+  or a pull request, nothing else does. The Navigator stays the net under it.
 
 Topics only: a session outside a topic has no one to tell but the user,
 and telling "waiting on something that will never come" from "done" there

@@ -7590,6 +7590,60 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   color: var(--text-muted);
 }
 
+/* A crew session whose result is still unread: its name opens its tab, and
+   carries the ring its tab shows (.terminal-tab.unseen-result). */
+.autopilot-session-link {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--text-primary);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--accent-rgb), 0.5);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.autopilot-session-link::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--success);
+}
+
+.autopilot-session-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.autopilot-session-link:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.autopilot-picks .autopilot-session-link {
+  margin-left: 6px;
+}
+
+.autopilot-picks li:has(.autopilot-pick-box:not(:checked)) .autopilot-session-link {
+  color: var(--text-muted);
+}
+
+/* "Waits for you: a result is still unread", which opens that session. */
+.autopilot-session-link.autopilot-held {
+  display: block;
+  color: var(--warning);
+}
+
+.autopilot-session-link.autopilot-held::before {
+  display: none;
+}
+
 /* An agent in AUTO held back by a gate or its hourly cap: why it waits. */
 .autopilot-held {
   display: block;

@@ -61,14 +61,50 @@ function pickable(p) {
   return p?.kind === 'landed' && p.proposal?.decision === 'finish' && !p.plan?.pilot && (p.plan?.sessions?.length || 0) > 1;
 }
 
-/** The Ground crew's sessions as boxes, ticked unless the user unticked them. */
-function picksHtml(p) {
+/**
+ * The Ground crew's sessions whose last result the user has not seen yet, by
+ * tab id. Read from the tabs as they are now, not from the plan: the plan was
+ * made when the session finished, and reading it is what clears the mark.
+ */
+function unreadTabs(p) {
+  if (p?.kind !== 'landed' || !Array.isArray(p.plan?.sessions)) return new Set();
+  const terminals = require('../../../state/terminals.state').terminalsState.get().terminals;
+  return new Set(p.plan.sessions.filter((s) => terminals?.get?.(s.tabId)?.unseenResultAt).map((s) => String(s.tabId)));
+}
+
+/** A session's name as a link to it: what the user reads before it closes. */
+function sessionLinkHtml(s, text = s.name || String(s.tabId), extra = '') {
+  return `<button type="button" class="autopilot-session-link${extra}" data-tab-id="${escapeHtml(String(s.tabId))}" title="${escapeHtml(t('autopilot.land.openUnread'))}">${escapeHtml(text)}</button>`;
+}
+
+/**
+ * The Ground crew's sessions as boxes, ticked unless the user unticked them.
+ * An unread one's name opens it instead of ticking the box.
+ */
+function picksHtml(p, unread) {
   const out = new Set((p.excluded || []).map(String));
   const rows = p.plan.sessions.map((s) => {
     const id = String(s.tabId);
-    return `<li><label class="autopilot-pick"><input type="checkbox" class="autopilot-pick-box" data-request-id="${escapeHtml(p.requestId)}" data-tab-id="${escapeHtml(id)}"${out.has(id) ? '' : ' checked'}><span>${escapeHtml(s.name || id)}</span></label></li>`;
+    const name = s.name || id;
+    const box = `<input type="checkbox" class="autopilot-pick-box" data-request-id="${escapeHtml(p.requestId)}" data-tab-id="${escapeHtml(id)}"${out.has(id) ? '' : ' checked'}`;
+    return unread.has(id)
+      ? `<li><label class="autopilot-pick">${box} aria-label="${escapeHtml(name)}"></label>${sessionLinkHtml(s)}</li>`
+      : `<li><label class="autopilot-pick">${box}><span>${escapeHtml(name)}</span></label></li>`;
   }).join('');
   return `<ul class="autopilot-picks" aria-label="${escapeHtml(t('autopilot.land.pickSessions'))}"><li class="autopilot-picks-head">${escapeHtml(t('autopilot.land.pickSessions'))}</li>${rows}</ul>`;
+}
+
+/**
+ * A step as markup. The one naming the sessions about to close has each
+ * unread one as a link to it; every other step is its text.
+ */
+function stepHtml(step, unread) {
+  if (typeof step === 'string') return escapeHtml(step);
+  if (!step.sessions.some((s) => unread.has(String(s.tabId)))) return escapeHtml(step.text);
+  const mark = '\u0001';
+  const [before, after = ''] = t('autopilot.land.sessionNames', { names: mark }).split(mark);
+  const names = step.sessions.map((s) => (unread.has(String(s.tabId)) ? sessionLinkHtml(s) : escapeHtml(s.name || String(s.tabId)))).join(', ');
+  return `${escapeHtml(before)}${names}${escapeHtml(after)}`;
 }
 
 /**
@@ -78,6 +114,14 @@ function picksHtml(p) {
  * column does not squeeze it beside the companion.
  */
 function proposalSteps(p) {
+  return stepsOf(p).map((s) => (typeof s === 'string' ? s : s.text));
+}
+
+/**
+ * The steps, the one naming the sessions about to close kept with those
+ * sessions (`{ text, sessions }`) so the card can link the unread ones.
+ */
+function stepsOf(p) {
   const prop = p?.proposal;
   // The Mechanic's: which pull request the prompt is about.
   if (prop?.decision === 'send' && prop.pr) return [`#${prop.pr.number} ${prop.pr.title || ''}`.trim()];
@@ -100,7 +144,13 @@ function proposalSteps(p) {
   if (prop.why) steps.push(t(prop.why === 'prs' ? 'autopilot.land.pilotWhyPrs' : 'autopilot.land.pilotWhyTickets'));
   // A finished session is named: they are the tabs about to close. From two
   // on they are boxes to tick instead (picksHtml).
-  if (Array.isArray(prop.sessions) && prop.decision === 'finish' && !pickable(p)) steps.push(t('autopilot.land.sessionNames', { names: prop.sessions.join(', ') }));
+  if (Array.isArray(prop.sessions) && prop.decision === 'finish' && !pickable(p)) {
+    const text = t('autopilot.land.sessionNames', { names: prop.sessions.join(', ') });
+    // The journal passes the proposal alone: no plan, only the names.
+    const out = new Set((p.excluded || []).map(String));
+    const sessions = Array.isArray(p.plan?.sessions) ? p.plan.sessions.filter((s) => !out.has(String(s.tabId))) : [];
+    steps.push(sessions.length ? { text, sessions } : text);
+  }
   // Closed on its own report while its ticket stays open: the ticket the user
   // is asked to leave as it is.
   if (Array.isArray(prop.ticketsOpen) && prop.ticketsOpen.length) steps.push(t('autopilot.land.ticketsOpen', { tickets: prop.ticketsOpen.join(', ') }));
@@ -165,7 +215,14 @@ function suggestionHtml(p) {
   }
   if (p.status !== 'ready') return '';
   const held = heldText(p);
-  const steps = proposalSteps(p);
+  const steps = stepsOf(p);
+  // The crew's sessions with a result still unread: each name opens its
+  // session, and so does the line saying the crew waits for that read.
+  const unread = unreadTabs(p);
+  const firstUnread = p.plan?.sessions?.find((s) => unread.has(String(s.tabId)));
+  const heldLine = !held ? ''
+    : p.held?.reason === 'unread' && firstUnread ? sessionLinkHtml(firstUnread, held, ' autopilot-held')
+      : `<span class="autopilot-held">${escapeHtml(held)}</span>`;
   // A session that reported its work done over a ticket still open: the two
   // ways to settle it, named, rather than a bare Confirm / Dismiss.
   const open = Array.isArray(p.proposal?.ticketsOpen) ? p.proposal.ticketsOpen : [];
@@ -175,7 +232,7 @@ function suggestionHtml(p) {
   // question card rather than to the session.
   const missing = p.proposal?.missing?.length || 0;
   const left = missing ? `<span class="autopilot-held">${escapeHtml(t('autopilot.proposal.leftToYou', { count: missing }))}</span>` : '';
-  const picks = pickable(p) ? picksHtml(p) : '';
+  const picks = pickable(p) ? picksHtml(p, unread) : '';
   // An agent tried to wake one of its finished sessions (AutopilotCrew.refuseSend):
   // the moment the user is reminded the closing waits for them.
   const raised = p.raised?.at
@@ -188,9 +245,9 @@ function suggestionHtml(p) {
     : `<button type="button" class="autopilot-btn autopilot-confirm" data-request-id="${escapeHtml(p.requestId)}"${none ? ' disabled data-empty="true"' : ''}>${escapeHtml(confirmLabel)}</button>`;
   return `<div class="autopilot-suggestion" data-status="ready"${held ? ' data-held="true"' : ''} title="${escapeHtml(p.proposal?.reason || '')}">
     ${face}
-    <span class="autopilot-text"><span class="autopilot-lead"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} </span><span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${left}${held ? `<span class="autopilot-held">${escapeHtml(held)}</span>` : ''}${raised}</span>
+    <span class="autopilot-text"><span class="autopilot-lead"><strong>${who}</strong> ${escapeHtml(t('autopilot.proposal.suggests'))} </span><span class="autopilot-summary">${escapeHtml(proposalSummary(p))}</span>${left}${heldLine}${raised}</span>
     ${picks}
-    ${steps.length ? `<ul class="autopilot-steps">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
+    ${steps.length ? `<ul class="autopilot-steps">${steps.map((s) => `<li>${stepHtml(s, unread)}</li>`).join('')}</ul>` : ''}
     <span class="autopilot-actions">
       ${apply}
       <button type="button" class="autopilot-btn autopilot-dismiss" data-request-id="${escapeHtml(p.requestId)}" title="${escapeHtml(open.length ? t('autopilot.land.keepOpenTitle') : t('autopilot.proposal.dismissTitle'))}">${escapeHtml(dismissLabel)}</button>
@@ -237,6 +294,16 @@ function prefillQuestionCard(requestId, answers) {
 
 /** Confirm or Dismiss, from wherever the suggestion is drawn. Returns whether it handled the click. */
 function handleSuggestionClick(e) {
+  // An unread session of the Ground crew's: its tab, where the result is to
+  // read. dataset ids are strings, PTY tab ids numbers.
+  const link = e.target.closest?.('.autopilot-session-link');
+  if (link) {
+    e.stopPropagation();
+    const terminals = require('../../../state/terminals.state').terminalsState.get().terminals;
+    const id = [...terminals.keys()].find((k) => String(k) === link.dataset.tabId);
+    if (id != null) require('../TerminalManager').revealTab(id);
+    return true;
+  }
   // A session of the Ground crew's list: the click on its box ticks or
   // unticks it. One on its name reaches the box through the label; either
   // way it stays inside the card (a board card's click opens the session).

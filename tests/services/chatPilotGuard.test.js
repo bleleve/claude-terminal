@@ -183,6 +183,39 @@ test('a part reported ready: the tab asking the user for its next step is refuse
   expect(await ask(ASK)).toEqual({});
 });
 
+test('a session its pilot briefed is sent back once to report when its turn ends without a word, until it reports', async () => {
+  // A review the pilot briefed wrote its findings to a file and stopped: the
+  // pilot was never told, and nothing said its work was over.
+  const { REPORT_REASON } = require('../../src/main/services/UserWaitGuard');
+  const { service, query, sent } = load();
+  await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
+  const { hooks } = query.mock.calls[0][0].options;
+  const pre = hooks.PreToolUse[0].hooks[0];
+  const stop = hooks.Stop[0].hooks[0];
+  const OWES = { ticket: '', pilot: 'Checkout plan', ticketSession: false, owes: true };
+  const answered = async (promise, child = OWES) => {
+    await new Promise((r) => setImmediate(r));
+    const q = sent.filter((e) => e.channel === 'chat-pilot-child-query').pop();
+    service.resolveChildQuery(q.data.requestId, child);
+    return promise;
+  };
+  const END = { stop_hook_active: false, last_assistant_message: 'Review written to findings.json: two LOW findings.' };
+
+  expect(await answered(stop(END))).toEqual({ decision: 'block', reason: REPORT_REASON });
+  // Something will wake it (a background task): it may rest.
+  expect(await answered(stop(END), { ...OWES, woken: true })).toEqual({});
+  // It reports done: its next stop is let through without asking the renderer,
+  // which may not have taken the report in yet.
+  await answered(pre({ tool_name: 'mcp__claude-terminal__pilot_report', tool_input: { title: 'Review of PR 87: two LOW findings', details: 'findings.json', done: true } }));
+  const queries = sent.filter((e) => e.channel === 'chat-pilot-child-query').length;
+  expect(await stop(END)).toEqual({});
+  expect(sent.filter((e) => e.channel === 'chat-pilot-child-query')).toHaveLength(queries);
+
+  // The pilot sends it more work: it owes a word on that.
+  service.sendMessage('s1', 'Pilot: look at the follow-up head 9c0d1e2 too.');
+  expect(await answered(stop(END))).toEqual({ decision: 'block', reason: REPORT_REASON });
+});
+
 test('a ticket filed after the user answered the session\'s question goes through; after the Navigator answered alone in AUTO, it goes to the pilot', async () => {
   const { service, query, sent } = load();
   const LINEAR = 'mcp__claude_ai_Linear__save_issue';

@@ -24,7 +24,19 @@
  *     no dated wait, no scheduled job, no hold;
  *   - no agent saw it come to rest since (a pilot's tab_wait on it returns
  *     then, and the pilot knows);
- *   - the pilot rests the same way.
+ *   - the pilot rests: no turn under way, no prompt open, no hold, no dated
+ *     wait. A background task or a scheduled job of the pilot's does not
+ *     stop the rule: then the session must have stayed still for
+ *     STALL_WATCHED_MS instead.
+ *
+ * Why a pilot's watcher does not count as the way back (2026-12-13): a pilot
+ * that chains background watchers (a pull request's checks, one session going
+ * quiet) is never without one, and the rule never ran for its topic. A review
+ * session it briefed ended its turn and sat there for half an hour, its
+ * report in a file, until the user asked the pilot what came next. A watcher
+ * watches what its pilot thought of when it started it, not every session
+ * the pilot waits on; the longer delay leaves it the time to wake the pilot
+ * first when it does cover that session.
  *
  * Each stall is told once: its state is the sessions and the moment each
  * came to rest. Telling the pilot also counts as the session's word, so a
@@ -37,6 +49,11 @@ const { formatReport, parseRelayed } = require('../ui/components/chat/relayedRep
 
 /** How long a topic must stay still before it counts as stalled. */
 const STALL_MS = 2 * 60 * 1000;
+/**
+ * How long a session must stay still when its pilot holds a background task
+ * or a scheduled job, which may be watching that very session.
+ */
+const STALL_WATCHED_MS = 10 * 60 * 1000;
 /** How much of a session's last message reaches the pilot, and the card. */
 const EXCERPT_MAX = 800;
 const LINE_MAX = 160;
@@ -126,6 +143,24 @@ function stillFor(td, now) {
     && (!td.restedAt || now - td.restedAt >= STALL_MS);
 }
 
+/** Whether a session has a way back of its own: a background task or a scheduled job. */
+const watching = (td) => td?.backgroundTasks > 0 || (Array.isArray(td?.crons) && td.crons.length > 0);
+
+/**
+ * Whether a pilot rests, as the rule asks of it: no turn under way, no
+ * prompt open, no hold, no dated wait, for STALL_MS. Unlike a session, its
+ * background tasks and scheduled jobs do not count: a pilot that always holds
+ * a watcher would otherwise never be told (see the header).
+ */
+function pilotRests(td, now) {
+  return td?.mode === 'chat'
+    && td.status === 'ready'
+    && !td.pendingPermission
+    && !td.wait
+    && !td.onHold
+    && (!td.restedAt || now - td.restedAt >= STALL_MS);
+}
+
 /**
  * The sessions of a topic stalled on its pilot, or none.
  * @param {Array<[any, Object]>} tabs the topic's Claude sessions, as [terminal id, termData]
@@ -133,12 +168,15 @@ function stillFor(td, now) {
  * @returns {Array<[any, Object]>}
  */
 function stalledIn(tabs, pilot, now = Date.now()) {
-  if (!pilot || !stillFor(pilot[1], now)) return [];
+  if (!pilot || !pilotRests(pilot[1], now)) return [];
+  // The pilot's watcher may cover a session: leave it the time to wake the pilot first.
+  const still = watching(pilot[1]) ? STALL_WATCHED_MS : STALL_MS;
   return tabs.filter(([, td]) => td !== pilot[1]
     && !!td.owesPilotSince
     && Number.isFinite(td.restedAt) && td.restedAt > td.owesPilotSince
     && !(td.agentSawAt >= td.restedAt)
-    && stillFor(td, now));
+    && stillFor(td, now)
+    && now - td.restedAt >= still);
 }
 
 /** The state a stall is told once for: each session and when it came to rest. */
@@ -202,6 +240,7 @@ function messageFor(sessions, now = Date.now()) {
 
 module.exports = {
   STALL_MS,
+  STALL_WATCHED_MS,
   owe,
   answered,
   noteMessage,
@@ -209,6 +248,7 @@ module.exports = {
   saved,
   restore,
   stillFor,
+  pilotRests,
   stalledIn,
   stateOf,
   lastWords,
