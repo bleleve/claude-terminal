@@ -4328,7 +4328,8 @@ class TerminalManager extends BaseComponent {
     if (!topics) return;
     const topic = tabTopics.normalizeTopic(termData.topic);
     if (topic) {
-      topics[sessionId] = { topic, role: termData.topicRole === 'pilot' ? 'pilot' : null, at: Date.now() };
+      const ledBy = tabTopics.normalizeLedBy(termData.ledBy);
+      topics[sessionId] = { topic, role: termData.topicRole === 'pilot' ? 'pilot' : null, ...(ledBy ? { ledBy } : {}), at: Date.now() };
       // Bounded: the oldest go first.
       const ids = Object.keys(topics);
       if (ids.length > SESSION_TOPICS_MAX) {
@@ -4364,8 +4365,8 @@ class TerminalManager extends BaseComponent {
 
   /**
    * A resumed conversation goes back to its topic: the topic as it stands now
-   * if still open (renamed or recoloured since), else as it was, and its pilot
-   * again when the topic has none.
+   * if still open (renamed or recoloured since), else as it was, its pilot
+   * again when the topic has none, and the sub-pilot that led it.
    */
   async _restoreSessionTopic(id, sessionId) {
     const entry = (await this._loadSessionTopics())?.[sessionId];
@@ -4375,6 +4376,9 @@ class TerminalManager extends BaseComponent {
     const { tabIds: _tabIds, ...current } = live || {};
     if (!this.setTabTopic(id, live ? current : topic)) return false;
     if (entry.role === 'pilot' && this.pilotOf(topic.id) == null) this.setTopicPilot(id);
+    // And under the sub-pilot that led it, when that one is still open there.
+    const ledBy = tabTopics.normalizeLedBy(entry.ledBy);
+    if (ledBy) updateTerminal(id, { ledBy });
     return true;
   }
 
@@ -4907,6 +4911,11 @@ class TerminalManager extends BaseComponent {
         try { this.setTabPinned(id, true); } catch (e) { /* ignore */ }
       }
       if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
+      // The sub-pilot that leads it (terminal/topics.js): found again by its conversation once it is restored too.
+      if (tab.ledBy && tab.topic) {
+        const ledBy = tabTopics.normalizeLedBy(tab.ledBy);
+        if (ledBy) updateTerminal(id, { ledBy });
+      }
       if (Array.isArray(tab.pilotReports) && tab.pilotReports.length) updateTerminal(id, { pilotReports: tab.pilotReports });
       if (tab.doneReportAt) updateTerminal(id, { doneReportAt: tab.doneReportAt });
       if (tab.owesPilot) require('../../services/PilotStalls').restore(id, tab.owesPilot);
