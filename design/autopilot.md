@@ -252,7 +252,13 @@ Two answers:
   it the user's. A topic is **stalled** on such a session when a turn of it
   ended since, no agent's `tab_wait` saw it come to rest, and both it and the
   pilot rest with nothing to wake them (no prompt open, no background task,
-  no dated wait, no scheduled job, no hold) for two minutes. The Navigator
+  no dated wait, no scheduled job, no hold) for two minutes. The pilot's own
+  background tasks and scheduled jobs are the exception: a pilot that chains
+  watchers (a pull request's checks, one session going quiet) is never
+  without one, and the rule never ran for its topic while a review session
+  it briefed sat finished for half an hour. They only lengthen the wait to
+  ten minutes, which leaves a watcher that does cover the session the time
+  to wake the pilot first. The Navigator
   then proposes to tell the pilot, on the topic's card on the board and above
   the composer of the pilot and of the session; in AUTO it does, within the
   hourly cap. The pilot gets one message for every session it waits on: who

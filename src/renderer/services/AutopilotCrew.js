@@ -766,7 +766,7 @@ function stallProposalOf(plan) {
  */
 function relay(plan, now = Date.now()) {
   const pilot = terminalsState().get().terminals.get(plan.pilotId);
-  if (!pilot?.tabId || !Stalls.stillFor(pilot, now)) return false;
+  if (!pilot?.tabId || !Stalls.pilotRests(pilot, now)) return false;
   const text = Stalls.messageFor(plan.sessions.map((s) => ({ name: s.name, tab: s.stableTabId, restedAt: s.restedAt, excerpt: s.excerpt })), now);
   const res = require('../ui/components/TerminalManager').sendToTab(pilot.tabId, text, { background: true });
   if (res?.ok !== true) return false;
