@@ -129,6 +129,16 @@ describe('a result nobody has read', () => {
       manager.updateTerminalStatus('t1', 'working');
       expect(state.getTerminal('t1').doneReportAt).toBeNull();
     });
+
+    // So is the mark that the pilot has the turn's result (done or ready):
+    // the next turn's result is new, and nobody read it.
+    test('as is the mark that the pilot has the last turn\'s result', () => {
+      seedTab('t1', { reportedAt: 1000 });
+      manager.updateTerminalStatus('t1', 'ready');
+      expect(state.getTerminal('t1').reportedAt).toBe(1000);
+      manager.updateTerminalStatus('t1', 'working');
+      expect(state.getTerminal('t1').reportedAt).toBeNull();
+    });
   });
 
   test('revealing a tab opens the Claude view and activates it; an unknown one is refused', () => {

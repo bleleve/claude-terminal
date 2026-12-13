@@ -46,7 +46,7 @@ const TAG = 'pilot-report';
 const MESSAGE_TAG = 'session-message';
 
 /** The kind as the pilot reads it, from the kind PilotReports files. */
-const KIND_NAMES = { done: 'done', ready: 'ready', question: 'question', report: 'found-work', pr: 'second-pr', stalled: 'stalled' };
+const KIND_NAMES = { done: 'done', ready: 'ready', question: 'question', report: 'found-work', pr: 'second-pr', stalled: 'stalled', result: 'unread-result' };
 const KIND_OF = Object.fromEntries(Object.entries(KIND_NAMES).map(([k, v]) => [v, k]));
 
 /*

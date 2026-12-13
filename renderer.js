@@ -701,6 +701,7 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
           }
           if (Array.isArray(tab.pilotReports) && tab.pilotReports.length && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { pilotReports: tab.pilotReports });
           if (tab.doneReportAt && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { doneReportAt: tab.doneReportAt });
+          if (tab.reportedAt && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { reportedAt: tab.reportedAt });
           // Work its pilot gave it that it has not reported on (services/PilotStalls.js).
           if (tab.owesPilot && restoredId != null) require('./src/renderer/services/PilotStalls').restore(restoredId, tab.owesPilot);
           // On hold by its pilot, or waiting for its answer (terminal/sessionHold.js).

@@ -881,6 +881,7 @@ contextBridge.exposeInMainWorld('electron_api', {
     crewHandled: (args) => ipcRenderer.invoke('autopilot:crew-handled', args),
     crewWaiting: (args) => ipcRenderer.invoke('autopilot:crew-waiting', args),
     crewNotified: (args) => ipcRenderer.invoke('autopilot:crew-notified', args),
+    triageResult: (args) => ipcRenderer.invoke('autopilot:triage-result', args),
     confirm: (requestId) => ipcRenderer.invoke('autopilot:confirm', { requestId }),
     dismiss: (requestId) => ipcRenderer.invoke('autopilot:dismiss', { requestId }),
     reportRaised: (args) => ipcRenderer.invoke('autopilot:report-raised', args),

@@ -194,6 +194,26 @@ result the user has not read, nor the tab on screen: then it proposes and says
 why it waits. Each state is keyed by the sessions and their pull requests,
 and once done or turned down it is not proposed again.
 
+A result nobody read is its pilot's first, for a session of a topic with a
+pilot (the sub-pilot that leads it, else the topic's). A session a pilot briefs finishes off screen by nature: in one project
+33 of the crew's 41 holds over two days were an unread result, and it closed 3
+sessions by itself. So once nothing else holds the closing:
+
+- the session reported done or ready in that turn (`reportedAt`, dropped when
+  its next turn starts): the pilot has the result, and nothing holds;
+- otherwise the Navigator watching the topic reads its last message, once per
+  turn, on its model, with no transcript and no tool
+  (`AutopilotService.triageResult`). Routine (a summary of what was done,
+  green checks, a merge): nothing holds. Something the pilot must know (a
+  decision left open, a failure, a risk, something put off, a follow-up): that
+  line goes to the pilot as a folded `<pilot-report kind="unread-result">`,
+  logged as the Navigator's and counted in its hourly cap, and then nothing
+  holds either. Not while the pilot waits on the user.
+
+A session with no pilot is the user's, and its unread result still waits for
+them; so does one while its reading runs, after it failed, or with the
+Navigator off.
+
 With two finished sessions or more, the proposal lists them as boxes, all
 ticked: the user unticks the ones to keep, and Confirm closes only the rest
 (counted as accepted with changes). A session unticked is not proposed again

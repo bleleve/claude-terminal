@@ -360,6 +360,13 @@ describe('pilot_report ready', () => {
     expect(showToast.mock.calls[0][0].title).toBe('ENG-31 Retry policy is ready: Billing revamp takes it from there');
   });
 
+  test('a done or ready report marks that the pilot has this turn\'s result; a question or found work does not', () => {
+    Reports.deliver({ tabId: 't-2', report: { kind: 'report', title: 'parseDate is off by one', details: 'src/date.js:40' } });
+    expect(getTerminal(2).reportedAt).toBeUndefined();
+    Reports.deliver({ tabId: 't-2', report: { kind: 'ready', title: 'PR 87 is ready for review' } });
+    expect(getTerminal(2).reportedAt).toEqual(expect.any(Number));
+  });
+
   test('a done report or a question settles it too; found work does not', () => {
     Reports.deliver({ tabId: 't-2', report: { kind: 'report', title: 'parseDate is off by one', details: 'src/date.js:40' } });
     expect(getTerminal(2).owesPilotSince).toEqual(expect.any(Number));

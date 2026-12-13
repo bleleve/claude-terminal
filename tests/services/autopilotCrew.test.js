@@ -10,7 +10,7 @@
  * TerminalManager and the toast are faked.
  */
 
-jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({ closeTerminal: jest.fn(), closeTopic: jest.fn(), revealTab: jest.fn(), confirmCloseTopic: jest.fn() }));
+jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({ closeTerminal: jest.fn(), closeTopic: jest.fn(), revealTab: jest.fn(), confirmCloseTopic: jest.fn(), sendToTab: jest.fn(() => ({ ok: true })) }));
 jest.mock('../../src/renderer/ui/components/Toast', () => ({ showToast: jest.fn() }));
 const overviews = {};
 jest.mock('../../src/renderer/ui/components/MoveBoard', () => ({
@@ -224,7 +224,7 @@ describe('finished sessions', () => {
       expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
     });
 
-    test('a result the user has not read still waits for them', async () => {
+    test('a result nobody read still holds it while the Navigator reads it', async () => {
       overviews.s2 = session([ws('/code/acme-address', 41, { pr: merged(41, NOW - 30 * MIN) })]);
       auto({ restedAt: NOW - 30 * MIN, unseenResultAt: NOW - 30 * MIN });
       await Crew.evaluate(NOW);
@@ -748,5 +748,129 @@ describe('passes', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('a result nobody read, in AUTO', () => {
+  const MIN = 60 * 1000;
+  const NOW = Date.UTC(2026, 11, 13, 21, 0);
+  const LAST = 'Review written to review-87.json: two LOW findings, both covered by the follow-up.';
+  const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
+  const pilotTab = (extra = {}) => tab(1, { topicRole: 'pilot', name: 'Checkout plan', tabId: 't-1', ...extra });
+  const finishedTab = (extra = {}) => tab(2, { name: 'ENG-12 Review', tabId: 't-2', restedAt: NOW - 20 * MIN, unseenResultAt: NOW - 20 * MIN, ...extra });
+
+  function autoUnread({ tabs = [pilotTab(), finishedTab()], navigator = true, log = [] } = {}) {
+    const store = setup({ mode: 'auto', tabs, active: 1, log });
+    const nav = store.defaults.agents.find((a) => a.id === 'navigator');
+    nav.enabled = navigator;
+    autopilotState.set({ store: { ...store } });
+    return store;
+  }
+
+  beforeEach(() => {
+    // Session 2's ticket is done: only its unread result could hold it.
+    api.chat = { loadHistory: jest.fn(async () => ({ success: true, messages: [{ role: 'assistant', type: 'text', text: LAST }] })) };
+    api.autopilot.triageResult = jest.fn(async () => ({ success: true, important: false, line: '' }));
+  });
+
+  test('a session that reported done or ready in that turn: its pilot has it, it closes', async () => {
+    autoUnread({ tabs: [pilotTab(), finishedTab({ reportedAt: NOW - 21 * MIN })] });
+    await Crew.evaluate(NOW);
+    expect(calls).toContain('close 2');
+    expect(api.autopilot.triageResult).not.toHaveBeenCalled();
+  });
+
+  test('routine: the Navigator reads it once, on its own, and it closes on the next pass', async () => {
+    autoUnread();
+    await Crew.evaluate(NOW);
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    await flush();
+    expect(api.autopilot.triageResult).toHaveBeenCalledTimes(1);
+    expect(api.autopilot.triageResult).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', session: 'ENG-12 Review', text: LAST });
+    await Crew.evaluate(NOW + MIN);
+    expect(calls).toContain('close 2');
+    expect(api.autopilot.triageResult).toHaveBeenCalledTimes(1);
+    expect(TerminalManager.sendToTab).not.toHaveBeenCalled();
+  });
+
+  test('important: the line goes to the pilot, logged as the Navigator\'s, then it closes', async () => {
+    api.autopilot.triageResult.mockResolvedValue({ success: true, important: true, line: 'The retry test is skipped on CI, not fixed.' });
+    autoUnread();
+    await Crew.evaluate(NOW);
+    await flush();
+    await Crew.evaluate(NOW + MIN);
+    expect(TerminalManager.sendToTab).toHaveBeenCalledTimes(1);
+    const [to, text, opts] = TerminalManager.sendToTab.mock.calls[0];
+    expect(to).toBe('t-1');
+    expect(opts).toEqual({ background: true });
+    expect(text).toContain('<pilot-report kind="unread-result" from="ENG-12 Review" tab="t-2">');
+    expect(text).toContain('> The retry test is skipped on CI, not fixed.');
+    expect(api.autopilot.crewHandled).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'navigator', kind: 'stalled', proposal: expect.objectContaining({ decision: 'result', sessions: ['ENG-12 Review'], line: 'The retry test is skipped on CI, not fixed.' }) }));
+    expect(calls).toContain('close 2');
+    // Told once.
+    await Crew.evaluate(NOW + 2 * MIN);
+    expect(TerminalManager.sendToTab).toHaveBeenCalledTimes(1);
+  });
+
+  test('a session a sub-pilot opened: the line goes to that sub-pilot, not to the topic\'s pilot', async () => {
+    api.autopilot.triageResult.mockResolvedValue({ success: true, important: true, line: 'The dark theme still uses the old accent.' });
+    const lead = tab(4, { name: 'Design lead', tabId: 't-4' });
+    autoUnread({ tabs: [pilotTab(), lead, finishedTab({ ledBy: { tabId: 't-4', sessionId: 's4', name: 'Design lead' } })] });
+    await Crew.evaluate(NOW);
+    await flush();
+    await Crew.evaluate(NOW + MIN);
+    expect(TerminalManager.sendToTab).toHaveBeenCalledTimes(1);
+    expect(TerminalManager.sendToTab.mock.calls[0][0]).toBe('t-4');
+    expect(calls).toContain('close 2');
+  });
+
+  test('not while the pilot waits on the user, nor past the Navigator\'s hourly cap: it waits', async () => {
+    api.autopilot.triageResult.mockResolvedValue({ success: true, important: true, line: 'A migration is left for after the release.' });
+    autoUnread({ tabs: [pilotTab({ pendingPermission: { requestId: 'r1' } }), finishedTab()] });
+    await Crew.evaluate(NOW);
+    await flush();
+    await Crew.evaluate(NOW + MIN);
+    expect(TerminalManager.sendToTab).not.toHaveBeenCalled();
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'unread', count: 1 });
+
+    Crew._reset();
+    const log = Array.from({ length: A.AUTO_CAP_PER_HOUR }, (_, i) => ({ at: NOW - i * 1000, projectId: 'p1', agentId: 'navigator', kind: 'question', proposal: null }));
+    autoUnread({ log });
+    await Crew.evaluate(NOW);
+    await flush();
+    await Crew.evaluate(NOW + MIN);
+    expect(TerminalManager.sendToTab).not.toHaveBeenCalled();
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+  });
+
+  test('the user\'s when there is no pilot, no Navigator, or the reading failed; a new turn is read again', async () => {
+    autoUnread({ tabs: [finishedTab(), tab(3, { name: 'ENG-13 Coupon field' })] });
+    await Crew.evaluate(NOW);
+    await flush();
+    expect(api.autopilot.triageResult).not.toHaveBeenCalled();
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+
+    Crew._reset();
+    autoUnread({ navigator: false });
+    await Crew.evaluate(NOW);
+    await flush();
+    expect(api.autopilot.triageResult).not.toHaveBeenCalled();
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+
+    Crew._reset();
+    api.autopilot.triageResult.mockResolvedValue({ success: false, error: 'No reading came back' });
+    autoUnread();
+    await Crew.evaluate(NOW);
+    await flush();
+    await Crew.evaluate(NOW + MIN);
+    await flush();
+    expect(api.autopilot.triageResult).toHaveBeenCalledTimes(1);
+    expect(TerminalManager.closeTerminal).not.toHaveBeenCalled();
+    // Another turn ended unread: read again.
+    autoUnread({ tabs: [pilotTab(), finishedTab({ restedAt: NOW - 2 * MIN, unseenResultAt: NOW - 2 * MIN })] });
+    await Crew.evaluate(NOW + 2 * MIN);
+    await flush();
+    expect(api.autopilot.triageResult).toHaveBeenCalledTimes(2);
   });
 });
