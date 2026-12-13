@@ -28,9 +28,12 @@
 'use strict';
 
 const { formatMessage } = require('../ui/components/chat/relayedReports');
+const { leads } = require('../ui/components/terminal/topics');
 
 /**
- * Whether the tab `from` pilots the topic the tab `to` is in.
+ * Whether the tab `from` pilots the tab `to`: it pilots the topic `to` is in,
+ * or it leads `to` there, as the session of that topic that opened it
+ * (terminal/topics.js leads).
  * @param {{ id: any, data: Object }|null} from
  * @param {{ data: Object }} to
  * @param {{ pilotOf?: (topicId: string) => any }} TerminalManager
@@ -38,6 +41,7 @@ const { formatMessage } = require('../ui/components/chat/relayedReports');
 function pilotsTopicOf(from, to, TerminalManager) {
   const topicId = to?.data?.topic?.id;
   if (!from || !topicId || from.data?.topic?.id !== topicId) return false;
+  if (leads(from.data, to.data)) return true;
   const pilot = typeof TerminalManager.pilotOf === 'function' ? TerminalManager.pilotOf(topicId) : null;
   return pilot != null && String(pilot) === String(from.id);
 }

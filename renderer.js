@@ -468,6 +468,18 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
   await initializeState(); // Loads settings, projects AND initializes time tracking
   initErrorLogListeners();
 
+  // Verify hooks integrity (handler exists, launcher exists, paths current,
+  // all hooks present). Only once settings are loaded: run from the top level
+  // of this module, it read the default `hooksEnabled: false` and never ran,
+  // so a deleted launcher left every hook failing until hooks were toggled.
+  if (getSetting('hooksEnabled')) {
+    api.hooks.verify().then(result => {
+      if (result.repaired) {
+        console.log('[Hooks] Auto-repaired:', result.details);
+      }
+    }).catch(e => console.error('[Hooks] Verify failed:', e));
+  }
+
   // Restore saved panel widths (must be after settings are loaded)
   const savedMemoryWidth = settingsState.get().memorySidebarWidth;
   if (savedMemoryWidth) {
@@ -682,6 +694,11 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
           // Its role in the topic, and the ticket a ticket's session works on (services/TicketSessions.js).
           if (tab.topic && tab.topicRole === 'pilot' && restoredId != null) TerminalManager.setTopicPilot(restoredId, { restore: true });
           if (tab.ticketRef && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
+          // The sub-pilot that leads it, found again by its conversation (terminal/topics.js leadOf).
+          if (tab.topic && tab.ledBy && restoredId != null) {
+            const ledBy = require('./src/renderer/ui/components/terminal/topics').normalizeLedBy(tab.ledBy);
+            if (ledBy) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ledBy });
+          }
           if (Array.isArray(tab.pilotReports) && tab.pilotReports.length && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { pilotReports: tab.pilotReports });
           if (tab.doneReportAt && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { doneReportAt: tab.doneReportAt });
           // Work its pilot gave it that it has not reported on (services/PilotStalls.js).
@@ -6401,15 +6418,6 @@ async function installBundledSkills() {
 
 // Install bundled skills on startup
 installBundledSkills();
-
-// Verify hooks integrity on startup (handler exists, paths current, all hooks present)
-if (getSetting('hooksEnabled')) {
-  api.hooks.verify().then(result => {
-    if (result.repaired) {
-      console.log('[Hooks] Auto-repaired:', result.details);
-    }
-  }).catch(e => console.error('[Hooks] Verify failed:', e));
-}
 
 // ========== HOOKS CONSENT MODAL (for existing users) ==========
 function showHooksConsentModal() {
