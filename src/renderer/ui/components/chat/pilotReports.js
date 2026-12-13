@@ -15,6 +15,12 @@
  * with it comes after it, the Navigator's proposal on the left of that last
  * row and the user's own buttons on the right. Several reports stacked over
  * the composer would otherwise eat the conversation's height.
+ *
+ * For the same reason the stack itself stays short. Held reports all wait on
+ * the same thing and leave nothing to decide, so from two of them on they
+ * share one line: how many, a way to the prompt they wait on, and a way to
+ * drop them all, the cards themselves one click away. Past a few cards to act
+ * on, only the newest show, under a line that unfolds the older ones.
  */
 
 'use strict';
@@ -24,17 +30,27 @@ const { escapeHtml } = require('../../../utils');
 const { autopilotState, proposalFor } = require('../../../state/autopilot.state');
 const { suggestionHtml, handleSuggestionClick } = require('./autopilotSuggestion');
 
+/** Held reports from this many on share one line. */
+const HELD_GROUP_MIN = 2;
+/** Cards to act on shown before the older ones fold behind a line. */
+const SHOWN = 3;
+
 /**
- * @param {{ hostEl: HTMLElement, getTerminalId: () => any }} deps
+ * @param {{ hostEl: HTMLElement, getTerminalId: () => any, revealPrompt?: (requestId: string) => boolean }} deps
+ *   revealPrompt: brings the pilot's open prompt into view (ChatView), for the
+ *   held reports' "Answer it".
  */
-function createPilotReports({ hostEl, getTerminalId }) {
-  const { terminalsState } = require('../../../state/terminals.state');
+function createPilotReports({ hostEl, getTerminalId, revealPrompt = null }) {
+  const { terminalsState, getTerminal } = require('../../../state/terminals.state');
   const Reports = require('../../../services/PilotReports');
   let lastKey = null;
   let destroyed = false;
   // The cards the user unfolded, kept across redraws: the tabs' state
   // redraws the list often, and a card must not fold back under the reader.
   const open = new Set();
+  // The held reports' line unfolded, and the older cards to act on shown.
+  let heldOpen = false;
+  let showAll = false;
 
   const reports = () => {
     const id = getTerminalId();
@@ -57,7 +73,21 @@ function createPilotReports({ hostEl, getTerminalId }) {
   };
   const OWN_KIND = new Set(['pr', 'done', 'question']);
 
-  function cardHtml(r) {
+  // The prompt the pilot waits on, when there is one to go to.
+  const pendingRequestId = () => {
+    const id = getTerminalId();
+    return (id != null && getTerminal(id)?.pendingPermission?.requestId) || null;
+  };
+
+  const CHEVRON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  const toggleHtml = (act, isOpen, label) => `<button type="button" class="pilot-report-toggle" data-act="${act}" aria-expanded="${isOpen}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${CHEVRON}</button>`;
+
+  /**
+   * @param {Object} r
+   * @param {{ inGroup?: boolean }} [opts] inGroup: drawn under the held
+   *   reports' line, which already says they wait.
+   */
+  function cardHtml(r, { inGroup = false } = {}) {
     const from = r.from?.ticket || r.from?.name || '';
     const kind = OWN_KIND.has(r.kind) ? KIND[r.kind] : r.from?.ticket ? KIND.report : KIND.reportNoTicket;
     // A ticket and a session being made for it, from its button or the
@@ -84,7 +114,7 @@ function createPilotReports({ hostEl, getTerminalId }) {
     const sendLabel = t(r.kind === 'done' ? 'pilotReports.nextStep' : 'pilotReports.sendToPilot');
     const button = (act, label, filled) => `<button type="button" class="pilot-report-btn${filled ? ' primary' : ''}" data-act="${act}"${disabled}>${escapeHtml(label)}</button>`;
     const dismiss = button('dismiss', t('pilotReports.dismiss'), false);
-    const heldLine = held ? `<div class="pilot-report-held">${escapeHtml(t('pilotReports.held'))}</div>` : '';
+    const heldLine = held && !inGroup ? `<div class="pilot-report-held">${escapeHtml(t('pilotReports.held'))}</div>` : '';
     const isOpen = open.has(r.id);
     const toggleLabel = escapeHtml(t(isOpen ? 'pilotReports.less' : 'pilotReports.more'));
 
@@ -122,10 +152,51 @@ function createPilotReports({ hostEl, getTerminalId }) {
           ${r.title ? `<span class="pilot-report-title">${escapeHtml(r.title)}</span>` : ''}
         </div>
         ${isOpen ? '' : `<div class="pilot-report-quick">${quick}</div>`}
-        <button type="button" class="pilot-report-toggle" data-act="toggle" aria-expanded="${isOpen}" aria-label="${toggleLabel}" title="${toggleLabel}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button type="button" class="pilot-report-toggle" data-act="toggle" aria-expanded="${isOpen}" aria-label="${toggleLabel}" title="${toggleLabel}">${CHEVRON}</button>
       </div>
       ${body}
     </div>`;
+  }
+
+  /**
+   * The held reports on one line: how many, the way to the prompt they wait
+   * on, and a way to drop them all. Unfolded, their cards under it.
+   */
+  function heldGroupHtml(held, requestId) {
+    const answer = requestId && revealPrompt
+      ? `<button type="button" class="pilot-report-btn primary" data-act="reveal-prompt">${escapeHtml(t('pilotReports.answerIt'))}</button>`
+      : '';
+    const dismissAll = `<button type="button" class="pilot-report-btn" data-act="dismiss-held">${escapeHtml(t('pilotReports.dismissAll'))}</button>`;
+    const toggleLabel = t(heldOpen ? 'pilotReports.less' : 'pilotReports.more');
+    return `<div class="pilot-report pilot-report-group" data-kind="held" data-open="${heldOpen}">
+      <div class="pilot-report-line">
+        <div class="pilot-report-summary" data-act="toggle-held">
+          <span class="pilot-report-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 9v6"/><path d="M14 9v6"/></svg></span>
+          <span class="pilot-report-head" title="${escapeHtml(t('pilotReports.held'))}">${escapeHtml(t('pilotReports.heldGroup', { count: held.length }))}</span>
+        </div>
+        <div class="pilot-report-quick">${answer}${dismissAll}</div>
+        ${toggleHtml('toggle-held', heldOpen, toggleLabel)}
+      </div>
+      ${heldOpen ? `<div class="pilot-report-group-list">${held.map((r) => cardHtml(r, { inGroup: true })).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  function stackHtml(list, requestId) {
+    const held = list.filter((r) => r.held);
+    const live = list.filter((r) => !r.held);
+    let html = held.length >= HELD_GROUP_MIN ? heldGroupHtml(held, requestId) : held.map((r) => cardHtml(r)).join('');
+    // A line that would hide a single card saves nothing.
+    if (live.length > SHOWN + 1) {
+      const hidden = live.length - SHOWN;
+      html += showAll
+        ? `<button type="button" class="pilot-report-others" data-act="others" aria-expanded="true">${escapeHtml(t('pilotReports.less'))}</button>`
+        : `<button type="button" class="pilot-report-others" data-act="others" aria-expanded="false">${escapeHtml(t('pilotReports.others', { count: hidden }))}</button>`;
+      // The newest stay in view, nearest the composer; the older fold above them.
+      html += (showAll ? live : live.slice(-SHOWN)).map((r) => cardHtml(r)).join('');
+    } else {
+      html += live.map((r) => cardHtml(r)).join('');
+    }
+    return html;
   }
 
   function draw() {
@@ -139,19 +210,49 @@ function createPilotReports({ hostEl, getTerminalId }) {
       list.map((r) => Reports.stepOf(r.id)),
       list.map((r) => Reports.offersTicket(r)),
       list.map((r) => open.has(r.id)),
+      heldOpen, showAll, pendingRequestId(),
     ]);
     if (key === lastKey) return;
     lastKey = key;
     // A report gone takes its unfolding with it.
     for (const id of open) if (!list.some((r) => r.id === id)) open.delete(id);
+    if (!list.some((r) => r.held)) heldOpen = false;
+    if (list.filter((r) => !r.held).length <= SHOWN + 1) showAll = false;
     hostEl.hidden = !list.length;
-    hostEl.innerHTML = list.map(cardHtml).join('');
+    hostEl.innerHTML = stackHtml(list, pendingRequestId());
   }
+
+  // After a redraw replaced it, the focus goes back to the control clicked.
+  const refocus = (selector) => hostEl.querySelector(selector)?.focus();
 
   async function onClick(e) {
     // Confirm or Dismiss on the Navigator's line: main applies or sets it aside.
     if (handleSuggestionClick(e)) return;
     const btn = e.target.closest('[data-act]');
+    // The stack's own controls: the held reports' line and the older cards.
+    if (btn?.dataset.act === 'toggle-held') {
+      heldOpen = !heldOpen;
+      draw();
+      if (btn.classList.contains('pilot-report-toggle')) refocus('.pilot-report-group > .pilot-report-line > .pilot-report-toggle');
+      return;
+    }
+    if (btn?.dataset.act === 'others') {
+      showAll = !showAll;
+      draw();
+      refocus('.pilot-report-others');
+      return;
+    }
+    if (btn?.dataset.act === 'reveal-prompt') {
+      const requestId = pendingRequestId();
+      if (requestId) revealPrompt?.(requestId);
+      return;
+    }
+    if (btn?.dataset.act === 'dismiss-held') {
+      const id = getTerminalId();
+      if (id == null) return;
+      for (const r of reports().filter((x) => x.held)) Reports.remove(id, r.id);
+      return;
+    }
     const card = btn?.closest('.pilot-report');
     // Folding works at any time, a run under way included: it changes nothing.
     if (btn?.dataset.act === 'toggle' && card) {

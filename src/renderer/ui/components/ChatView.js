@@ -2028,7 +2028,33 @@ class ChatView extends BaseComponent {
   // ── Follow-up suggestion chips (shown after Claude responds) ──
   const followupChips = createFollowupChips(api, followupSuggestionsEl, inputAdapter, project, () => projectMentions.mayRead(project));
   // On a topic's pilot: what its ticket sessions reported (services/PilotReports.js).
-  const pilotReports = createPilotReports({ hostEl: chatView.querySelector('.chat-pilot-reports'), getTerminalId: () => terminalId });
+  const pilotReports = createPilotReports({
+    hostEl: chatView.querySelector('.chat-pilot-reports'),
+    getTerminalId: () => terminalId,
+    revealPrompt: revealPendingCard,
+  });
+
+  /**
+   * The open prompt (a question, a plan, a permission) of this conversation,
+   * scrolled into view and flashed: what the held reports' "Answer it" leads
+   * to. The pruner may hold it out of the DOM when it is far enough up.
+   */
+  function revealPendingCard(requestId) {
+    const id = CSS.escape(requestId);
+    const selector = `.chat-perm-card[data-request-id="${id}"], .chat-plan-card[data-request-id="${id}"], .chat-question-card[data-request-id="${id}"]`;
+    let card = messagesEl.querySelector(selector);
+    if (!card && (transcriptPruner?.prunedCount || transcriptPruner?.prunedBelowCount)) {
+      transcriptPruner.mountAll();
+      card = messagesEl.querySelector(selector);
+    }
+    if (!card) return false;
+    card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    card.classList.remove('chat-reveal-flash');
+    void card.offsetWidth;
+    card.classList.add('chat-reveal-flash');
+    card.addEventListener('animationend', () => card.classList.remove('chat-reveal-flash'), { once: true });
+    return true;
+  }
   // On hold until a date: until when, and Resume once it has come.
   const waitBanner = createWaitBanner({ hostEl: chatView.querySelector('.chat-wait-banner'), getTerminalId: () => terminalId });
   // The Autopilot seen from here: who watches, what the crew proposes, what an agent did.

@@ -586,7 +586,7 @@ mark.chat-search-hit.current {
   transition: transform 0.15s ease;
 }
 
-.chat-relayed-report[open] .chat-relayed-chevron {
+.chat-relayed-report[open] > summary .chat-relayed-chevron {
   transform: rotate(-90deg);
 }
 
@@ -601,8 +601,8 @@ mark.chat-search-hit.current {
   text-overflow: ellipsis;
 }
 
-.chat-relayed-report[open] .chat-relayed-from,
-.chat-relayed-report[open] .chat-relayed-title {
+.chat-relayed-report[open] > summary .chat-relayed-from,
+.chat-relayed-report[open] > summary .chat-relayed-title {
   white-space: normal;
 }
 
@@ -628,6 +628,46 @@ mark.chat-search-hit.current {
 
 .chat-relayed-title {
   color: var(--text-primary);
+}
+
+/* Several reports in one message: one line saying how many of each kind,
+   the reports under it once opened, without a frame of their own. */
+.chat-relayed-tallies {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.chat-relayed-tally {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+
+.chat-relayed-tally b {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.chat-relayed-tally[data-kind="question"] {
+  color: var(--warning);
+}
+
+.chat-relayed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-relayed-list > .chat-relayed-report {
+  max-width: 100%;
+  padding-left: 10px;
+  background: none;
+}
+
+.chat-relayed-list > .chat-relayed-report + .chat-relayed-report {
+  margin-top: 0;
 }
 
 /* The body is markdown, typed like the chat's, without the pill around it. */
@@ -5181,6 +5221,15 @@ hr.chat-plan-separator {
   color: var(--warning);
 }
 
+/* Brought into view from the held reports' "Answer it" (chat/pilotReports.js). */
+.chat-reveal-flash {
+  animation: chat-reveal-flash 0.9s ease 2;
+}
+
+@keyframes chat-reveal-flash {
+  50% { box-shadow: 0 0 0 2px var(--accent); }
+}
+
 .chat-perm-card.perm-attention .chat-perm-actions {
   animation: perm-pulse 1.5s ease-in-out 3;
 }
@@ -7629,6 +7678,46 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   --report-color: var(--info);
 }
 
+/* The held reports on one line: they wait on the pilot's open prompt, which
+   is what the line leads to. Unfolded, their cards under it. */
+.pilot-report-group {
+  --report-color: var(--info);
+}
+
+.pilot-report-group > .pilot-report-line .pilot-report-head {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.pilot-report-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 32px;
+}
+
+/* The older cards to act on, folded above the newest. */
+.pilot-report-others {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  cursor: pointer;
+}
+
+.pilot-report-others:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 /* Folded, the whole card: who reported, its title, what settles it, the
    chevron. Unfolded, the card's header. */
 .pilot-report-line {
@@ -7681,7 +7770,7 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
   white-space: nowrap;
 }
 
-.pilot-report[data-open="true"] .pilot-report-title {
+.pilot-report[data-open="true"] > .pilot-report-line .pilot-report-title {
   white-space: normal;
 }
 
