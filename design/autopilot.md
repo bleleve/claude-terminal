@@ -175,10 +175,14 @@ over by the same rule (its tickets all done or canceled; with no ticket, its
 own pull requests merged), closing it is proposed, and only ever proposed, in
 AUTO too.
 
+Never a **sub-pilot** while a session it leads is open (see "Sub-pilots"
+below): it is their pilot until they are done. Once they are closed it is
+finished by the same rule as any session.
+
 In ASK each is a proposal on the topic's card on the board, whatever its
 column, since other sessions of the topic may still work or wait, and above
-the composer of each session it would close and of the topic's pilot, where
-the user follows the topic; in AUTO the
+the composer of each session it would close, of the topic's pilot, where
+the user follows the topic, and of the sub-pilot that leads it; in AUTO the
 finished sessions close by themselves within the hourly cap, but not over a
 result the user has not read, nor the tab on screen: then it proposes and says
 why it waits. Each state is keyed by the sessions and their pull requests,
@@ -264,6 +268,37 @@ Two answers:
 Topics only: a session outside a topic has no one to tell but the user,
 and telling "waiting on something that will never come" from "done" there
 would take a model reading every turn's end.
+
+## Sub-pilots
+
+Seen on 2026-12-13: a design session inside a topic another session piloted
+cut its own work into four sessions and briefed them. The app knew one pilot
+per topic, so every brief went out as "from a session", every report of
+theirs went to the topic's pilot, which had not briefed them, the Navigator
+never watched them for the design session, and the Ground crew's proposals to
+close them showed on the topic pilot's tab, not on the tab that ran them.
+
+A session of a topic that opens another one in it (`terminal_create`, the
+child joining its caller's topic) and is not the topic's pilot **leads** it:
+it is that session's sub-pilot (`terminal/topics.js` `leads`, `leadOf`). The
+child records it (`ledBy`: the lead's tab id, which names it while the app
+runs, and its conversation id, which names it after a restart, when every tab
+gets a new tab id), saved with the tab and with the conversation's topic. For
+the sessions it leads, the sub-pilot is their pilot:
+
+- its brief and its later `tab_send` are framed `sender="pilot"`, so they
+  owe it a word;
+- their `pilot_report`s (done, ready, question, found work) go to it, and so
+  does PilotGuard's question relay;
+- the Navigator watches each lead of a topic for the sessions it leads, under
+  a key of its own, and tells it;
+- the crew's proposals about them show above its composer as well as the
+  topic pilot's.
+
+The lead must still be open, in the topic, and a chat session: once it closes
+or leaves, its sessions fall back on the topic's pilot. The topic's pilot
+keeps leading everything else, the sub-pilot included, and what it opens
+records nothing.
 
 ## How it runs
 

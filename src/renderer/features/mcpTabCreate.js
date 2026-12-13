@@ -13,11 +13,13 @@
  * Its first prompt (the brief) is the calling session's, not the user's: a
  * chat session gets it framed as that session's message, from its topic's
  * pilot or from another session (features/mcpTabSend.js), like every later one.
+ * A session of the topic that is not its pilot leads the sessions it opens
+ * there (`ledBy`, terminal/topics.js): they are its own, and it pilots them.
  */
 
 'use strict';
 
-const { topicForSpawn } = require('../ui/components/terminal/topics');
+const { topicForSpawn, canPilot, normalizeTopic, ledByOf } = require('../ui/components/terminal/topics');
 const { framed } = require('./mcpTabSend');
 
 /** A ticket key at the start of a tab's name ("ENG-312 Canary pin"), as a pilot names a ticket's session. */
@@ -108,7 +110,14 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
   const caller = callerEntry ? callerEntry[1] : null;
   // Whether the session opening it pilots the topic it joins.
   const pilotId = topic?.id && typeof TerminalManager.pilotOf === 'function' ? TerminalManager.pilotOf(topic.id) : null;
-  const sender = callerEntry && pilotId != null && String(pilotId) === String(callerEntry[0]) ? 'pilot' : 'session';
+  const pilots = !!callerEntry && pilotId != null && String(pilotId) === String(callerEntry[0]);
+  // Another session of that topic opening a session in it leads that one,
+  // as its sub-pilot (topics.js leads): its brief is a pilot's, the child
+  // reports to it and owes it a word. A design session inside a topic another
+  // session pilots, briefing sessions of its own, had their reports sent to
+  // that pilot instead, and nothing watched them for it.
+  const leads = !pilots && mode === 'chat' && !!topic?.id && canPilot(caller) && normalizeTopic(caller.topic)?.id === topic.id;
+  const sender = pilots || leads ? 'pilot' : 'session';
   const brief = mode === 'chat' && typeof data.prompt === 'string'
     ? framed(data.prompt, { sender, from: caller?.name || '', tab: caller ? data.callerTabId : '' })
     : data.prompt;
@@ -133,6 +142,7 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
   // A ticket's session, as one opened from the Tickets tab: what the crew,
   // the pilot's reports and the pull request rules read (TicketSessions.launch).
   if (id != null && ticket.link && updateTerminal) updateTerminal(id, { ticketRef: ticket.link.ref, ticketConnectionId: ticket.link.connectionId });
+  if (id != null && leads && updateTerminal) updateTerminal(id, { ledBy: ledByOf(caller) });
 
   const terminals = getTerminals();
   let created = id != null ? terminals.get(id) : null;

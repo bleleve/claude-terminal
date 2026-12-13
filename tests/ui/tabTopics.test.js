@@ -601,6 +601,20 @@ describe('TerminalManager tab topics', () => {
       expect(await manager._restoreSessionTopic('t2', 'unknown')).toBe(false);
     });
 
+    test('a session a sub-pilot leads keeps its lead across a close and a resume', async () => {
+      jest.spyOn(require('../../src/renderer/utils/fs-async'), 'atomicWrite').mockResolvedValue();
+      manager._topicsCache = {};
+      const lead = { tabId: 'tab-design', sessionId: 'sess-design', name: 'Design pass' };
+      seedTab('t1', { mode: 'chat', claudeSessionId: 'sess-1', ledBy: lead });
+      manager.setTabTopic('t1', A);
+      manager.closeTerminal('t1');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(manager._topicsCache['sess-1'].ledBy).toEqual(lead);
+      seedTab('t2', { mode: 'chat' });
+      expect(await manager._restoreSessionTopic('t2', 'sess-1')).toBe(true);
+      expect(state.getTerminal('t2').ledBy).toEqual(lead);
+    });
+
     test('the first close creates the store, though the bridge drops the error code', async () => {
       const fsAsync = require('../../src/renderer/utils/fs-async');
       const write = jest.spyOn(fsAsync, 'atomicWrite').mockResolvedValue();
