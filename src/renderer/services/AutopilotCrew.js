@@ -43,7 +43,10 @@
  *     crew never moves a ticket otherwise;
  *   - never the topic's pilot (the session that planned it): once it is the
  *     only session left and its work is over by the same rule, closing it is
- *     proposed, and only ever proposed, in AUTO too.
+ *     proposed, and only ever proposed, in AUTO too;
+ *   - never a sub-pilot (a session of the topic that opened and briefed
+ *     sessions of its own, terminal/topics.js leadOf) while one of those is
+ *     open: it is their pilot until they are done.
  *
  * In ASK each is a proposal on the topic's card on the board, Confirm or
  * Dismiss. With several sessions, each is a box ticked by default: one the
@@ -52,6 +55,8 @@
  * AUTO the finished sessions close by themselves within the
  * hourly cap, and it says what it did. Not over a result the user has not
  * read yet, nor the tab on screen: then it proposes, and says why it waits.
+ * A session's unread result is its pilot's first, when it has one: what it
+ * reported, or what the Navigator found worth passing on (unreadHolds).
  * It is a rule of the app's, not a model: nothing to instruct, nothing to
  * teach.
  *
@@ -78,7 +83,9 @@
  * The Navigator watches topics here too, by a rule: a topic where nothing
  * moves because a session its pilot gave work to stopped without reporting
  * (services/PilotStalls.js). It tells the pilot, with that session's last
- * words: on Confirm in ASK, by itself in AUTO within the hourly cap.
+ * words: on Confirm in ASK, by itself in AUTO within the hourly cap. A
+ * session a sub-pilot opened is the sub-pilot's to hear about: each lead of
+ * a topic is watched for the sessions it leads (leadGroups).
  */
 
 'use strict';
@@ -794,6 +801,36 @@ function reportSent(label, p) {
 
 const pilotOfTopic = (tabs) => tabs.find(([, td]) => td.topicRole === 'pilot') || null;
 
+/**
+ * Who each session of a topic owes its word to, grouped: the topic's pilot
+ * for the sessions it leads, and each sub-pilot (terminal/topics.js leadOf)
+ * for those it opened and briefed. The pilot's group comes first and keeps
+ * its key as it was, so a stall already told before sub-pilots existed is
+ * not told again.
+ * @returns {Array<{ lead: [any, Object], sub: boolean, tabs: Array<[any, Object]> }>}
+ */
+function leadGroups(tabs, terminals) {
+  const { leadOf } = require('../ui/components/terminal/topics');
+  const pilot = pilotOfTopic(tabs);
+  const groups = new Map();
+  if (pilot) groups.set(String(pilot[0]), { lead: pilot, sub: false, tabs: [pilot] });
+  for (const entry of tabs) {
+    const leadId = leadOf(terminals, entry[0]);
+    if (leadId == null) {
+      if (pilot && entry !== pilot) groups.get(String(pilot[0])).tabs.push(entry);
+      continue;
+    }
+    const key = String(leadId);
+    if (!groups.has(key)) {
+      const leadEntry = tabs.find(([id]) => String(id) === key);
+      if (!leadEntry) continue;
+      groups.set(key, { lead: leadEntry, sub: leadEntry !== pilot, tabs: [leadEntry] });
+    }
+    groups.get(key).tabs.push(entry);
+  }
+  return [...groups.values()];
+}
+
 /** The proposal's own words: what the suggestion line and the day's log show. */
 function stallProposalOf(plan) {
   return { decision: 'relay', topic: plan.topic, topicId: plan.topicId, sessions: plan.sessions.map((s) => s.name) };
@@ -827,59 +864,155 @@ function reportRelayed(label, plan) {
   } catch (e) { /* no toast in tests without a DOM */ }
 }
 
-/** One pass of the Navigator over the topics: the ones that stalled on their pilot. */
+/**
+ * One pass of the Navigator over the topics: the ones that stalled on their
+ * pilot, or on a sub-pilot, for the sessions each of them leads.
+ */
 async function evaluateStalls(store, terminals, standing, now) {
   const { listTopics, isClaudeSession } = require('../ui/components/terminal/topics');
   for (const topic of listTopics(terminals)) {
     const tabs = topic.tabIds.map((id) => [id, terminals.get(id)]).filter(([, td]) => td && isClaudeSession(td));
-    const pilot = pilotOfTopic(tabs);
-    if (!pilot) continue;
-    const projectId = projectIdOf(pilot[1]);
-    const agent = A.agentFor(store, projectId, A.STALL_KIND);
-    if (!agent) continue;
-    const stalled = Stalls.stalledIn(tabs, pilot, now);
-    if (!stalled.length) continue;
-    const key = `stalled:${topic.id}:${hash(Stalls.stateOf(stalled))}`;
-    if (settled(store, key)) continue;
-    standing.add(key);
-    let p = proposalFor(key);
-    if (!p) {
-      const sessions = [];
-      for (const [id, td] of stalled) {
-        sessions.push({ tabId: id, stableTabId: td.tabId || null, name: td.name || '', restedAt: td.restedAt, excerpt: await Stalls.lastWords(td) });
-      }
-      const plan = { topicId: topic.id, topic: topic.name, pilotId: pilot[0], pilotName: pilot[1].name || '', sessions };
-      p = {
-        requestId: key,
-        projectId,
-        agentId: agent.id,
-        template: agent.template,
-        agentName: agent.name || null,
-        kind: A.STALL_KIND,
-        status: 'ready',
-        held: null,
-        proposal: stallProposalOf(plan),
-        plan,
-        at: now,
-      };
-      setProposal(p);
-      if (!_counted.has(key)) {
-        _counted.add(key);
-        api()?.autopilot?.crewRecord?.({ projectId, agentId: agent.id, outcome: 'proposed', key, entry: journalEntry(p) });
-      }
-    }
-    if (agent.mode !== 'auto') continue;
-    if (A.handledSince(store.log, agent.id, now - HOUR_MS) >= A.AUTO_CAP_PER_HOUR) {
-      if (p.held?.reason !== 'cap') setProposal({ ...p, held: { reason: 'cap', cap: A.AUTO_CAP_PER_HOUR } });
-      continue;
-    }
-    if (!relay(p.plan, now)) continue;
-    settle(key);
-    dropProposal(key);
-    standing.delete(key);
-    api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: A.STALL_KIND, proposal: p.proposal, key, entry: journalEntry(p) });
-    reportRelayed(labelOf(agent), p.plan);
+    for (const group of leadGroups(tabs, terminals)) await evaluateStall(store, topic, group, standing, now);
   }
+}
+
+/** One lead and the sessions it leads: told when they stalled on it. */
+async function evaluateStall(store, topic, { lead: pilot, sub, tabs }, standing, now) {
+  const projectId = projectIdOf(pilot[1]);
+  const agent = A.agentFor(store, projectId, A.STALL_KIND);
+  if (!agent) return;
+  const stalled = Stalls.stalledIn(tabs, pilot, now);
+  if (!stalled.length) return;
+  // A sub-pilot's stalls are its own: told to it, under a key of their own.
+  const key = sub
+    ? `stalled:${topic.id}@${sessionKeyOf(pilot[0], pilot[1])}:${hash(Stalls.stateOf(stalled))}`
+    : `stalled:${topic.id}:${hash(Stalls.stateOf(stalled))}`;
+  if (settled(store, key)) return;
+  standing.add(key);
+  let p = proposalFor(key);
+  if (!p) {
+    const sessions = [];
+    for (const [id, td] of stalled) {
+      sessions.push({ tabId: id, stableTabId: td.tabId || null, name: td.name || '', restedAt: td.restedAt, excerpt: await Stalls.lastWords(td) });
+    }
+    const plan = { topicId: topic.id, topic: topic.name, pilotId: pilot[0], pilotName: pilot[1].name || '', sessions };
+    p = {
+      requestId: key,
+      projectId,
+      agentId: agent.id,
+      template: agent.template,
+      agentName: agent.name || null,
+      kind: A.STALL_KIND,
+      status: 'ready',
+      held: null,
+      proposal: stallProposalOf(plan),
+      plan,
+      at: now,
+    };
+    setProposal(p);
+    if (!_counted.has(key)) {
+      _counted.add(key);
+      api()?.autopilot?.crewRecord?.({ projectId, agentId: agent.id, outcome: 'proposed', key, entry: journalEntry(p) });
+    }
+  }
+  if (agent.mode !== 'auto') return;
+  if (A.handledSince(store.log, agent.id, now - HOUR_MS) >= A.AUTO_CAP_PER_HOUR) {
+    if (p.held?.reason !== 'cap') setProposal({ ...p, held: { reason: 'cap', cap: A.AUTO_CAP_PER_HOUR } });
+    return;
+  }
+  if (!relay(p.plan, now)) return;
+  settle(key);
+  dropProposal(key);
+  standing.delete(key);
+  api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: A.STALL_KIND, proposal: p.proposal, key, entry: journalEntry(p) });
+  reportRelayed(labelOf(agent), p.plan);
+}
+
+// ── The Navigator: a result nobody read ──────────────────────────────────────
+//
+// A finished session whose last result nobody read held its closing for the
+// user, in AUTO too. A session a pilot briefs finishes off screen by nature:
+// in one project 33 of the Ground crew's 41 holds over two days were that
+// one, and it closed 3 sessions by itself (2026-12-13).
+//
+// For a session of a topic with a pilot (the sub-pilot that leads it, else
+// the topic's), that result is first the pilot's:
+//   - it reported done or ready in that turn (`reportedAt`): the pilot has
+//     it, and nothing holds;
+//   - otherwise the Navigator watching the topic reads its last message
+//     (AutopilotService.triageResult, on its model, once per turn). Routine:
+//     nothing holds. Something the pilot must know: that line goes to the
+//     pilot, counted in the Navigator's hourly cap, and then nothing holds.
+// A session with no pilot is the user's: its unread result still waits for
+// them. So does one while its reading runs or after it failed, and a line
+// the cap or a pilot waiting on the user keeps from going yet.
+
+/** `${session}@${turn}` -> { state: 'pending'|'quiet'|'important'|'told'|'failed', line? } */
+const _readings = new Map();
+
+/** One reading per turn: the turn's end names it. */
+const readingKey = (id, td) => `${sessionKeyOf(id, td)}@${td.restedAt || td.unseenResultAt || ''}`;
+
+/** Have the Navigator read a session's last message; the next pass looks at what it found. */
+function startReading(key, td, agent, projectId) {
+  _readings.set(key, { state: 'pending' });
+  (async () => {
+    let next = { state: 'failed' };
+    try {
+      const text = await Stalls.lastWords(td, A.TRIAGE_TEXT_MAX);
+      const res = text ? await api()?.autopilot?.triageResult?.({ projectId, agentId: agent.id, session: td.name || '', text }) : null;
+      if (res?.success) next = res.important ? { state: 'important', line: res.line } : { state: 'quiet' };
+    } catch (e) { /* unread it stays, for the user */ }
+    if (_readings.get(key)?.state === 'pending') _readings.set(key, next);
+    soon();
+  })();
+}
+
+/** Pass the line on to the pilot, in the background; not while the pilot waits on the user. */
+function tellPilot(pilotTd, td, line) {
+  if (!pilotTd?.tabId || pilotTd.pendingPermission) return false;
+  const { formatReport } = require('../ui/components/chat/relayedReports');
+  const text = formatReport({
+    kind: 'result',
+    from: td.name || td.tabId || '',
+    tab: td.tabId || '',
+    lines: [
+      'It finished and the Ground crew is closing it. Nobody read its last message, and the Navigator found this in it for you:',
+      `> ${line}\n`,
+      'Take it up, or tell the user. Its conversation stays on disk if you need more of it.',
+    ],
+  });
+  const res = require('../ui/components/TerminalManager').sendToTab(pilotTd.tabId, text, { background: true });
+  return res?.ok === true;
+}
+
+/**
+ * Whether a finished session's unread result still holds its closing in
+ * AUTO. Starts the Navigator's reading when there is none for this turn yet,
+ * and passes an important line on to the pilot.
+ * @param {[any, Object]|null} pilot the session the finished one reports to
+ */
+function unreadHolds(store, topic, [id, td], pilot, now) {
+  if (!td.unseenResultAt) return false;
+  if (!pilot || pilot[1] === td) return true;
+  if (td.reportedAt) return false;
+  const projectId = projectIdOf(td);
+  const agent = A.agentFor(store, projectId, A.STALL_KIND);
+  if (!agent) return true;
+  const key = readingKey(id, td);
+  const reading = _readings.get(key);
+  if (!reading) {
+    startReading(key, td, agent, projectId);
+    return true;
+  }
+  if (reading.state === 'quiet' || reading.state === 'told') return false;
+  if (reading.state !== 'important') return true;
+  if (A.handledSince(store.log, agent.id, now - HOUR_MS) >= A.AUTO_CAP_PER_HOUR) return true;
+  if (!tellPilot(pilot[1], td, reading.line)) return true;
+  _readings.set(key, { ...reading, state: 'told' });
+  const proposal = { decision: 'result', topic: topic.name, topicId: topic.id, sessions: [td.name || ''], line: reading.line };
+  api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: A.STALL_KIND, proposal, entry: { kind: A.STALL_KIND, proposal, tabId: td.tabId || null, subject: topic.name } });
+  return false;
 }
 
 // ── Proposals ────────────────────────────────────────────────────────────────
@@ -893,15 +1026,22 @@ function crewProposals() {
  * for its pull requests, the Ground crew's that close it. A topic's pilot
  * also gets the Ground crew's close of its topic's sessions: it is where the
  * user follows the topic, and the sessions closed may not be looked at again.
+ * A sub-pilot (terminal/topics.js leadOf) gets the same for the sessions it
+ * leads: the Ground crew's close of them, and the Navigator's word that they
+ * stalled on it, which it is the one to be told.
  */
 function proposalsForTab(id) {
   if (id == null) return [];
   const same = (x) => x != null && String(x) === String(id);
-  const td = terminalsState().get().terminals?.get?.(id);
+  const terminals = terminalsState().get().terminals;
+  const td = terminals?.get?.(id);
   const piloted = td?.topicRole === 'pilot' ? td.topic?.id : null;
+  const led = new Set(require('../ui/components/terminal/topics').ledChildren(terminals, id).map(String));
   return crewProposals().filter((p) => same(p.plan?.tabId)
     || (p.plan?.sessions || []).some((s) => same(s.tabId))
-    || (piloted && (p.kind === 'landed' || p.kind === A.STALL_KIND) && p.plan?.topicId === piloted));
+    || (piloted && (p.kind === 'landed' || p.kind === A.STALL_KIND) && p.plan?.topicId === piloted)
+    || (p.kind === A.STALL_KIND && same(p.plan?.pilotId))
+    || (p.kind === 'landed' && led.size > 0 && (p.plan?.sessions || []).some((s) => led.has(String(s.tabId)))));
 }
 
 function setProposal(p) {
@@ -1029,7 +1169,7 @@ async function evaluate(now = Date.now()) {
   await evaluateStalls(store, terminals, standing, now);
 
   const activeId = terminalsState().get().activeTerminal;
-  const { listTopics, isClaudeSession } = require('../ui/components/terminal/topics');
+  const { listTopics, isClaudeSession, ledChildren, leadOf } = require('../ui/components/terminal/topics');
   for (const topic of listTopics(terminals)) {
     // A plain terminal in a topic is the topic's tool, not a session whose
     // work ends: it neither waits to be closed nor keeps the pilot open.
@@ -1054,6 +1194,9 @@ async function evaluate(now = Date.now()) {
       // A session on hold until a date, or until its pilot writes again, has
       // its next step ahead of it, whatever its tickets say.
       if (td === pilot?.[1] || isBusy(td) || td.wait || td.onHold) continue;
+      // A sub-pilot is not done while sessions it leads are open: closing it
+      // would hand their reports back to the topic's pilot mid-work.
+      if (ledChildren(terminals, id).length) continue;
       const done = await finishedBy(td, overviewOf, now);
       if (!done) continue;
       // Unticked on an earlier proposal: the user keeps it open in this state.
@@ -1073,7 +1216,14 @@ async function evaluate(now = Date.now()) {
           sessions: finished.map((f) => ({ ...sessionPlan(f[0], f[1], overviewOf, elsewhere, f[2]), keepKey: keepKeyOf(topic.id, stateOf(f)) })),
         });
         if (agent.mode === 'auto') {
-          const unread = finished.filter(([, td]) => td.unseenResultAt).length;
+          // An unread result is read once nothing else holds the closing, so
+          // the pilot hears of it when the session is about to go.
+          // Its pilot is the session that leads it (a sub-pilot), else the topic's.
+          const pilotOf = (id) => {
+            const lead = leadOf(terminals, id);
+            return lead != null && terminals.get(lead) ? [lead, terminals.get(lead)] : pilot;
+          };
+          const unread = ticketOpen || untracked ? 0 : finished.filter((f) => unreadHolds(store, topic, f, pilotOf(f[0]), now)).length;
           // A session's word that its work is over, against a ticket still
           // open: the user settles which is right. Only proposed.
           // Without a ticket, merged pull requests are all that says the work
@@ -1297,6 +1447,7 @@ function _reset() {
   _mechanicWaiting.clear();
   _waitNoted.clear();
   _ticketStates.clear();
+  _readings.clear();
 }
 
 /** Tests: no wait between closing the sessions and cleaning their worktrees. */

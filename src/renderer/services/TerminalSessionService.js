@@ -13,6 +13,24 @@ const { isMissingFile } = require('../utils/fsErrors');
 let saveTimer = null;
 const SAVE_DEBOUNCE_MS = 2000;
 
+/** Whether a tab leads a session of its topic, as a sub-pilot (terminal/topics.js). */
+function leadsAny(id, terminals) {
+  return require('../ui/components/terminal/topics').ledChildren(terminals, id).length > 0;
+}
+
+/**
+ * A tab's lead as it stands now: read off the live lead, so its conversation
+ * id is the current one (a compaction hand-off or an account switch gives it
+ * a new one), else as stored.
+ */
+function ledByNow(td, terminals) {
+  const topics = require('../ui/components/terminal/topics');
+  for (const other of terminals.values()) {
+    if (topics.leads(other, td)) return topics.ledByOf(other);
+  }
+  return topics.normalizeLedBy(td.ledBy);
+}
+
 // When true, saveTerminalSessionsImmediate preserves existing explorer state from disk
 // instead of overwriting with live getState() — used during terminal restore loop on cold start
 let _skipExplorerCapture = false;
@@ -182,10 +200,19 @@ function _snapshotSessions() {
       ...(td.topic && td.topicRole ? { topicRole: td.topicRole } : {}),
       ...(td.ticketRef ? { ticketRef: td.ticketRef } : {}),
       ...(td.ticketRef && td.ticketConnectionId ? { ticketConnectionId: td.ticketConnectionId } : {}),
-      // What its ticket sessions reported to a pilot and is not dealt with yet (services/PilotReports.js).
-      ...(td.topicRole === 'pilot' && Array.isArray(td.pilotReports) && td.pilotReports.length ? { pilotReports: td.pilotReports } : {}),
+      // What its ticket sessions reported to a pilot and is not dealt with yet
+      // (services/PilotReports.js): the topic's pilot's, or a sub-pilot's
+      // while it leads a session of the topic.
+      ...(Array.isArray(td.pilotReports) && td.pilotReports.length && (td.topicRole === 'pilot' || leadsAny(id, terminals)) ? { pilotReports: td.pilotReports } : {}),
+      // The session of its topic that opened it and leads it, a sub-pilot
+      // (terminal/topics.js): named by its conversation too, since every tab
+      // gets a new tab id after a restart.
+      ...(td.topic && td.ledBy ? { ledBy: ledByNow(td, terminals) } : {}),
       // That it reported its own work done, which the Ground crew reads after a restart too.
       ...(td.doneReportAt ? { doneReportAt: td.doneReportAt } : {}),
+      // That its pilot has its last turn's result (done or ready), which the
+      // Ground crew reads before holding a closing for an unread result.
+      ...(td.reportedAt ? { reportedAt: td.reportedAt } : {}),
       // Work its pilot gave it that it has not reported on: a stall the
       // Navigator still tells after a restart (services/PilotStalls.js).
       ...(td.owesPilotSince ? { owesPilot: require('./PilotStalls').saved(td) } : {}),

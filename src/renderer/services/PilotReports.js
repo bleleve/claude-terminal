@@ -34,6 +34,11 @@
  * for (`topic`): the report goes to that topic's pilot. A relaunched session
  * often knows its pilot without having been filed in its topic.
  *
+ * "Its pilot" is the session that leads it: the session of its topic that
+ * opened it, when that one is not the topic's pilot (a sub-pilot,
+ * terminal/topics.js leadOf), else the topic's pilot. A sub-pilot that
+ * closed or left the topic hands its sessions back to the topic's pilot.
+ *
  * A report whose pilot left meanwhile stays on the session that made it, as a
  * card, where the user still meets it.
  *
@@ -52,6 +57,7 @@
 const { t } = require('../i18n');
 const { formatReport } = require('../ui/components/chat/relayedReports');
 const { makeHold } = require('../ui/components/terminal/sessionHold');
+const { leadOf } = require('../ui/components/terminal/topics');
 
 const api = () => window.electron_api;
 const TM = () => require('../ui/components/TerminalManager');
@@ -92,13 +98,18 @@ const keyOf = (ref) => String(ref || '').slice(String(ref || '').indexOf(':') + 
  * which pilot. `ticketSession` when the pilot started it from a ticket.
  * Cards of kind `pr` (a ticket session's second pull request, refused until
  * that rule was lifted) can still be in saved tabs and are drawn as before.
+ *
+ * A session another session of its topic opened reports to that one, its
+ * lead (terminal/topics.js leadOf), while the lead is open in the topic; the
+ * topic's pilot otherwise. A sub-pilot then hears from the sessions it
+ * briefed, and the topic's pilot from those it runs itself.
  * @returns {{ pilotId: any, pilotTd: Object, ticket: string, ticketSession: boolean }|null}
  */
 function childOf(id) {
   const { getTerminal } = terminals();
   const td = getTerminal(id);
   if (!td?.topic?.id || td.topicRole === 'pilot') return null;
-  const pilotId = TM().pilotOf(td.topic.id);
+  const pilotId = leadOf(terminals().terminalsState.get().terminals, id) ?? TM().pilotOf(td.topic.id);
   if (pilotId == null || String(pilotId) === String(id)) return null;
   const pilotTd = getTerminal(pilotId);
   return pilotTd ? { pilotId, pilotTd, ticket: keyOf(td.ticketRef), ticketSession: !!td.ticketRef } : null;
@@ -222,6 +233,13 @@ function deliver({ tabId, report } = {}) {
   // The session gave its pilot the word it owed: the Navigator no longer
   // reads its rest as a stall (services/PilotStalls.js).
   if (straight && child) require('./PilotStalls').answered(found.id);
+  // Its pilot has what it did in this turn: a result left unread when it
+  // rests does not hold its closing for the user (AutopilotCrew). Its next
+  // turn drops the mark, like doneReportAt.
+  if ((entry.kind === 'done' || entry.kind === 'ready') && child) {
+    updateTerminal(found.id, { reportedAt: entry.at });
+    save();
+  }
   if (straight && child && target?.tabId) {
     const held = waitsOnUser(target);
     const res = held ? null : TM().sendToTab(target.tabId, messageFor(entry), { background: true });

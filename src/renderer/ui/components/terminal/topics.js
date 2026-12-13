@@ -133,6 +133,81 @@ function pilotChildren(terminals, id) {
 }
 
 /**
+ * A session's lead, as a tab stores it (`termData.ledBy`): the session of its
+ * topic that opened it and gave it its brief, when that session is not the
+ * topic's pilot. The lead is its sub-pilot: the child reports to it, owes it
+ * a word, and the Autopilot's crew shows it what concerns the child
+ * (services/PilotReports.js, services/PilotStalls.js, services/AutopilotCrew.js).
+ *
+ * Both of the lead's ids are kept: its tab id names it while the app runs,
+ * and its conversation's id names it after a restart, when every tab is
+ * given a new tab id. The name is only for what a reader is told.
+ * @param {*} raw
+ * @returns {{ tabId: string|null, sessionId: string|null, name: string }|null}
+ */
+function normalizeLedBy(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const tabId = typeof raw.tabId === 'string' && raw.tabId ? raw.tabId : null;
+  const sessionId = typeof raw.sessionId === 'string' && raw.sessionId ? raw.sessionId : null;
+  if (!tabId && !sessionId) return null;
+  return { tabId, sessionId, name: typeof raw.name === 'string' ? raw.name.slice(0, NAME_MAX) : '' };
+}
+
+/** What a child keeps of the session that leads it. */
+function ledByOf(leadTd) {
+  return normalizeLedBy({ tabId: leadTd?.tabId, sessionId: leadTd?.claudeSessionId, name: leadTd?.name || '' });
+}
+
+/**
+ * Whether `leadTd` leads `childTd`: it is the session the child's `ledBy`
+ * names, a Claude session in the chat (canPilot), and in the child's topic
+ * still. A lead that left the topic, or closed, leads nothing: its children
+ * fall back on the topic's pilot.
+ */
+function leads(leadTd, childTd) {
+  const by = normalizeLedBy(childTd?.ledBy);
+  if (!by || !leadTd || leadTd === childTd || !canPilot(leadTd)) return false;
+  const topic = normalizeTopic(childTd.topic);
+  if (!topic || normalizeTopic(leadTd.topic)?.id !== topic.id) return false;
+  return (!!by.tabId && leadTd.tabId === by.tabId) || (!!by.sessionId && leadTd.claudeSessionId === by.sessionId);
+}
+
+/**
+ * The tab that leads a session, or null: none recorded, or its lead closed
+ * or left the topic. The topic's pilot leads everything else in its topic,
+ * which callers read from the pilot itself.
+ * @param {Map<string|number, Object>} terminals
+ * @param {string|number} id
+ * @returns {string|number|null}
+ */
+function leadOf(terminals, id) {
+  if (!terminals) return null;
+  const td = [...terminals.entries()].find(([tabId]) => String(tabId) === String(id))?.[1];
+  if (!td?.ledBy || td.topicRole === 'pilot') return null;
+  for (const [tabId, other] of terminals) {
+    if (leads(other, td)) return tabId;
+  }
+  return null;
+}
+
+/**
+ * The sessions a tab leads and that are still open in its topic.
+ * @param {Map<string|number, Object>} terminals
+ * @param {string|number} id
+ * @returns {Array<string|number>}
+ */
+function ledChildren(terminals, id) {
+  if (!terminals) return [];
+  const lead = [...terminals.entries()].find(([tabId]) => String(tabId) === String(id))?.[1];
+  if (!lead) return [];
+  const children = [];
+  for (const [tabId, td] of terminals) {
+    if (String(tabId) !== String(id) && td?.topicRole !== 'pilot' && isClaudeSession(td) && leads(lead, td)) children.push(tabId);
+  }
+  return children;
+}
+
+/**
  * The topics the tabs carry, in the order their first tab was opened. Tabs
  * that disagree on a topic's name (a rename half applied) take the first one.
  * @param {Map<string|number, Object>} terminals
@@ -300,6 +375,11 @@ module.exports = {
   isClaudeSession,
   canPilot,
   pilotChildren,
+  normalizeLedBy,
+  ledByOf,
+  leads,
+  leadOf,
+  ledChildren,
   listTopics,
   topicAfterDrop,
   topicMenuItems,

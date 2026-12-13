@@ -196,7 +196,7 @@ const firstLine = (text) => cut(String(text || '').split('\n').map((l) => l.trim
  * A session's last words: the end of its last message, read from its
  * transcript (the tab holds no copy of it). '' when it cannot be read.
  */
-async function lastWords(td) {
+async function lastWords(td, max = EXCERPT_MAX) {
   const projectPath = td?.project?.path;
   const sessionId = td?.claudeSessionId;
   if (!projectPath || !sessionId) return '';
@@ -205,7 +205,7 @@ async function lastWords(td) {
     const msgs = res?.success && Array.isArray(res.messages) ? res.messages : [];
     for (let i = msgs.length - 1; i >= 0; i--) {
       const m = msgs[i];
-      if (m?.role === 'assistant' && m.type === 'text' && String(m.text || '').trim()) return cut(m.text, EXCERPT_MAX);
+      if (m?.role === 'assistant' && m.type === 'text' && String(m.text || '').trim()) return cut(m.text, max);
     }
   } catch (e) { /* the pilot is told all the same */ }
   return '';
