@@ -84,7 +84,7 @@
     "holdNoName": "Put on hold by another session",
     "question": "Waiting for {name}'s answer",
     "questionNoName": "Waiting for its pilot's answer",
-    "resumes": "It resumes on the next message it gets, from its pilot or from you.",
+    "resumes": "It resumes on the next message it gets, from that session or from you.",
     "since": "since {time}",
     "open": "Show",
     "openTitle": "Go to {name}"

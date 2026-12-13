@@ -228,6 +228,8 @@ async function handle(name, args) {
       if (typeof args.topic === 'string' && args.topic.trim()) triggerPayload.topic = args.topic.trim().slice(0, 80);
       if (typeof args.ticket === 'string' && args.ticket.trim()) triggerPayload.ticket = args.ticket.trim().slice(0, 40);
       // Stamped by the app on a chat session's call (PilotGuard): which tab asks.
+      // A session in a terminal tab has no stamp hook and can pass any
+      // callerTabId: it can pose as another session, never as the user.
       if (typeof args.callerTabId === 'string' && args.callerTabId) triggerPayload.callerTabId = args.callerTabId;
       // Forward skipPermissions only when explicitly set; the renderer falls
       // back to the user's global setting when this field is undefined.

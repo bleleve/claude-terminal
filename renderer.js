@@ -169,9 +169,21 @@ const _LAZY_PANELS = {
         return { projects: s.projects || [], openedProjectId: s.openedProjectId || null };
       },
       startSession: (project, opts) => startChatFromTicket(project, opts),
-      // The open topics a ticket's session can join, its pilot's first.
-      getTopics: () => TerminalManager.listTopics().map(({ tabIds: _t, ...topic }) => ({ ...topic, hasPilot: TerminalManager.pilotOf(topic.id) != null }))
-        .sort((a, b) => b.hasPilot - a.hasPilot),
+      // The open topics a ticket's session can join, its pilot's first, each
+      // with the projects its tabs belong to (a worktree tab counts for its
+      // parent project).
+      getTopics: () => {
+        const terminals = terminalsState.get().terminals;
+        return TerminalManager.listTopics().map(({ tabIds, ...topic }) => {
+          const projectIds = new Set();
+          for (const tabId of tabIds) {
+            const td = terminals.get(tabId);
+            const projectId = td?.parentProjectId || td?.project?.id;
+            if (projectId) projectIds.add(projectId);
+          }
+          return { ...topic, hasPilot: TerminalManager.pilotOf(topic.id) != null, projectIds: [...projectIds] };
+        }).sort((a, b) => b.hasPilot - a.hasPilot);
+      },
     })
   },
   DatabasePanel: {

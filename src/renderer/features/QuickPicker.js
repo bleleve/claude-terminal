@@ -288,10 +288,11 @@ function getBuiltinCommands() {
         setSetting('layoutMode', getSetting('layoutMode') === 'focus' ? 'standard' : 'focus');
       },
     },
+    // The active tab's topic actions (terminal/topics.js).
+    ...topicCommands(),
     // Every screen, so the palette can replace the sidebar (the focus layout
     // hides it). Read from the nav itself: a pinned, unpinned or reordered tab
     // shows up here with its translated label, and the click is the nav's own.
-    ...topicCommands(),
     ...screenCommands(),
   ];
 }
