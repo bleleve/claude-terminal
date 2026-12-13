@@ -103,10 +103,28 @@ describe('the rule', () => {
     }
   });
 
-  test('not while the pilot is at work, waits on the user or has its own way back', () => {
-    for (const extra of [{ status: 'working' }, { pendingPermission: { requestId: 'r2' } }, { backgroundTasks: 2 }, { wait: { until: NOW + MIN } }]) {
+  test('not while the pilot is at work, waits on the user, waits for a date or is held', () => {
+    for (const extra of [
+      { status: 'working' },
+      { pendingPermission: { requestId: 'r2' } },
+      { wait: { until: NOW + MIN } },
+      { onHold: { kind: 'hold', reason: 'Wait for the review' } },
+    ]) {
       expect(stalled([pilot(extra), child()])).toEqual([]);
     }
+  });
+
+  test('a pilot holding a watcher is told all the same, once the session has stayed still ten minutes', () => {
+    // A pilot that chains background watchers is never without one: the rule
+    // used to wait for it to have none, and so never ran for its topic.
+    for (const extra of [{ backgroundTasks: 2 }, { crons: [{ id: 'j1' }] }]) {
+      expect(stalled([pilot(extra), child()])).toEqual([2]);
+      // Its watcher may cover the session: left the time to wake the pilot first.
+      expect(stalled([pilot(extra), child({ restedAt: NOW - 9 * MIN })])).toEqual([]);
+      expect(stalled([pilot(extra), child({ restedAt: NOW - Stalls.STALL_WATCHED_MS })])).toEqual([2]);
+    }
+    // Without one, two minutes are enough.
+    expect(stalled([pilot(), child({ restedAt: NOW - 3 * MIN })])).toEqual([2]);
   });
 
   test('not when it owes nothing: never asked, or it reported since', () => {
@@ -273,6 +291,21 @@ describe('the Navigator', () => {
     await Crew.evaluate(NOW);
     expect(TM.sendToTab).not.toHaveBeenCalled();
     expect(Crew.stallForTopic('tp1').held).toEqual({ reason: 'cap', cap: A.AUTO_CAP_PER_HOUR });
+  });
+
+  test('in AUTO, a pilot waiting on a background watcher is told too', async () => {
+    setup({ mode: 'auto', tabs: [pilot({ backgroundTasks: 1 }), child(), other()] });
+    await Crew.evaluate(NOW);
+    expect(TM.sendToTab).toHaveBeenCalledTimes(1);
+    expect(TM.sendToTab.mock.calls[0][0]).toBe('t-1');
+    expect(getTerminal(2).owesPilotSince).toBeNull();
+  });
+
+  test('Confirm reaches a pilot that holds a scheduled job', async () => {
+    setup({ tabs: [pilot({ crons: [{ id: 'j1' }] }), child(), other()] });
+    await Crew.evaluate(NOW);
+    expect(await Crew.confirm(Crew.stallForTopic('tp1').requestId)).toBe(true);
+    expect(TM.sendToTab).toHaveBeenCalledTimes(1);
   });
 
   test('every session the pilot waits on, in one message: one turn of the pilot', async () => {
