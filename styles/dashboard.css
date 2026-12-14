@@ -4303,11 +4303,19 @@
   gap: 10px;
 }
 
+/*
+ * The companion beside what the agent is, then the rows the whole card wide
+ * (the AUTO suggestion, the Mechanic's relay). Held at the top: the cards of
+ * a row share its height, and a short one keeps its free space at the bottom
+ * rather than floating its content in the middle.
+ */
 .autopilot-agent {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: flex-start;
+  gap: 8px 10px;
   padding: 10px 12px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
@@ -4322,7 +4330,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -4411,7 +4419,7 @@
 .autopilot-agent-meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 2px 6px;
   font-size: var(--font-2xs);
   color: var(--text-muted);
@@ -4420,6 +4428,24 @@
 /* Wrap between the pieces, never inside one. */
 .autopilot-agent-meta > * {
   white-space: nowrap;
+}
+
+/*
+ * The kinds beside the chip, wrapping under themselves: between two kinds,
+ * never inside one. Below the chip only when too little is left beside it.
+ */
+.autopilot-agent-meta > .autopilot-agent-kinds {
+  flex: 1 1 8em;
+  min-width: 0;
+  white-space: normal;
+}
+
+.autopilot-agent-kind {
+  white-space: nowrap;
+}
+
+.autopilot-agent-kind:not(:last-child)::after {
+  content: ' ·';
 }
 
 .autopilot-mode {
@@ -4449,15 +4475,6 @@
  * card wide, so its label holds on one line and it does not read as a third
  * mode beside ASK and AUTO. A smaller switch than the agent's.
  */
-.autopilot-agent:has(> .autopilot-remote) {
-  flex-wrap: wrap;
-  row-gap: 8px;
-}
-
-.autopilot-agent:has(> .autopilot-remote) > .autopilot-agent-body {
-  flex-basis: 0;
-}
-
 .autopilot-remote {
   display: flex;
   flex: 0 0 100%;
@@ -4502,7 +4519,6 @@
 }
 
 .autopilot-rules {
-  margin-left: auto;
   padding: 0;
   border: none;
   background: none;
@@ -4530,26 +4546,26 @@
   text-decoration: underline;
 }
 
-/* What the agent did on the left, where it is edited (or explained) on the right. */
-.autopilot-agent-foot {
+/* Its rules, and where it is edited (or explained). */
+.autopilot-agent-links {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.autopilot-agent-foot .autopilot-edit {
-  flex: none;
-  margin-left: auto;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   font-size: var(--font-2xs);
 }
 
-/* The trust ladder: AUTO suggested, never switched on by itself. */
+.autopilot-agent-links > * {
+  white-space: nowrap;
+}
+
+/* The trust ladder: AUTO suggested, never switched on by itself. The card wide, so its buttons hold on one line. */
 .autopilot-nudge {
   display: flex;
+  flex: 0 0 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 2px;
+  min-width: 0;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   background: var(--accent-dim);
