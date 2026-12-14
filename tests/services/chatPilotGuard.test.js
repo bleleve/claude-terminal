@@ -90,7 +90,24 @@ test('a report: the renderer is asked about the tab, then handed the report', as
   expect(service.resolveChildQuery(query1.data.requestId, null)).toBe(false);
 });
 
-test('a renderer that does not answer, or no window: the tab is not a child', async () => {
+test('a report from a tab whose topic has no pilot: the renderer is asked, and nothing else is sent anywhere', async () => {
+  const { service, query, sent } = load();
+  await service.startSession({ cwd: dir, prompt: 'hi', sessionId: 's1', tabId: 't-12' });
+  const pre = query.mock.calls[0][0].options.hooks.PreToolUse[0].hooks[0];
+
+  const before = sent.length;
+  const pending = pre({ tool_name: 'mcp__claude-terminal__pilot_report', tool_input: { title: 'Bug', details: 'Here' }, session_id: 'cli-1' });
+  await new Promise((r) => setImmediate(r));
+  const q = sent.find((e) => e.channel === 'chat-pilot-child-query');
+  service.resolveChildQuery(q.data.requestId, null);
+  // Let through unmarked: the tool answers that nothing was reported.
+  expect(await pending).toEqual({});
+  // The question to the renderer and nothing after it: no report handed
+  // over, so no card and no message, and no turn starts anywhere.
+  expect(sent.slice(before).map((e) => e.channel)).toEqual(['chat-pilot-child-query']);
+});
+
+test('a renderer that does not answer, or no window: the tab has no pilot', async () => {
   const { service } = load();
   expect(await service._askChild('t-12', { timeoutMs: 10 })).toBeNull();
   service.mainWindow = null;

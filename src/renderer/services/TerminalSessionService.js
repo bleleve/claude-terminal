@@ -13,11 +13,6 @@ const { isMissingFile } = require('../utils/fsErrors');
 let saveTimer = null;
 const SAVE_DEBOUNCE_MS = 2000;
 
-/** Whether a tab leads a session of its topic, as a sub-pilot (terminal/topics.js). */
-function leadsAny(id, terminals) {
-  return require('../ui/components/terminal/topics').ledChildren(terminals, id).length > 0;
-}
-
 /**
  * A tab's lead as it stands now: read off the live lead, so its conversation
  * id is the current one (a compaction hand-off or an account switch gives it
@@ -198,12 +193,15 @@ function _snapshotSessions() {
       ...(td.topic ? { topic: td.topic } : {}),
       // Its role in the topic (the pilot), and the ticket a ticket's session works on.
       ...(td.topic && td.topicRole ? { topicRole: td.topicRole } : {}),
+      // Whether its name is locked by piloting rather than by the user, so
+      // Stop piloting after a restart still gives it back to the AI naming.
+      ...(td.topic && td.topicRole === 'pilot' && td.pilotNameLock ? { pilotNameLock: true } : {}),
       ...(td.ticketRef ? { ticketRef: td.ticketRef } : {}),
       ...(td.ticketRef && td.ticketConnectionId ? { ticketConnectionId: td.ticketConnectionId } : {}),
-      // What its ticket sessions reported to a pilot and is not dealt with yet
-      // (services/PilotReports.js): the topic's pilot's, or a sub-pilot's
-      // while it leads a session of the topic.
-      ...(Array.isArray(td.pilotReports) && td.pilotReports.length && (td.topicRole === 'pilot' || leadsAny(id, terminals)) ? { pilotReports: td.pilotReports } : {}),
+      // What its topic's sessions reported to it and nobody has dealt with
+      // yet (services/PilotReports.js): a pilot's, a sub-pilot's, or one that
+      // stopped piloting, whose cards stay where the user meets them.
+      ...(Array.isArray(td.pilotReports) && td.pilotReports.length ? { pilotReports: td.pilotReports } : {}),
       // The session of its topic that opened it and leads it, a sub-pilot
       // (terminal/topics.js): named by its conversation too, since every tab
       // gets a new tab id after a restart.

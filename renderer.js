@@ -691,15 +691,15 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
             try { TerminalManager.setTabPinned(restoredId, true); } catch (e) { /* ignore */ }
           }
           if (tab.topic && restoredId != null) TerminalManager.setTabTopic(restoredId, tab.topic, { restore: true });
-          // Its role in the topic, and the ticket a ticket's session works on (services/TicketSessions.js).
-          if (tab.topic && tab.topicRole === 'pilot' && restoredId != null) TerminalManager.setTopicPilot(restoredId, { restore: true });
+          // Its role in the topic and the reports waiting on its card (services/PilotReports.js),
+          // and the ticket a ticket's session works on (services/TicketSessions.js).
+          if (restoredId != null) TerminalManager.restorePilot(restoredId, tab);
           if (tab.ticketRef && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
           // The sub-pilot that leads it, found again by its conversation (terminal/topics.js leadOf).
           if (tab.topic && tab.ledBy && restoredId != null) {
             const ledBy = require('./src/renderer/ui/components/terminal/topics').normalizeLedBy(tab.ledBy);
             if (ledBy) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ledBy });
           }
-          if (Array.isArray(tab.pilotReports) && tab.pilotReports.length && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { pilotReports: tab.pilotReports });
           if (tab.doneReportAt && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { doneReportAt: tab.doneReportAt });
           if (tab.reportedAt && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { reportedAt: tab.reportedAt });
           // Work its pilot gave it that it has not reported on (services/PilotStalls.js).

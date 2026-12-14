@@ -33,7 +33,8 @@ const { leads } = require('../ui/components/terminal/topics');
 /**
  * Whether the tab `from` pilots the tab `to`: it pilots the topic `to` is in,
  * or it leads `to` there, as the session of that topic that opened it
- * (terminal/topics.js leads).
+ * (terminal/topics.js leads). Only in a topic that has a pilot: without one,
+ * nobody leads anybody.
  * @param {{ id: any, data: Object }|null} from
  * @param {{ data: Object }} to
  * @param {{ pilotOf?: (topicId: string) => any }} TerminalManager
@@ -41,9 +42,10 @@ const { leads } = require('../ui/components/terminal/topics');
 function pilotsTopicOf(from, to, TerminalManager) {
   const topicId = to?.data?.topic?.id;
   if (!from || !topicId || from.data?.topic?.id !== topicId) return false;
-  if (leads(from.data, to.data)) return true;
+  // No pilot in the topic, no one leads there either (topics.js hasPilot).
   const pilot = typeof TerminalManager.pilotOf === 'function' ? TerminalManager.pilotOf(topicId) : null;
-  return pilot != null && String(pilot) === String(from.id);
+  if (pilot == null) return false;
+  return String(pilot) === String(from.id) || leads(from.data, to.data);
 }
 
 /*

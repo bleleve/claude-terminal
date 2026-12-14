@@ -21,6 +21,12 @@
  * the pilot first. A tab dropped on a chip joins its topic. The name and the
  * colour are saved with the tabs and survive a restart.
  *
+ * A topic may have a pilot (`termData.topicRole = 'pilot'`, one per topic): a
+ * chat session that plans the topic, opens sessions for its parts and hears
+ * back from them (services/PilotReports.js). It leads its topic's row and
+ * stays open while the sessions it runs are (pilotChildren). Only when the
+ * user makes one: a topic is a group of tabs first, and most have no pilot.
+ *
  * Pure: no DOM, no state module, so the rules are testable on their own.
  */
 
@@ -133,6 +139,23 @@ function pilotChildren(terminals, id) {
 }
 
 /**
+ * Whether a topic has a pilot among the open tabs. Leading is part of
+ * piloting: in a topic without one (the usual case, since a pilot is the
+ * user's choice), no session leads another, whatever a tab recorded when
+ * it was opened.
+ * @param {Map<string|number, Object>} terminals
+ * @param {string|null|undefined} topicId
+ * @returns {boolean}
+ */
+function hasPilot(terminals, topicId) {
+  if (!terminals || !topicId) return false;
+  for (const td of terminals.values()) {
+    if (td?.topicRole === 'pilot' && normalizeTopic(td.topic)?.id === topicId) return true;
+  }
+  return false;
+}
+
+/**
  * A session's lead, as a tab stores it (`termData.ledBy`): the session of its
  * topic that opened it and gave it its brief, when that session is not the
  * topic's pilot. The lead is its sub-pilot: the child reports to it, owes it
@@ -173,9 +196,10 @@ function leads(leadTd, childTd) {
 }
 
 /**
- * The tab that leads a session, or null: none recorded, or its lead closed
- * or left the topic. The topic's pilot leads everything else in its topic,
- * which callers read from the pilot itself.
+ * The tab that leads a session, or null: none recorded, its lead closed or
+ * left the topic, or the topic has no pilot (hasPilot). The topic's pilot
+ * leads everything else in its topic, which callers read from the pilot
+ * itself.
  * @param {Map<string|number, Object>} terminals
  * @param {string|number} id
  * @returns {string|number|null}
@@ -184,6 +208,7 @@ function leadOf(terminals, id) {
   if (!terminals) return null;
   const td = [...terminals.entries()].find(([tabId]) => String(tabId) === String(id))?.[1];
   if (!td?.ledBy || td.topicRole === 'pilot') return null;
+  if (!hasPilot(terminals, normalizeTopic(td.topic)?.id)) return null;
   for (const [tabId, other] of terminals) {
     if (leads(other, td)) return tabId;
   }
@@ -199,7 +224,7 @@ function leadOf(terminals, id) {
 function ledChildren(terminals, id) {
   if (!terminals) return [];
   const lead = [...terminals.entries()].find(([tabId]) => String(tabId) === String(id))?.[1];
-  if (!lead) return [];
+  if (!lead || !hasPilot(terminals, normalizeTopic(lead.topic)?.id)) return [];
   const children = [];
   for (const [tabId, td] of terminals) {
     if (String(tabId) !== String(id) && td?.topicRole !== 'pilot' && isClaudeSession(td) && leads(lead, td)) children.push(tabId);
@@ -293,10 +318,12 @@ function topicAfterDrop(own, prev, next, ownGroupSize) {
  * @param {(topic: Object) => void} deps.onMove
  * @param {() => void} deps.onNew
  * @param {() => void} deps.onRemove
+ * @param {() => void} [deps.onPilot] makes the tab its topic's pilot; no entry without it
+ * @param {() => void} [deps.onStopPilot] the pilot stops piloting; no entry without it
  * @param {(topic: Object) => boolean} [deps.inProject] whether a topic has a tab in this tab's project
  * @returns {Array<Object>} ContextMenu items, empty for a tab that cannot hold one
  */
-function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot = null, inProject = () => true }) {
+function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot = null, onStopPilot = null, inProject = () => true }) {
   if (!canHoldTopic(termData)) return [];
   const current = normalizeTopic(termData.topic);
   const others = topics.filter(tp => !current || tp.id !== current.id);
@@ -320,8 +347,14 @@ function topicMenuItems(termData, topics, { t, onMove, onNew, onRemove, onPilot 
   }
   items.push({ label: t('tabs.topicNew'), icon, onClick: onNew });
   if (current) {
-    // The session that runs the topic: the one that cut it into tickets.
-    if (onPilot && canPilot(termData) && termData.topicRole !== 'pilot') items.push({ label: t('tabs.topicMakePilot'), icon: PILOT_ICON, onClick: onPilot });
+    // The session that runs the topic: the one that plans it.
+    // The pilot is opt-in both ways: made from here or from the new topic
+    // dialog, and given back from here.
+    if (termData.topicRole === 'pilot') {
+      if (onStopPilot) items.push({ label: t('tabs.topicStopPilot'), icon: PILOT_ICON, onClick: onStopPilot });
+    } else if (onPilot && canPilot(termData)) {
+      items.push({ label: t('tabs.topicMakePilot'), icon: PILOT_ICON, onClick: onPilot });
+    }
     items.push({ label: t('tabs.topicRemove', { name: current.name }), icon, onClick: onRemove });
   }
   return items;
@@ -375,6 +408,7 @@ module.exports = {
   isClaudeSession,
   canPilot,
   pilotChildren,
+  hasPilot,
   normalizeLedBy,
   ledByOf,
   leads,

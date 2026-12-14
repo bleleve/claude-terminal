@@ -192,6 +192,22 @@ describe('from a session\'s Tickets tab', () => {
     expect(TM.createTerminal.mock.calls.map(([, o]) => [o.name.split(' ')[0], o.topic.id])).toEqual([['ENG-12', 'tp-new'], ['ENG-13', 'tp-new']]);
   });
 
+  test('the new topic\'s pilot box left unticked: handing tickets out makes the tab its pilot all the same', async () => {
+    // The dialog made a topic and no pilot (a pilot is opt-in): opening its
+    // tickets' sessions from here is the opting in, as the confirm says.
+    TM.newTopicFromTab.mockImplementation(async (id) => {
+      const topic = { id: 'tp-new', name: 'Checkout', color: 'blue' };
+      const terminals = new Map(terminalsState.get().terminals);
+      terminals.set(id, { ...terminals.get(id), topic });
+      terminalsState.set({ terminals });
+      return topic;
+    });
+    TM.pilotOf.mockReturnValue(null);
+    const res = await TicketSessions.forTab(() => 1).open(links);
+    expect(TM.setTopicPilot).toHaveBeenCalledWith(1);
+    expect(res).toEqual({ opened: 2, failed: [] });
+  });
+
   test('no name given for the topic: nothing opens', async () => {
     TM.newTopicFromTab.mockResolvedValue(null);
     expect(await TicketSessions.forTab(() => 1).open(links)).toEqual({ opened: 0, failed: [] });

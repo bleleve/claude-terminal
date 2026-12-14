@@ -96,6 +96,17 @@ describe('who leads whom (terminal/topics.js)', () => {
     expect(topics.leadOf(terminals(), 3)).toBeNull();
   });
 
+  test('in a topic nobody made a pilot of, nobody leads anybody, whatever a tab recorded', () => {
+    seed([design(), mockup(), ticket()]);
+    expect(topics.hasPilot(terminals(), topic.id)).toBe(false);
+    expect(topics.leadOf(terminals(), 3)).toBeNull();
+    expect(topics.ledChildren(terminals(), 2)).toEqual([]);
+    // A pilot made later: the record counts from then on.
+    seed([pilot(), design(), mockup(), ticket()]);
+    expect(topics.hasPilot(terminals(), topic.id)).toBe(true);
+    expect(topics.leadOf(terminals(), 3)).toBe(2);
+  });
+
   test('what a tab keeps of its lead: an id at least, its name cut short', () => {
     expect(topics.normalizeLedBy(null)).toBeNull();
     expect(topics.normalizeLedBy({ name: 'x' })).toBeNull();
@@ -139,6 +150,15 @@ describe('the session a sub-pilot opens (features/mcpTabCreate.js)', () => {
     expect(d.update).not.toHaveBeenCalled();
   });
 
+  test('in a topic without a pilot, a session it opens is a session like any other: no pilot brief, nothing recorded', async () => {
+    seed([design(), ticket()]);
+    const d = deps();
+    const res = await createTabForMcp({ projectId: 'p1', mode: 'chat', name: 'Mockups 2/2', prompt: 'Draw the empty states', callerTabId: 't-2' }, d.deps);
+    expect(res).toMatchObject({ ok: true, topic: 'Checkout revamp' });
+    expect(briefOf(d)).toMatchObject({ sender: 'session', from: 'Design pass' });
+    expect(d.update).not.toHaveBeenCalled();
+  });
+
   test('nothing is led outside its topic, nor by a session in none, nor in a terminal', async () => {
     seed([pilot(), design(), [5, { project, mode: 'chat', name: 'Loose', tabId: 't-5' }], [6, { project, mode: 'chat', name: 'Reviewer', tabId: 't-6', topic: review }]]);
     let d = deps();
@@ -170,6 +190,11 @@ describe('what a sub-pilot sends later (features/mcpTabSend.js)', () => {
     expect(senderOf('t-1', 't-3')).toBe('pilot');
     expect(senderOf('t-1', 't-2')).toBe('pilot');
   });
+
+  test('in a topic without a pilot, what it sends is a session\'s, even to a session it recorded as led', () => {
+    seed([design(), mockup(), ticket()]);
+    expect(senderOf('t-2', 't-3')).toBe('session');
+  });
 });
 
 describe('reports (services/PilotReports.js)', () => {
@@ -177,6 +202,12 @@ describe('reports (services/PilotReports.js)', () => {
     expect(Reports.answerFor('t-3')).toEqual({ ticket: '', pilot: 'Design pass', ticketSession: false });
     expect(Reports.answerFor('t-4')).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
     expect(Reports.answerFor('t-2')).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
+  });
+
+  test('in a topic without a pilot, nobody is reported to: not even the session that opened it', () => {
+    seed([design(), mockup(), ticket()]);
+    expect(Reports.answerFor('t-3')).toBeNull();
+    expect(Reports.answerFor('t-4')).toBeNull();
   });
 
   test('its done goes straight to its lead, not to the topic pilot', () => {
@@ -332,6 +363,8 @@ describe('brought back on launch (renderer.js restore loop)', () => {
       }),
       setTabTopic: jest.fn((id, tp) => updateTerminal(id, { topic: tp })),
       setTopicPilot: jest.fn((id) => updateTerminal(id, { topicRole: 'pilot' })),
+      // TerminalManager.restorePilot: the role, then the reports on its card.
+      restorePilot: jest.fn((id, saved) => { if (saved.topic && saved.topicRole === 'pilot') updateTerminal(id, { topicRole: 'pilot' }); }),
       setTabPinned: jest.fn(),
       setActiveTerminal: jest.fn(),
     };

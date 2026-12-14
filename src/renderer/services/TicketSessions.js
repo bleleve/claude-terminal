@@ -254,9 +254,12 @@ function forTab(getTabId) {
       if (!topic) {
         topic = await TM().newTopicFromTab(cur.id);
         if (!topic) return { opened: 0, failed: [] };
-      } else if (!TM().pilotOf(topic.id)) {
-        TM().setTopicPilot(cur.id);
       }
+      // Handing tickets out is what a pilot does, and the user asked for it
+      // here: the tab pilots a topic that has no pilot, whether the new
+      // topic's dialog ticked it or not (a pilot is opt-in, and this is the
+      // opting in).
+      if (TM().pilotOf(topic.id) == null) TM().setTopicPilot(cur.id);
       const projectId = cur.td.parentProjectId || cur.td.project?.id;
       const project = require('../state/projects.state').getProject(projectId) || cur.td.project;
       const failed = [];

@@ -9,6 +9,7 @@
 
 const { createPilotGuard, MATCHER, ASK_MATCHER } = require('../../src/main/services/PilotGuard');
 const pilotTool = require('../../resources/mcp-servers/tools/pilot');
+const REPORT_TOOL = 'mcp__claude-terminal__pilot_report';
 
 const CHILD = { ticket: 'ENG-12', pilot: 'Checkout plan', ticketSession: true };
 
@@ -101,7 +102,22 @@ describe('pilot_report', () => {
     expect(emitted).toEqual([]);
     const reply = await pilotTool.handle('pilot_report', { title: 'x', details: 'y' });
     expect(reply.isError).toBe(true);
-    expect(reply.content[0].text).toContain('Nothing was sent');
+    expect(reply.content[0].text).toContain('Nothing was reported');
+  });
+
+  test('in a topic without a pilot, the usual case since a pilot is opt-in: nothing goes anywhere, and the session tells the user instead', async () => {
+    const { pre, emitted, guard } = setup({ child: null });
+    // Even a question: nothing is held for an answer that nobody will relay.
+    const input = { title: 'Split the export change?', details: 'Recommended: split.', question: true };
+    expect(await pre(REPORT_TOOL, input)).toEqual({});
+    expect(emitted).toEqual([]);
+    expect(guard.waitsOnPilot('t-12')).toBe(false);
+    const reply = await pilotTool.handle('pilot_report', input);
+    expect(reply.isError).toBe(true);
+    expect(reply.content[0].text).toContain("topic has no pilot session");
+    expect(reply.content[0].text).toContain('Tell the user in this session instead');
+    // The tool says so up front too.
+    expect(pilotTool.tools[0].description).toContain('most have none');
   });
 });
 
