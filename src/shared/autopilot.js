@@ -574,6 +574,15 @@ function historyText(history, max = 12000) {
 }
 
 /**
+ * What an option shows the user beside it (a draft message, a snippet), for
+ * the prompt: an agent that recommends "send it as is" has to have read it.
+ */
+function previewLines(option) {
+  const text = str(option?.preview, 2000);
+  return text ? `\n    Preview, shown to the user with this option:\n${text.split('\n').map((l) => `      ${l}`).join('\n')}` : '';
+}
+
+/**
  * The prompt an agent runs with.
  * @param {{ agent: Object, kind: string, input: Object, history: Array, projectName?: string, lessons?: Array }} p
  */
@@ -588,7 +597,7 @@ function buildPrompt({ agent, kind, input, history, projectName = '', lessons = 
   if (kind === 'question') {
     parts.push('The session asks the user:');
     for (const q of input?.questions || []) {
-      const options = (q.options || []).map((o) => `  - ${o.label}${o.description ? `: ${o.description}` : ''}`).join('\n');
+      const options = (q.options || []).map((o) => `  - ${o.label}${o.description ? `: ${o.description}` : ''}${previewLines(o)}`).join('\n');
       parts.push(`Q: ${q.question}${q.multiSelect ? ' (several may be chosen, separate them with ", ")' : ''}`, options);
     }
     parts.push('', 'Return decision "answer" with an answer for each question you can answer, using the option label exactly, or a short free answer when no option fits.',
@@ -639,7 +648,7 @@ function recommendedAnswer(q) {
 
 /** What a question says, for a rule's words: its header, the question, its options. */
 function questionText(q) {
-  return [q?.header || '', q?.question || '', ...(q?.options || []).flatMap((o) => [o?.label || '', o?.description || ''])].join('\n');
+  return [q?.header || '', q?.question || '', ...(q?.options || []).flatMap((o) => [o?.label || '', o?.description || '', o?.preview || ''])].join('\n');
 }
 
 /**
@@ -947,7 +956,7 @@ function textOf(kind, input, proposal) {
   if (kind === 'question') {
     for (const q of input?.questions || []) {
       parts.push(q.question || '');
-      for (const o of q.options || []) parts.push(o.label || '', o.description || '');
+      for (const o of q.options || []) parts.push(o.label || '', o.description || '', o.preview || '');
     }
     parts.push(...Object.values(proposal?.answers || {}));
   } else if (kind === REPORT_KIND) {

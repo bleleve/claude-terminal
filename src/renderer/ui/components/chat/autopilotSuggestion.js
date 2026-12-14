@@ -19,6 +19,7 @@ const { escapeHtml } = require('../../../utils');
 const { autopilotState, proposalFor, handledFor } = require('../../../state/autopilot.state');
 const { companionSvg } = require('../companion');
 const A = require('../../../../shared/autopilot');
+const { showSelectedPreview } = require('./questionPreview');
 
 /** The name an agent goes by: its own for a custom one, its template's otherwise. */
 function agentLabel(p) {
@@ -284,6 +285,7 @@ function prefillQuestionCard(requestId, answers) {
       options.forEach((o) => o.classList.remove('selected'));
       custom.value = answer;
     }
+    showSelectedPreview(group);
   });
   // Then on to the first question left to the user, through Next as they
   // would: a card still showing a step just filled looked like nothing
