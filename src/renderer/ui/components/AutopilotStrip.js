@@ -115,7 +115,8 @@ function agentHtml(agent, store, projectId, proposals) {
     : stats.proposed
       ? t('autopilot.stats', { right: stats.acceptedUnchanged, proposed: stats.proposed })
       : t('autopilot.statsNone');
-  const kinds = agent.kinds.map((k) => t(`autopilot.kind.${k}`)).join(' · ');
+  // One span a kind, so the list wraps between kinds and never inside one.
+  const kinds = agent.kinds.map((k) => `<span class="autopilot-agent-kind">${escapeHtml(t(`autopilot.kind.${k}`))}</span>`).join(' ');
   const removable = projectId ? agent.scope === 'project' : !agent.template;
   const rules = rulesOf(store, projectId, agent.id).length;
   // A rule of the app's has nothing to be taught.
@@ -125,6 +126,11 @@ function agentHtml(agent, store, projectId, proposals) {
   // The default pack's chip is the default: say where a project went AUTO on its own.
   const autoIn = projectId ? [] : autoProjects(store, agent);
   const autoInText = autoIn.length === 1 ? t('autopilot.autoInOne', { project: autoIn[0] }) : autoIn.length ? t('autopilot.autoInMany', { count: autoIn.length }) : '';
+  // Where the agent is taught and where it is edited (or explained): a line of their own.
+  const links = [
+    teachable ? `<button type="button" class="autopilot-rules">${escapeHtml(rules ? t('autopilot.lessons.count', { count: rules }) : t('autopilot.lessons.none'))}</button>` : '',
+    agent.template || agent.agentRef ? `<button type="button" class="autopilot-edit" title="${escapeHtml(t(teachable ? 'autopilot.editTitle' : 'autopilot.howTitle'))}">${escapeHtml(t(teachable ? 'autopilot.edit' : 'autopilot.how'))}</button>` : '',
+  ].filter(Boolean).join('');
   return `<div class="autopilot-agent${agent.enabled ? '' : ' off'}" data-agent-id="${escapeHtml(agent.id)}" data-state="${state}" title="${escapeHtml(agentDescription(agent))}">
     <div class="autopilot-avatar">
       ${companionSvg({ template: agent.template, id: agent.id, state, size: 44 })}
@@ -141,15 +147,12 @@ function agentHtml(agent, store, projectId, proposals) {
     <div class="autopilot-agent-meta">
       <button type="button" class="autopilot-mode" data-mode="${agent.mode}" data-next="${other}" title="${escapeHtml(t(`autopilot.modeTitle.${agent.mode}`))}">${escapeHtml(t(`autopilot.mode.${agent.mode}`))}</button>
       ${autoInText ? `<span class="autopilot-auto-in" title="${escapeHtml(autoIn.join(', '))}">${escapeHtml(autoInText)}</span>` : ''}
-      <span>${escapeHtml(kinds)}</span>
-      ${teachable ? `<button type="button" class="autopilot-rules">${escapeHtml(rules ? t('autopilot.lessons.count', { count: rules }) : t('autopilot.lessons.none'))}</button>` : ''}
+      <span class="autopilot-agent-kinds">${kinds}</span>
     </div>
-    <div class="autopilot-agent-foot">
-      <div class="autopilot-agent-stats">${escapeHtml(state === 'asleep' ? t('autopilot.asleep') : plate.thinking ? t('autopilot.thinking') : meta)}</div>
-      ${agent.template || agent.agentRef ? `<button type="button" class="autopilot-edit" title="${escapeHtml(t(teachable ? 'autopilot.editTitle' : 'autopilot.howTitle'))}">${escapeHtml(t(teachable ? 'autopilot.edit' : 'autopilot.how'))}</button>` : ''}
+    <div class="autopilot-agent-stats">${escapeHtml(state === 'asleep' ? t('autopilot.asleep') : plate.thinking ? t('autopilot.thinking') : meta)}</div>
+    ${links ? `<div class="autopilot-agent-links">${links}</div>` : ''}
     </div>
     ${earned ? nudgeHtml(earned, projectId) : ''}
-    </div>
     ${remoteRowHtml(agent)}
     ${removable ? `<button type="button" class="autopilot-remove" title="${escapeHtml(t('autopilot.remove'))}" aria-label="${escapeHtml(t('autopilot.remove'))}">×</button>` : ''}
   </div>`;

@@ -86,6 +86,20 @@ describe('the pack on the dashboard', () => {
     expect(nav.querySelector('.autopilot-edit').textContent).toBe('Instructions');
   });
 
+  test('the card wraps between kinds, keeps its links on a line of their own, and gives the suggestion the whole card', () => {
+    const host = document.getElementById('host');
+    const s = store();
+    s.stats['p1:navigator'] = { proposed: 5, acceptedUnchanged: 5, changed: 0, rejected: 0, streak: 5 };
+    host.innerHTML = Strip.stripHtml(s, 'p1', {});
+    const nav = host.querySelector('.autopilot-agent[data-agent-id="navigator"]');
+    // One span a kind: a long list wraps between kinds, never runs out of the card.
+    expect([...nav.querySelectorAll('.autopilot-agent-kind')].map((k) => k.textContent)).toEqual(['Questions', 'Plans', 'Reports', 'Stalled sessions']);
+    const links = nav.querySelector('.autopilot-agent-links');
+    expect([...links.children].map((b) => b.className)).toEqual(['autopilot-rules', 'autopilot-edit']);
+    expect(nav.querySelector('.autopilot-agent-meta .autopilot-rules')).toBeNull();
+    expect(nav.querySelector('.autopilot-nudge').parentElement).toBe(nav);
+  });
+
   test('either button opens Capacités > Agents on that agent', () => {
     jest.useFakeTimers();
     document.body.insertAdjacentHTML('beforeend', '<button class="nav-tab" data-tab="agents"></button>');
