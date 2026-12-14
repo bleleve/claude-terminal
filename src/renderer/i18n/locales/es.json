@@ -3508,13 +3508,14 @@
     "newMessage": "Un tema agrupa las sesiones que trabajan en lo mismo. Desaparece cuando se cierra su última sesión.",
     "namePlaceholder": "p. ej. Rediseño del checkout",
     "nameLabel": "Nombre",
-    "pilotTakesName": "Esta sesión pasa a ser la piloto del tema y toma su nombre.",
     "renameTitle": "Renombrar tema",
     "closeTitle": "Cerrar tema",
     "closeMessage": "¿Cerrar todas las sesiones de «{name}» ({count})? El tema desaparece con ellas.",
     "closeWorking": "Aún trabajando: {count}.",
     "closeConfirm": "Cerrar todo",
     "pilot": "Sesión piloto: planifica el tema y entrega cada ticket a una sesión propia",
+    "pilotOption": "Este tema tiene una sesión piloto",
+    "pilotOptionHint": "Esta sesión planifica el tema y recibe lo que informan sus demás sesiones. Toma el nombre del tema, sigue siendo un chat y se cierra después de ellas.",
     "pilotStaysOpenTitle": "«{name}» sigue abierta",
     "pilotStaysOpen": "Una sesión piloto se cierra después de las sesiones que dirige. Aún abiertas: {count}. Ciérralas primero, o cierra todo el tema.",
     "pilotStaysChat": "Una sesión piloto sigue siendo un chat: los informes de las sesiones que dirige solo le llegan ahí."
@@ -3564,7 +3565,8 @@
     "openBelow": "Abrir abajo",
     "removeFromSplit": "Quitar de la vista dividida",
     "exitSplit": "Salir de la vista dividida",
-    "topicMakePilot": "Hacerla la piloto del tema"
+    "topicMakePilot": "Hacerla la piloto del tema",
+    "topicStopPilot": "Dejar de pilotar"
   },
   "telemetry": {
     "noticeTitle": "La telemetría anónima está activada",

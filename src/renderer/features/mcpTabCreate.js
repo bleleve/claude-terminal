@@ -115,8 +115,10 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
   // as its sub-pilot (topics.js leads): its brief is a pilot's, the child
   // reports to it and owes it a word. A design session inside a topic another
   // session pilots, briefing sessions of its own, had their reports sent to
-  // that pilot instead, and nothing watched them for it.
-  const leads = !pilots && mode === 'chat' && !!topic?.id && canPilot(caller) && normalizeTopic(caller.topic)?.id === topic.id;
+  // that pilot instead, and nothing watched them for it. Only in a topic that
+  // has a pilot: a pilot is the user's choice, and in a topic without one
+  // (a group of tabs) no session reports to another.
+  const leads = !pilots && pilotId != null && mode === 'chat' && !!topic?.id && canPilot(caller) && normalizeTopic(caller.topic)?.id === topic.id;
   const sender = pilots || leads ? 'pilot' : 'session';
   const brief = mode === 'chat' && typeof data.prompt === 'string'
     ? framed(data.prompt, { sender, from: caller?.name || '', tab: caller ? data.callerTabId : '' })

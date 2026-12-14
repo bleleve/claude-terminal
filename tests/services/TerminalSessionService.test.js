@@ -197,34 +197,44 @@ describe('saving a tab topic', () => {
   test("the pilot's role and a ticket session's ticket are saved; a role outside a topic is not", async () => {
     terminalsState.set({
       terminals: new Map([
-        ['chat-a', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, topicRole: 'pilot' }],
+        ['chat-a', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, topicRole: 'pilot', pilotNameLock: true }],
         ['chat-b', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, ticketRef: 'linear:ENG-12' }],
         ['chat-c', { project, mode: 'chat', topicRole: 'pilot' }],
+        // Stopped piloting: the role and the lock went with it.
+        ['chat-d', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, topicRole: null, pilotNameLock: null }],
       ]),
       activeTerminal: 'chat-a',
     });
     await service.saveTerminalSessionsImmediate();
-    const [pilot, worker, loose] = savedFile().projects.p1.tabs;
+    const [pilot, worker, loose, former] = savedFile().projects.p1.tabs;
     expect(pilot.topicRole).toBe('pilot');
+    // Whose lock the name is, so Stop piloting after a restart still gives it back.
+    expect(pilot.pilotNameLock).toBe(true);
     expect(worker.ticketRef).toBe('linear:ENG-12');
     expect(worker).not.toHaveProperty('topicRole');
+    expect(worker).not.toHaveProperty('pilotNameLock');
     expect(loose).not.toHaveProperty('topicRole');
+    expect(former).not.toHaveProperty('topicRole');
+    expect(former).not.toHaveProperty('pilotNameLock');
   });
 
-  test("what the ticket sessions reported to the pilot, and a ticket session's tracker, are saved; reports on a non-pilot are not", async () => {
+  test("what the ticket sessions reported to the pilot, and a ticket session's tracker, are saved, and so are the cards of a tab that stopped piloting", async () => {
     const report = { id: 'r-1', kind: 'report', title: 'Bug', details: 'Here', from: { tabId: 't-12', ticket: 'ENG-12' } };
     terminalsState.set({
       terminals: new Map([
         ['chat-a', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, topicRole: 'pilot', pilotReports: [report] }],
-        ['chat-b', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, ticketRef: 'linear:ENG-12', ticketConnectionId: 'c1', pilotReports: [report], doneReportAt: 1234, reportedAt: 1200 }],
+        ['chat-b', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, ticketRef: 'linear:ENG-12', ticketConnectionId: 'c1', doneReportAt: 1234, reportedAt: 1200 }],
+        // Stopped piloting: its cards stay where the user meets them, a restart included.
+        ['chat-c', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, pilotReports: [report] }],
       ]),
       activeTerminal: 'chat-a',
     });
     await service.saveTerminalSessionsImmediate();
-    const [pilot, worker] = savedFile().projects.p1.tabs;
+    const [pilot, worker, former] = savedFile().projects.p1.tabs;
     expect(pilot.pilotReports).toEqual([report]);
     expect(worker.ticketConnectionId).toBe('c1');
     expect(worker).not.toHaveProperty('pilotReports');
+    expect(former.pilotReports).toEqual([report]);
     // That it reported its work done: the Ground crew reads it after a restart too.
     expect(worker.doneReportAt).toBe(1234);
     expect(worker.reportedAt).toBe(1200);
@@ -418,6 +428,7 @@ describe('restoring the active tab', () => {
         terminals.set(id, { project: p, cwd: opts.cwd });
         return id;
       }),
+      restorePilot: jest.fn(),
       setTabPinned: jest.fn(),
       setActiveTerminal: jest.fn(),
     };

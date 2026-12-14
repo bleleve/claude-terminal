@@ -3511,13 +3511,14 @@
     "newMessage": "Un topic regroupe les sessions qui travaillent sur une même chose. Il disparaît quand sa dernière session se ferme.",
     "namePlaceholder": "ex. Refonte du checkout",
     "nameLabel": "Nom",
-    "pilotTakesName": "Cette session devient la pilote du topic et prend son nom.",
     "renameTitle": "Renommer le topic",
     "closeTitle": "Fermer le topic",
     "closeMessage": "Fermer toutes les sessions de « {name} » ({count}) ? Le topic disparaît avec elles.",
     "closeWorking": "Encore au travail : {count}.",
     "closeConfirm": "Tout fermer",
     "pilot": "Session pilote : elle planifie le topic et confie chaque ticket à sa propre session",
+    "pilotOption": "Ce topic a une session pilote",
+    "pilotOptionHint": "Cette session planifie le topic et reçoit ce que ses autres sessions remontent. Elle prend le nom du topic, reste en chat et se ferme après elles.",
     "pilotStaysOpenTitle": "« {name} » reste ouverte",
     "pilotStaysOpen": "Une session pilote se ferme après les sessions qu'elle dirige. Encore ouvertes : {count}. Ferme-les d'abord, ou ferme tout le topic.",
     "pilotStaysChat": "Une session pilote reste en chat : les remontées des sessions qu'elle dirige n'arrivent que là."
@@ -3567,7 +3568,8 @@
     "openBelow": "Ouvrir en bas",
     "removeFromSplit": "Retirer de la vue divisée",
     "exitSplit": "Quitter la vue divisée",
-    "topicMakePilot": "En faire la pilote du topic"
+    "topicMakePilot": "En faire la pilote du topic",
+    "topicStopPilot": "Ne plus piloter"
   },
   "telemetry": {
     "noticeTitle": "La télémétrie anonyme est activée",

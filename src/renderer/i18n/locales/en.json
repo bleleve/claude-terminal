@@ -3511,13 +3511,14 @@
     "newMessage": "A topic groups the sessions working on one thing. It ends when its last session closes.",
     "namePlaceholder": "e.g. Checkout redesign",
     "nameLabel": "Name",
-    "pilotTakesName": "This session becomes the topic's pilot and takes its name.",
     "renameTitle": "Rename topic",
     "closeTitle": "Close topic",
     "closeMessage": "Close every session in “{name}” ({count})? The topic ends with them.",
     "closeWorking": "Still working: {count}.",
     "closeConfirm": "Close all",
     "pilot": "Pilot session: it plans the topic and hands each ticket to a session of its own",
+    "pilotOption": "This topic has a pilot",
+    "pilotOptionHint": "This session plans the topic and receives what its other sessions report. It takes the topic's name, stays a chat, and closes after them.",
     "pilotStaysOpenTitle": "“{name}” stays open",
     "pilotStaysOpen": "A pilot closes after the sessions it runs. Still open: {count}. Close them first, or close the whole topic.",
     "pilotStaysChat": "A pilot session stays a chat: the reports of the sessions it runs only reach it there."
@@ -3567,7 +3568,8 @@
     "openBelow": "Open below",
     "removeFromSplit": "Remove from split view",
     "exitSplit": "Exit split view",
-    "topicMakePilot": "Make this the topic's pilot"
+    "topicMakePilot": "Make this the topic's pilot",
+    "topicStopPilot": "Stop piloting"
   },
   "telemetry": {
     "noticeTitle": "Anonymous telemetry is on",
