@@ -94,6 +94,20 @@ describe("Pre-fill on the chat's question card", () => {
     expect(answersSent()).toEqual({ 'Which checks?': 'Lint, Unit', 'Which prefix?': 'fix' });
   });
 
+  test("Pre-fill shows the preview of the option it picks, not the first one's", async () => {
+    const card = await ask([
+      { question: 'Post this reply?', options: [
+        { label: 'Post as is', description: '', preview: 'Hi Sam, the fix ships on Friday.' },
+        { label: 'Shorter (Recommended)', description: '', preview: 'Ships Friday.' },
+      ] },
+      { question: 'Which channel?', options: [{ label: 'Thread' }, { label: 'Channel' }] },
+    ], { decision: 'answer', answers: { 'Post this reply?': 'Shorter (Recommended)' }, missing: ['Which channel?'] });
+
+    card.querySelector('.autopilot-prefill').click();
+    const shown = [...card.querySelectorAll('[data-step="0"] .chat-question-preview')].filter((p) => !p.hidden).map((p) => p.textContent.trim());
+    expect(shown).toEqual(['Ships Friday.']);
+  });
+
   test('Pre-fill moves on to the first question left to the user, and never sends', async () => {
     const card = await ask([
       { question: 'Squash?', options: [{ label: 'Keep history' }, { label: 'Squash (Recommended)' }] },
