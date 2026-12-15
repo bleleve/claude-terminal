@@ -1795,6 +1795,7 @@ class TerminalManager extends BaseComponent {
       delete tab.dataset.topicColor;
       const topic = topicOf(tab);
       this._markPilot(tab, !!topic && getTerminal(this._resolveTabId(tab.dataset.id))?.topicRole === 'pilot');
+      this._markLed(tab, topic ? this._leadName(this._resolveTabId(tab.dataset.id)) : null);
       if (topic) {
         tab.classList.add('in-topic');
         tab.dataset.topicColor = topic.color || '';
@@ -2202,6 +2203,46 @@ class TerminalManager extends BaseComponent {
     tab.classList.toggle('topic-pilot', on);
     if (on) tab.setAttribute('aria-description', t('topics.pilot'));
     else tab.removeAttribute('aria-description');
+  }
+
+  /**
+   * The name of the sub-pilot that leads a tab in its topic (topics.js
+   * leadOf), or null when the topic's pilot leads it, as it leads every other
+   * session.
+   */
+  _leadName(id) {
+    const leadId = tabTopics.leadOf(terminalsState.get().terminals, id);
+    if (leadId == null) return null;
+    return getTerminal(leadId)?.name || tabTopics.normalizeLedBy(getTerminal(id)?.ledBy)?.name || '';
+  }
+
+  /**
+   * Mark a tab a sub-pilot leads: a small arrow before its name
+   * (terminal.css), and which session in its tooltip and for assistive tech.
+   * Unmarked once its lead closes or leaves the topic, or the topic loses its
+   * pilot: the topic's pilot leads it again. Runs after _markPilot, which
+   * owns the tab's description otherwise.
+   */
+  _markLed(tab, leadName) {
+    let mark = tab.querySelector('.tab-led-mark');
+    if (leadName == null) {
+      if (!mark) return;
+      mark.remove();
+      tab.classList.remove('topic-led');
+      if (!tab.classList.contains('topic-pilot')) tab.removeAttribute('aria-description');
+      return;
+    }
+    const label = t('topics.ledBy', { name: leadName });
+    if (!mark) {
+      mark = document.createElement('span');
+      mark.className = 'tab-led-mark';
+      mark.setAttribute('aria-hidden', 'true');
+      mark.textContent = '\u21b3';
+      tab.querySelector('.tab-name')?.before(mark);
+    }
+    tab.classList.add('topic-led');
+    if (mark.title !== label) mark.title = label;
+    tab.setAttribute('aria-description', label);
   }
 
   /**
@@ -3257,8 +3298,12 @@ class TerminalManager extends BaseComponent {
     // A session opened inside a topic: create it, then file it. Every creation
     // path below returns the tab id, so the topic is set in one place.
     if (options.topic) {
-      const { topic, ...rest } = options;
+      const { topic, ledBy, ...rest } = options;
       const id = await this.createTerminal(project, rest);
+      // Led by the sub-pilot that opened it (topics.js leadOf): recorded
+      // before it joins, so its row is drawn with it marked.
+      const by = tabTopics.normalizeLedBy(ledBy);
+      if (id != null && by) updateTerminal(id, { ledBy: by });
       if (id != null) this.setTabTopic(id, topic);
       return id;
     }
@@ -4476,7 +4521,11 @@ class TerminalManager extends BaseComponent {
     }
     // And under the sub-pilot that led it, when that one is still open there.
     const ledBy = tabTopics.normalizeLedBy(entry.ledBy);
-    if (ledBy) updateTerminal(id, { ledBy });
+    if (ledBy) {
+      updateTerminal(id, { ledBy });
+      // Its row was drawn as it joined its topic, before it had a lead to mark.
+      this._refreshTopicGroups();
+    }
     return true;
   }
 
@@ -5015,6 +5064,13 @@ class TerminalManager extends BaseComponent {
       restoredIds.push(id ?? null);
       if (id == null) continue;
       restored++;
+      // The sub-pilot that leads it (terminal/topics.js): found again by its
+      // conversation once it is restored too. Before the topic, so its row is
+      // drawn with it marked.
+      if (tab.ledBy && tab.topic) {
+        const ledBy = tabTopics.normalizeLedBy(tab.ledBy);
+        if (ledBy) updateTerminal(id, { ledBy });
+      }
       if (tab.topic) this.setTabTopic(id, tab.topic, { restore: true });
       this.restorePilot(id, tab);
       // After the topic: a pinned tab in one stays in its place there.
@@ -5022,11 +5078,6 @@ class TerminalManager extends BaseComponent {
         try { this.setTabPinned(id, true); } catch (e) { /* ignore */ }
       }
       if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
-      // The sub-pilot that leads it (terminal/topics.js): found again by its conversation once it is restored too.
-      if (tab.ledBy && tab.topic) {
-        const ledBy = tabTopics.normalizeLedBy(tab.ledBy);
-        if (ledBy) updateTerminal(id, { ledBy });
-      }
       if (tab.doneReportAt) updateTerminal(id, { doneReportAt: tab.doneReportAt });
       if (tab.reportedAt) updateTerminal(id, { reportedAt: tab.reportedAt });
       if (tab.owesPilot) require('../../services/PilotStalls').restore(id, tab.owesPilot);

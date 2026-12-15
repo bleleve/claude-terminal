@@ -92,7 +92,7 @@ describe('pilot_report', () => {
   test('naming a topic: the name goes with the question and the report', async () => {
     const { pre, emitted, askChild } = setup({ child: { ticket: '', pilot: 'Billing revamp', ticketSession: false } });
     await pre('mcp__claude-terminal__pilot_report', { title: 'Nightly export never ran', details: 'staging, run 41', topic: 'Billing revamp' });
-    expect(askChild).toHaveBeenCalledWith('t-12', { topic: 'Billing revamp' });
+    expect(askChild).toHaveBeenCalledWith('t-12', { topic: 'Billing revamp', kind: 'report' });
     expect(emitted[0].report.topic).toBe('Billing revamp');
   });
 
@@ -170,7 +170,8 @@ describe('a ticket a topic\'s session files', () => {
   test('is the pilot\'s call: refused, and sent to the pilot as a report', async () => {
     const { pre, emitted, askChild } = setup();
     const res = await pre(LINEAR, { title: 'Retry banner hides the error code', description: 'Seen while testing the checkout flow.', team: 'ENG' });
-    expect(askChild).toHaveBeenCalledWith('t-12');
+    // Found work: the topic's pilot decides it, never a sub-pilot.
+    expect(askChild).toHaveBeenCalledWith('t-12', { kind: 'report' });
     expect(res.hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' });
     expect(res.hookSpecificOutput.permissionDecisionReason).toMatch(/pilot's decision \(Checkout plan\)/);
     expect(res.hookSpecificOutput.permissionDecisionReason).toMatch(/do not file it again/);
@@ -300,7 +301,7 @@ describe('a question for the user, sent through the pilot', () => {
     await pre(REPORT_TOOL, { ...QUESTION, topic: 'Mobile app' });
     askChild.mockClear();
     const res = await askHook(hooks)(ASK);
-    expect(askChild).toHaveBeenCalledWith('t-12', { topic: 'Mobile app' });
+    expect(askChild).toHaveBeenCalledWith('t-12', { topic: 'Mobile app', kind: 'question' });
     expect(res.hookSpecificOutput.permissionDecision).toBe('deny');
   });
 });

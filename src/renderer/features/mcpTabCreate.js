@@ -113,7 +113,8 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
   const pilots = !!callerEntry && pilotId != null && String(pilotId) === String(callerEntry[0]);
   // Another session of that topic opening a session in it leads that one,
   // as its sub-pilot (topics.js leads): its brief is a pilot's, the child
-  // reports to it and owes it a word. A design session inside a topic another
+  // tells it when its work lands or waits on it (done, ready) and owes it a
+  // word; its questions and found work still go to the topic's pilot. A design session inside a topic another
   // session pilots, briefing sessions of its own, had their reports sent to
   // that pilot instead, and nothing watched them for it. Only in a topic that
   // has a pilot: a pilot is the user's choice, and in a topic without one
@@ -140,11 +141,13 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
     ...(data.prompt ? { initialPrompt: brief } : {}),
     ...(topic ? { topic } : {}),
     ...(ticket.link ? { initialTickets: [ticket.link] } : {}),
+    // Led by the session that opened it, its sub-pilot: recorded as it joins
+    // the topic, so its tab is drawn with its lead named.
+    ...(leads ? { ledBy: ledByOf(caller) } : {}),
   });
   // A ticket's session, as one opened from the Tickets tab: what the crew,
   // the pilot's reports and the pull request rules read (TicketSessions.launch).
   if (id != null && ticket.link && updateTerminal) updateTerminal(id, { ticketRef: ticket.link.ref, ticketConnectionId: ticket.link.connectionId });
-  if (id != null && leads && updateTerminal) updateTerminal(id, { ledBy: ledByOf(caller) });
 
   const terminals = getTerminals();
   let created = id != null ? terminals.get(id) : null;

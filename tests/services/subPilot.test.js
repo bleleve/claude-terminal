@@ -4,7 +4,9 @@
  * session inside a topic another session piloted: the four sessions it
  * briefed were framed as from "a session", reported to the topic's pilot,
  * were never watched for a stall on their own lead, and the crew's
- * proposals about them showed on the pilot's tab.
+ * proposals about them showed on the pilot's tab. A sub-pilot hears only
+ * when their work lands or waits on it (done, ready): their questions and
+ * the work they find still go to the topic's pilot.
  *
  * The tabs, the autopilot state, the relayed format, the topic rules and the
  * session file are real; TerminalManager, the toast, the board and the
@@ -25,7 +27,7 @@ jest.mock('../../src/renderer/services/TerminalSessionService', () => ({ saveTer
 const A = require('../../src/shared/autopilot');
 const topics = require('../../src/renderer/ui/components/terminal/topics');
 const { createTabForMcp } = require('../../src/renderer/features/mcpTabCreate');
-const { framedFor } = require('../../src/renderer/features/mcpTabSend');
+const { framedFor, sendForMcp } = require('../../src/renderer/features/mcpTabSend');
 const Reports = require('../../src/renderer/services/PilotReports');
 const Crew = require('../../src/renderer/services/AutopilotCrew');
 const { parseRelayed } = require('../../src/renderer/ui/components/chat/relayedReports');
@@ -115,6 +117,64 @@ describe('who leads whom (terminal/topics.js)', () => {
   });
 });
 
+describe('who hears the end of its work (topics.js reportsToLead, ledByAfterMessage)', () => {
+  const terminals = () => terminalsState.get().terminals;
+  const td = (id) => terminals().get(id);
+
+  test('its lead, unless the topic pilot gave it work since; nobody for a session nobody leads', () => {
+    expect(topics.reportsToLead(terminals(), 3)).toBe(2);
+    expect(topics.reportsToLead(terminals(), 4)).toBeNull();
+    seed([pilot(), design(), mockup({ ledBy: { ...DESIGN_LEAD, yielded: true } })]);
+    expect(topics.reportsToLead(terminals(), 3)).toBeNull();
+    // Still led: what its lead sends it is a pilot's.
+    expect(topics.leadOf(terminals(), 3)).toBe(2);
+    expect(topics.normalizeLedBy({ ...DESIGN_LEAD, yielded: 'yes' })).toEqual(DESIGN_LEAD);
+  });
+
+  test('the topic pilot giving it work takes the end of it; its lead writing again takes it back', () => {
+    expect(topics.ledByAfterMessage(td(1), td(3))).toEqual({ ...DESIGN_LEAD, yielded: true });
+    seed([pilot(), design(), mockup({ ledBy: { ...DESIGN_LEAD, yielded: true } })]);
+    expect(topics.ledByAfterMessage(td(2), td(3))).toEqual(DESIGN_LEAD);
+    expect(topics.ledByAfterMessage(td(1), td(3))).toBeUndefined();
+  });
+
+  test('the topic pilot answering the question it sent up gives it no work of its own', () => {
+    seed([pilot(), design(), mockup({ onHold: { kind: 'question', reason: 'Which first?', by: 't-1' } })]);
+    expect(topics.ledByAfterMessage(td(1), td(3))).toBeUndefined();
+    seed([pilot(), design(), mockup({ onHold: { kind: 'hold', reason: 'Wait', by: 't-1' } })]);
+    expect(topics.ledByAfterMessage(td(1), td(3))).toEqual({ ...DESIGN_LEAD, yielded: true });
+  });
+
+  test('anyone else writing changes nothing', () => {
+    expect(topics.ledByAfterMessage(td(4), td(3))).toBeUndefined();
+    expect(topics.ledByAfterMessage({ ...td(1), topic: review }, td(3))).toBeUndefined();
+    expect(topics.ledByAfterMessage(td(1), td(4))).toBeUndefined();
+    expect(topics.ledByAfterMessage(null, td(3))).toBeUndefined();
+    seed([pilot(), design(), mockup({ ledBy: { ...DESIGN_LEAD, yielded: true } }), ticket()]);
+    expect(topics.ledByAfterMessage(td(4), td(3))).toBeUndefined();
+  });
+
+  test('a tab_send from the topic pilot yields it, one from its lead takes it back (features/mcpTabSend.js)', () => {
+    const TerminalManager = {
+      pilotOf: (...a) => TM.pilotOf(...a),
+      sendToTab: TM.sendToTab,
+      getTabByTabId: (tabId) => {
+        const hit = [...terminals()].find(([, t]) => t.tabId === tabId);
+        return hit ? { id: hit[0], data: hit[1] } : null;
+      },
+    };
+    const crew = { refuseSend: () => null };
+    sendForMcp({ tabId: 't-3', content: 'Also check the flaky case', callerTabId: 't-1' }, { TerminalManager, crew });
+    expect(getTerminal(3).ledBy).toEqual({ ...DESIGN_LEAD, yielded: true });
+    sendForMcp({ tabId: 't-3', content: 'Then finish the mockups', callerTabId: 't-2' }, { TerminalManager, crew });
+    expect(getTerminal(3).ledBy).toEqual(DESIGN_LEAD);
+    // A send that did not go through changes nothing.
+    TM.sendToTab.mockImplementationOnce(() => ({ ok: false }));
+    sendForMcp({ tabId: 't-3', content: 'x', callerTabId: 't-1' }, { TerminalManager, crew });
+    expect(getTerminal(3).ledBy).toEqual(DESIGN_LEAD);
+  });
+});
+
 describe('the session a sub-pilot opens (features/mcpTabCreate.js)', () => {
   function deps() {
     const terminals = terminalsState.get().terminals;
@@ -125,6 +185,7 @@ describe('the session a sub-pilot opens (features/mcpTabCreate.js)', () => {
         const id = next++;
         const td = { tabId: `t-${id}`, project: _project, mode: options.mode, name: options.name || _project.name };
         if (options.topic) td.topic = topics.normalizeTopic(options.topic);
+        if (options.topic && options.ledBy) td.ledBy = topics.normalizeLedBy(options.ledBy);
         terminals.set(id, td);
         return id;
       }),
@@ -139,7 +200,8 @@ describe('the session a sub-pilot opens (features/mcpTabCreate.js)', () => {
     const res = await createTabForMcp({ projectId: 'p1', mode: 'chat', name: 'Mockups 2/2', prompt: 'Draw the empty states', callerTabId: 't-2' }, d.deps);
     expect(res).toMatchObject({ ok: true, topic: 'Checkout revamp' });
     expect(briefOf(d)).toMatchObject({ sender: 'pilot', from: 'Design pass', body: 'Draw the empty states' });
-    expect(d.update).toHaveBeenCalledWith(100, { ledBy: DESIGN_LEAD });
+    // Recorded as it joins the topic, so its tab is drawn with its lead named.
+    expect(d.TerminalManager.createTerminal.mock.calls.at(-1)[1].ledBy).toEqual(DESIGN_LEAD);
     expect(topics.leadOf(terminalsState.get().terminals, 100)).toBe(2);
   });
 
@@ -148,6 +210,7 @@ describe('the session a sub-pilot opens (features/mcpTabCreate.js)', () => {
     await createTabForMcp({ projectId: 'p1', mode: 'chat', prompt: 'Pick up ENG-102', callerTabId: 't-1' }, d.deps);
     expect(briefOf(d)).toMatchObject({ sender: 'pilot', from: 'Checkout plan' });
     expect(d.update).not.toHaveBeenCalled();
+    expect(d.TerminalManager.createTerminal.mock.calls.at(-1)[1]).not.toHaveProperty('ledBy');
   });
 
   test('in a topic without a pilot, a session it opens is a session like any other: no pilot brief, nothing recorded', async () => {
@@ -198,7 +261,12 @@ describe('what a sub-pilot sends later (features/mcpTabSend.js)', () => {
 });
 
 describe('reports (services/PilotReports.js)', () => {
-  test('a session reports to the sub-pilot that leads it, the others to the topic pilot', () => {
+  test('a session tells the sub-pilot that leads it when its work lands or waits on it, the topic pilot the rest', () => {
+    expect(Reports.answerFor('t-3', { kind: 'done' })).toEqual({ ticket: '', pilot: 'Design pass', ticketSession: false });
+    expect(Reports.answerFor('t-3', { kind: 'ready' })).toEqual({ ticket: '', pilot: 'Design pass', ticketSession: false });
+    expect(Reports.answerFor('t-3', { kind: 'question' })).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
+    expect(Reports.answerFor('t-3', { kind: 'report' })).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
+    // Without a kind (whether it owes a word): the one that hears its done.
     expect(Reports.answerFor('t-3')).toEqual({ ticket: '', pilot: 'Design pass', ticketSession: false });
     expect(Reports.answerFor('t-4')).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
     expect(Reports.answerFor('t-2')).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
@@ -218,14 +286,31 @@ describe('reports (services/PilotReports.js)', () => {
     expect(TM.sendToTab.mock.calls[0][0]).toBe('t-2');
     expect(parseRelayed(TM.sendToTab.mock.calls[0][1])[0]).toMatchObject({ kind: 'done', from: 'Mockups 1/2' });
     expect(getTerminal(3)).toMatchObject({ doneReportAt: expect.any(Number), owesPilotSince: null });
+    // Told as its sub-pilot: the topic's plan is not its to hold.
+    expect(TM.sendToTab.mock.calls[0][1]).toMatch(/against the brief you gave it/);
+    expect(TM.sendToTab.mock.calls[0][1]).not.toMatch(/topic's plan/);
   });
 
-  test('found work lands as a card on the lead, and a question holds the session on it', () => {
+  test('its ready goes to its lead too, told what it may do and what is its pilot\'s', () => {
+    Reports.deliver({ tabId: 't-3', report: { kind: 'ready', title: 'PR open, green' } });
+    expect(TM.sendToTab.mock.calls[0][0]).toBe('t-2');
+    expect(TM.sendToTab.mock.calls[0][1]).toMatch(/review or merge it if your own brief gives you that, else report it to your pilot/);
+  });
+
+  test('found work lands as a card on the topic pilot, and a question holds the session on it: never on its lead', () => {
     Reports.deliver({ tabId: 't-3', report: { kind: 'report', title: 'Contrast too low on the warn chip' } });
-    expect(getTerminal(2).pilotReports).toHaveLength(1);
-    expect(getTerminal(1).pilotReports).toBeUndefined();
+    expect(getTerminal(1).pilotReports).toHaveLength(1);
+    expect(getTerminal(2).pilotReports).toBeUndefined();
     Reports.deliver({ tabId: 't-3', report: { kind: 'question', title: 'Draw the share page first?' } });
-    expect(getTerminal(3).onHold).toMatchObject({ kind: 'question', by: 't-2', byName: 'Design pass' });
+    expect(getTerminal(3).onHold).toMatchObject({ kind: 'question', by: 't-1', byName: 'Checkout plan' });
+    expect(TM.sendToTab.mock.calls.map((c) => c[0])).not.toContain('t-2');
+  });
+
+  test('once the topic pilot gave it work, the end of that goes to the topic pilot', () => {
+    seed([pilot(), design(), mockup({ ledBy: { ...DESIGN_LEAD, yielded: true } })]);
+    Reports.deliver({ tabId: 't-3', report: { kind: 'done', title: 'Flaky case fixed' } });
+    expect(TM.sendToTab.mock.calls[0][0]).toBe('t-1');
+    expect(TM.sendToTab.mock.calls[0][1]).toMatch(/topic's plan/);
   });
 
   test('once its lead closed, the topic pilot hears from it', () => {
@@ -277,6 +362,14 @@ describe('the Autopilot (services/AutopilotCrew.js)', () => {
     expect(parseRelayed(TM.sendToTab.mock.calls[0][1])[0]).toMatchObject({ kind: 'stalled', from: 'Mockups 1/2' });
   });
 
+  test('a session the topic pilot gave work to is the topic pilot\'s stall to hear about', async () => {
+    seed([pilot(), design(), mockup({ owesPilotSince: NOW - 50 * MIN, restedAt: NOW - 40 * MIN, ledBy: { ...DESIGN_LEAD, yielded: true } })]);
+    store();
+    await Crew.evaluate(NOW);
+    const [p] = proposals().filter((x) => x.kind === A.STALL_KIND);
+    expect(p.plan.pilotId).toBe(1);
+  });
+
   test("the topic pilot's own stalls are told as before, under the same key", async () => {
     seed([pilot(), design(), mockup(), ticket({ owesPilotSince: NOW - 50 * MIN, restedAt: NOW - 40 * MIN })]);
     store();
@@ -325,6 +418,18 @@ describe('kept across a restart (services/TerminalSessionService.js)', () => {
     expect(saved[2].ledBy).toEqual({ tabId: 't-2', sessionId: 's2-next', name: 'Design pass' });
     expect(saved[1].pilotReports).toEqual([{ id: 'r1', kind: 'report', title: 'Contrast' }]);
     expect(saved[0]).not.toHaveProperty('ledBy');
+  });
+
+  test('whether the topic pilot took the end of its work over, with the lead or without it', () => {
+    seed([pilot(), design({ claudeSessionId: 's2-next' }), mockup({ ledBy: { ...DESIGN_LEAD, yielded: true } })]);
+    service.saveTerminalSessionsSync();
+    let saved = JSON.parse(nodeFs.writeFileSync.mock.calls[0][1]).projects.p1.tabs;
+    expect(saved[2].ledBy).toEqual({ tabId: 't-2', sessionId: 's2-next', name: 'Design pass', yielded: true });
+    nodeFs.writeFileSync.mockReset();
+    seed([pilot(), mockup({ ledBy: { ...DESIGN_LEAD, yielded: true } })]);
+    service.saveTerminalSessionsSync();
+    saved = JSON.parse(nodeFs.writeFileSync.mock.calls[0][1]).projects.p1.tabs;
+    expect(saved[1].ledBy).toEqual({ ...DESIGN_LEAD, yielded: true });
   });
 
   test('a lead that closed is kept as it was, for when its conversation comes back', () => {

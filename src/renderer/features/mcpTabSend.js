@@ -23,12 +23,17 @@
  * hook) until the next message reaches it (terminal/sessionHold.js). Only a
  * chat says so: a terminal tab cannot tell the user's typing apart, so
  * nothing would ever lift it.
+ *
+ * A send from the topic's pilot to a session another session leads hands the
+ * end of that session's work to the topic's pilot, until its lead writes to it
+ * again (terminal/topics.js ledByAfterMessage): read before the message lifts
+ * a question's hold, which the pilot only answers.
  */
 
 'use strict';
 
 const { formatMessage } = require('../ui/components/chat/relayedReports');
-const { leads } = require('../ui/components/terminal/topics');
+const { leads, ledByAfterMessage } = require('../ui/components/terminal/topics');
 
 /**
  * Whether the tab `from` pilots the tab `to`: it pilots the topic `to` is in,
@@ -103,7 +108,13 @@ function sendForMcp(data, { TerminalManager, crew }) {
   const text = framedFor(data.content, found, data.callerTabId, TerminalManager);
   const reason = typeof data.hold === 'string' ? data.hold.trim() : '';
   const hold = reason && found?.data?.mode === 'chat' ? holdFrom(reason, data.callerTabId, TerminalManager) : null;
+  const from = data.callerTabId ? TerminalManager.getTabByTabId(data.callerTabId) : null;
+  const ledBy = found ? ledByAfterMessage(from?.data, found.data) : undefined;
   const res = TerminalManager.sendToTab(data.tabId, text, { background: true, ...(hold ? { hold } : {}) });
+  if (res?.ok && ledBy !== undefined) {
+    require('../state/terminals.state').updateTerminal(found.id, { ledBy });
+    try { require('../services/TerminalSessionService').saveTerminalSessions(); } catch (e) { /* saved with the next change */ }
+  }
   return hold && res?.ok ? { ...res, held: true } : res;
 }
 
