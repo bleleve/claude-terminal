@@ -16,14 +16,16 @@ const SAVE_DEBOUNCE_MS = 2000;
 /**
  * A tab's lead as it stands now: read off the live lead, so its conversation
  * id is the current one (a compaction hand-off or an account switch gives it
- * a new one), else as stored.
+ * a new one), else as stored. Whether the topic's pilot took the end of its
+ * work over (`yielded`) is the tab's, kept either way.
  */
 function ledByNow(td, terminals) {
   const topics = require('../ui/components/terminal/topics');
+  const stored = topics.normalizeLedBy(td.ledBy);
   for (const other of terminals.values()) {
-    if (topics.leads(other, td)) return topics.ledByOf(other);
+    if (topics.leads(other, td)) return { ...topics.ledByOf(other), ...(stored?.yielded ? { yielded: true } : {}) };
   }
-  return topics.normalizeLedBy(td.ledBy);
+  return stored;
 }
 
 // When true, saveTerminalSessionsImmediate preserves existing explorer state from disk

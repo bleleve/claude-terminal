@@ -1444,6 +1444,17 @@ body.has-topic-bar:not(.ct-layout-focus) .terminals-tabs-row.no-topic-open {
   display: none;
 }
 
+/* A session a sub-pilot leads (TerminalManager._markLed): an arrow in the
+   topic's colour before its name, its lead in the tooltip. */
+.tab-led-mark {
+  flex-shrink: 0;
+  margin-right: -2px;
+  font-size: var(--font-xs);
+  line-height: 1;
+  color: var(--topic-color, var(--text-muted));
+  cursor: default;
+}
+
 /* A topic's pilot leads its group, first in the bar: its name in bold, then
    a thin line in the topic's colour between it and the sessions it runs. */
 .terminal-tab.topic-pilot {

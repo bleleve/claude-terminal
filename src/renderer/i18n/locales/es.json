@@ -3516,6 +3516,7 @@
     "closeWorking": "Aún trabajando: {count}.",
     "closeConfirm": "Cerrar todo",
     "pilot": "Sesión piloto: planifica el tema y entrega cada ticket a una sesión propia",
+    "ledBy": "Dirigida por {name}, la sesión que la abrió: sabe cuándo su trabajo termina o la espera",
     "pilotOption": "Este tema tiene una sesión piloto",
     "pilotOptionHint": "Esta sesión planifica el tema y recibe lo que informan sus demás sesiones. Toma el nombre del tema, sigue siendo un chat y se cierra después de ellas.",
     "pilotStaysOpenTitle": "«{name}» sigue abierta",

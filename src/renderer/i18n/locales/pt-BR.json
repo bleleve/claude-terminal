@@ -3519,6 +3519,7 @@
     "closeWorking": "Ainda trabalhando: {count}.",
     "closeConfirm": "Fechar tudo",
     "pilot": "Sessão piloto: planeja o tópico e entrega cada ticket a uma sessão própria",
+    "ledBy": "Conduzida por {name}, a sessão que a abriu: ela sabe quando o trabalho desta sessão termina ou espera por ela",
     "pilotOption": "Este tópico tem uma sessão piloto",
     "pilotOptionHint": "Esta sessão planeja o tópico e recebe o que as outras sessões relatam. Ela recebe o nome do tópico, continua sendo um chat e fecha depois delas.",
     "pilotStaysOpenTitle": "“{name}” continua aberta",

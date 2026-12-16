@@ -803,19 +803,20 @@ const pilotOfTopic = (tabs) => tabs.find(([, td]) => td.topicRole === 'pilot') |
 
 /**
  * Who each session of a topic owes its word to, grouped: the topic's pilot
- * for the sessions it leads, and each sub-pilot (terminal/topics.js leadOf)
- * for those it opened and briefed. The pilot's group comes first and keeps
+ * for the sessions it leads, and each sub-pilot (terminal/topics.js
+ * reportsToLead) for those it opened and briefed, unless the topic's pilot
+ * gave one work of its own since. The pilot's group comes first and keeps
  * its key as it was, so a stall already told before sub-pilots existed is
  * not told again.
  * @returns {Array<{ lead: [any, Object], sub: boolean, tabs: Array<[any, Object]> }>}
  */
 function leadGroups(tabs, terminals) {
-  const { leadOf } = require('../ui/components/terminal/topics');
+  const { reportsToLead } = require('../ui/components/terminal/topics');
   const pilot = pilotOfTopic(tabs);
   const groups = new Map();
   if (pilot) groups.set(String(pilot[0]), { lead: pilot, sub: false, tabs: [pilot] });
   for (const entry of tabs) {
-    const leadId = leadOf(terminals, entry[0]);
+    const leadId = reportsToLead(terminals, entry[0]);
     if (leadId == null) {
       if (pilot && entry !== pilot) groups.get(String(pilot[0])).tabs.push(entry);
       continue;
@@ -1169,7 +1170,7 @@ async function evaluate(now = Date.now()) {
   await evaluateStalls(store, terminals, standing, now);
 
   const activeId = terminalsState().get().activeTerminal;
-  const { listTopics, isClaudeSession, ledChildren, leadOf } = require('../ui/components/terminal/topics');
+  const { listTopics, isClaudeSession, ledChildren, reportsToLead } = require('../ui/components/terminal/topics');
   for (const topic of listTopics(terminals)) {
     // A plain terminal in a topic is the topic's tool, not a session whose
     // work ends: it neither waits to be closed nor keeps the pilot open.
@@ -1218,9 +1219,10 @@ async function evaluate(now = Date.now()) {
         if (agent.mode === 'auto') {
           // An unread result is read once nothing else holds the closing, so
           // the pilot hears of it when the session is about to go.
-          // Its pilot is the session that leads it (a sub-pilot), else the topic's.
+          // Its pilot is the session that leads it (a sub-pilot), else the
+          // topic's: the one its done would go to (topics.js reportsToLead).
           const pilotOf = (id) => {
-            const lead = leadOf(terminals, id);
+            const lead = reportsToLead(terminals, id);
             return lead != null && terminals.get(lead) ? [lead, terminals.get(lead)] : pilot;
           };
           const unread = ticketOpen || untracked ? 0 : finished.filter((f) => unreadHolds(store, topic, f, pilotOf(f[0]), now)).length;

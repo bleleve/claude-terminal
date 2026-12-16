@@ -1340,12 +1340,13 @@ class ChatService {
    *   out, was aborted, or another surface already answered it.
    */
   /**
-   * Ask the renderer whether a tab is a ticket session with a pilot, and
-   * whose. Answered by `resolveChildQuery`; a renderer that does not answer
+   * Ask the renderer whether a tab is a session with a pilot, and which one
+   * hears its report of `kind` (its sub-pilot or its topic's). Answered by
+   * `resolveChildQuery`; a renderer that does not answer
    * in time is a "no", so a hook never holds a session up.
    * @returns {Promise<{ ticket: string, pilot: string }|null>}
    */
-  _askChild(tabId, { timeoutMs = 3000, topic = null } = {}) {
+  _askChild(tabId, { timeoutMs = 3000, topic = null, kind = null } = {}) {
     if (!this.mainWindow || this.mainWindow.isDestroyed?.()) return Promise.resolve(null);
     const requestId = `child-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     return new Promise((resolve) => {
@@ -1367,7 +1368,7 @@ class ChatService {
           }
           : null);
       });
-      this._send('chat-pilot-child-query', { requestId, tabId, ...(topic ? { topic } : {}) });
+      this._send('chat-pilot-child-query', { requestId, tabId, ...(topic ? { topic } : {}), ...(kind ? { kind } : {}) });
     });
   }
 
