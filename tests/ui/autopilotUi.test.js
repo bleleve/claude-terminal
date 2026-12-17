@@ -86,18 +86,46 @@ describe('the pack on the dashboard', () => {
     expect(nav.querySelector('.autopilot-edit').textContent).toBe('Instructions');
   });
 
-  test('the card wraps between kinds, keeps its links on a line of their own, and gives the suggestion the whole card', () => {
+  test('every card has the same four zones, whatever it holds, and the suggestion stays out of them', () => {
     const host = document.getElementById('host');
     const s = store();
     s.stats['p1:navigator'] = { proposed: 5, acceptedUnchanged: 5, changed: 0, rejected: 0, streak: 5 };
     host.innerHTML = Strip.stripHtml(s, 'p1', {});
+    const zones = (card) => [...card.children].map((c) => c.className.split(' ')[0]);
+    for (const card of host.querySelectorAll('.autopilot-agent')) {
+      expect(zones(card)).toEqual(['autopilot-avatar', 'autopilot-agent-name', 'autopilot-agent-controls', 'autopilot-agent-meta', 'autopilot-agent-measure', 'autopilot-agent-foot']);
+    }
     const nav = host.querySelector('.autopilot-agent[data-agent-id="navigator"]');
-    // One span a kind: a long list wraps between kinds, never runs out of the card.
+    // One span a kind on a single line; the whole list in its title for when it is cut.
     expect([...nav.querySelectorAll('.autopilot-agent-kind')].map((k) => k.textContent)).toEqual(['Questions', 'Plans', 'Reports', 'Stalled sessions']);
-    const links = nav.querySelector('.autopilot-agent-links');
+    expect(nav.querySelector('.autopilot-agent-kinds').title).toBe('Questions · Plans · Reports · Stalled sessions');
+    const links = nav.querySelector('.autopilot-agent-foot .autopilot-agent-links');
     expect([...links.children].map((b) => b.className)).toEqual(['autopilot-rules', 'autopilot-edit']);
-    expect(nav.querySelector('.autopilot-agent-meta .autopilot-rules')).toBeNull();
-    expect(nav.querySelector('.autopilot-nudge').parentElement).toBe(nav);
+    // The suggestion is a line under the head, naming the agent, not a block inside its card.
+    expect(nav.querySelector('.autopilot-nudge')).toBeNull();
+    const nudge = host.querySelector('.autopilot-nudges > .autopilot-nudge');
+    expect(nudge.dataset.agentId).toBe('navigator');
+    expect(nudge.querySelector('strong').textContent).toBe('Navigator');
+  });
+
+  test('the measure: the share taken as proposed in ASK, its meter kept in place and hidden otherwise', () => {
+    const host = document.getElementById('host');
+    const s = store();
+    host.innerHTML = Strip.stripHtml(s, 'p1', {});
+    const nav = host.querySelector('.autopilot-agent[data-agent-id="navigator"]');
+    // Formatted for the app's language ("75 %" in French), so compared without its spaces.
+    expect(nav.querySelector('.autopilot-agent-rate').textContent.replace(/\s/g, '')).toBe('75%');
+    expect(nav.querySelector('.autopilot-meter').classList.contains('empty')).toBe(false);
+    expect(nav.querySelector('.autopilot-meter > span').style.width).toBe('75%');
+    // Nothing proposed yet: no rate, the meter's place kept.
+    const crew = host.querySelector('.autopilot-agent[data-agent-id="ground-crew"]');
+    expect(crew.querySelector('.autopilot-agent-rate')).toBeNull();
+    expect(crew.querySelector('.autopilot-meter').classList.contains('empty')).toBe(true);
+    // In AUTO it answers rather than proposes: no rate either.
+    s.defaults.agents[0].mode = 'auto';
+    host.innerHTML = Strip.stripHtml(s, 'p1', {});
+    expect(host.querySelector('.autopilot-agent[data-agent-id="navigator"] .autopilot-agent-rate')).toBeNull();
+    expect(host.querySelector('.autopilot-agent[data-agent-id="navigator"] .autopilot-meter').classList.contains('empty')).toBe(true);
   });
 
   test('either button opens Capacités > Agents on that agent', () => {
@@ -410,6 +438,7 @@ describe('stage B: AUTO, the trust ladder, rules, the day', () => {
     Strip.mount(host, { projectId: 'p1' });
     const nudge = host.querySelector('.autopilot-nudge');
     expect(nudge.textContent).toContain('5 in a row taken as proposed. Let it answer alone here?');
+    expect(nudge.closest('.autopilot-agent')).toBeNull();
     nudge.querySelector('.autopilot-go-auto').click();
     expect(api.setMode).toHaveBeenCalledWith({ projectId: 'p1', agentId: 'navigator', mode: 'auto' });
     nudge.querySelector('.autopilot-not-now').click();

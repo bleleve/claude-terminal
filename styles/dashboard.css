@@ -4299,45 +4299,44 @@
 
 .autopilot-agents {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 10px;
 }
 
 /*
- * The companion beside what the agent is, then the rows the whole card wide
- * (the AUTO suggestion, the Mechanic's relay). Held at the top: the cards of
- * a row share its height, and a short one keeps its free space at the bottom
- * rather than floating its content in the middle.
+ * One skeleton for every card, whatever it holds: who it is (companion, name,
+ * mode and switch), what it answers, its measure, and its links pinned to the
+ * bottom. Each zone is one line that ends in an ellipsis rather than wrapping,
+ * and the meter keeps its place when empty, so cards side by side line up and
+ * none changes height when its state does. What would grow a card (the AUTO
+ * suggestion) lives under the head instead.
  */
 .autopilot-agent {
   position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  align-content: flex-start;
-  gap: 8px 10px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-areas:
+    "avatar name controls"
+    "avatar meta meta"
+    "measure measure measure"
+    "foot foot foot";
+  column-gap: 10px;
   padding: 10px 12px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
   border-radius: var(--radius);
 }
 
-.autopilot-agent.off .autopilot-agent-body {
+.autopilot-agent.off > :not(.autopilot-avatar) {
   opacity: 0.6;
-}
-
-.autopilot-agent-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1 1 0;
-  min-width: 0;
 }
 
 /* The agent's companion and the proposals waiting for the user. */
 .autopilot-avatar {
+  grid-area: avatar;
+  align-self: center;
   position: relative;
-  flex-shrink: 0;
   line-height: 0;
 }
 
@@ -4401,13 +4400,10 @@
   }
 }
 
-.autopilot-agent-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .autopilot-agent-name {
+  grid-area: name;
+  align-self: end;
+  min-width: 0;
   font-size: var(--font-sm);
   font-weight: 600;
   color: var(--text-primary);
@@ -4416,36 +4412,92 @@
   text-overflow: ellipsis;
 }
 
-.autopilot-agent-meta {
+/* The mode chip and the switch, on the name's line. */
+.autopilot-agent-controls {
+  grid-area: controls;
+  align-self: end;
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-2xs);
+}
+
+/* What it answers: one line, the full list in the title. */
+.autopilot-agent-meta {
+  grid-area: meta;
+  align-self: start;
+  display: flex;
   align-items: baseline;
-  gap: 2px 6px;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 2px;
   font-size: var(--font-2xs);
   color: var(--text-muted);
-}
-
-/* Wrap between the pieces, never inside one. */
-.autopilot-agent-meta > * {
   white-space: nowrap;
 }
 
-/*
- * The kinds beside the chip, wrapping under themselves: between two kinds,
- * never inside one. Below the chip only when too little is left beside it.
- */
 .autopilot-agent-meta > .autopilot-agent-kinds {
-  flex: 1 1 8em;
+  flex: 1 1 0;
   min-width: 0;
-  white-space: normal;
-}
-
-.autopilot-agent-kind {
-  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .autopilot-agent-kind:not(:last-child)::after {
   content: ' ·';
+}
+
+/* Its measure: one line, then the share taken as proposed (kept in place, hidden, when there is none). */
+.autopilot-agent-measure {
+  grid-area: measure;
+  min-width: 0;
+  padding: 10px 0;
+}
+
+.autopilot-agent-measure-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.autopilot-agent-rate {
+  flex-shrink: 0;
+  font-size: var(--font-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.autopilot-meter {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--bg-active);
+  overflow: hidden;
+}
+
+.autopilot-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.autopilot-meter.empty {
+  visibility: hidden;
+}
+
+/* Where it is taught and edited, and the Mechanic's relay, pinned to the bottom. */
+.autopilot-agent-foot {
+  grid-area: foot;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 25px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+  font-size: var(--font-2xs);
 }
 
 .autopilot-mode {
@@ -4488,10 +4540,6 @@
   cursor: pointer;
 }
 
-.autopilot-agent.off .autopilot-remote {
-  opacity: 0.6;
-}
-
 .autopilot-remote-label {
   overflow: hidden;
   white-space: nowrap;
@@ -4513,7 +4561,18 @@
   transform: translateX(10px);
 }
 
+/* In the card's foot: at its right end, the label before its switch. */
+.autopilot-agent-foot .autopilot-remote {
+  flex: 0 1 auto;
+  flex-direction: row-reverse;
+  margin-left: auto;
+  padding-top: 0;
+  border-top: none;
+  font-size: var(--font-2xs);
+}
+
 .autopilot-auto-in {
+  flex-shrink: 0;
   font-weight: 600;
   color: var(--accent);
 }
@@ -4549,32 +4608,48 @@
 /* Its rules, and where it is edited (or explained). */
 .autopilot-agent-links {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  font-size: var(--font-2xs);
+  gap: 12px;
+  flex-shrink: 0;
 }
 
 .autopilot-agent-links > * {
   white-space: nowrap;
 }
 
-/* The trust ladder: AUTO suggested, never switched on by itself. The card wide, so its buttons hold on one line. */
+/*
+ * The trust ladder: AUTO suggested, never switched on by itself. One line per
+ * agent under the head, naming it, rather than inside its card, where it made
+ * that card (and its whole row) twice as tall.
+ */
+.autopilot-nudges {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
 .autopilot-nudge {
   display: flex;
-  flex: 0 0 100%;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 6px 8px 6px 12px;
   border-radius: var(--radius-sm);
   background: var(--accent-dim);
   font-size: var(--font-xs);
   color: var(--text-primary);
 }
 
-.autopilot-nudge > span {
-  flex-basis: 100%;
+.autopilot-nudge-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.autopilot-nudge > .autopilot-btn {
+  flex-shrink: 0;
 }
 
 .autopilot-today {
@@ -4776,23 +4851,34 @@
 .autopilot-agent-stats {
   font-size: var(--font-xs);
   color: var(--text-secondary);
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
+/* Last in the foot, its place kept while hidden so nothing moves on hover. */
 .autopilot-remove {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  display: none;
-  padding: 0 4px;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 2px;
   background: none;
   border: none;
   color: var(--text-muted);
   font-size: var(--font-md);
+  line-height: 1;
+  visibility: hidden;
   cursor: pointer;
 }
 
-.autopilot-agent:hover .autopilot-remove {
-  display: block;
+.autopilot-remote + .autopilot-remove {
+  margin-left: 0;
+}
+
+.autopilot-agent:hover .autopilot-remove,
+.autopilot-remove:focus-visible {
+  visibility: visible;
 }
 
 .autopilot-remove:hover {
@@ -4850,7 +4936,7 @@
 }
 
 .autopilot-add {
-  min-height: 74px;
+  min-height: 120px;
   background: none;
   border: 1px dashed var(--border-color);
   border-radius: var(--radius);
