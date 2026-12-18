@@ -3361,6 +3361,7 @@
 
 .dash-metric-delta.tone-success { color: var(--success); }
 .dash-metric-delta.tone-danger { color: var(--danger); }
+.dash-metric-delta.tone-muted { color: var(--text-muted); }
 
 .dash-metric.tone-danger .dash-metric-icon {
   background: color-mix(in srgb, var(--danger) 16%, transparent);

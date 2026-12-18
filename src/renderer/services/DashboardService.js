@@ -2960,11 +2960,6 @@ function buildOverviewCardHtml(project, dataMap, timesMap) {
 
 const TONE_ORDER = { danger: 0, warning: 1, purple: 2, info: 3, muted: 4 };
 
-/** The week across every project: what it cost, what it took, what waits. */
-/**
- * How long Claude sessions waited on the user this week (dashboard/waitLog),
- * against the same span of last week. Less is better, so a fall is green.
- */
 /**
  * The Cockpit: what is going on now. The Autopilot pack (a project's, or the
  * default one with End shift), the sessions in columns by who has the move,
@@ -3005,15 +3000,23 @@ function handledMetric() {
   return { key: 'handled', icon: 'activity', value: String(count), label: t('dashboard.views.handledToday') };
 }
 
+/**
+ * How long Claude sessions waited on the user this week (dashboard/waitLog),
+ * against the same days of last week. Less is better, so a fall is green.
+ * Above the board on the Cockpit: the board says who has the move now, this
+ * says how long sessions waited for it over the week.
+ */
 function waitedMetric() {
   const w = require('./dashboard/waitLog').summary();
   const delta = w.change === null ? null : {
     text: t('dashboard.brief.metrics.vsLastWeek', { change: `${w.change > 0 ? '+' : ''}${w.change}%` }),
-    tone: w.change > 0 ? 'danger' : 'success',
+    title: t('dashboard.brief.metrics.vsLastWeekTitle'),
+    // No change is neither a gain nor a loss: muted, like the figure itself.
+    tone: w.change > 0 ? 'danger' : w.change < 0 ? 'success' : 'muted',
   };
   return {
     key: 'waited',
-    icon: 'activity',
+    icon: 'wait',
     value: formatDuration(w.ms),
     label: t('dashboard.brief.metrics.waitedWeek'),
     title: t('dashboard.brief.metrics.waitedTitle', { count: w.count, longest: formatDuration(w.longestMs) }),

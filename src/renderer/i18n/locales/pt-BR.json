@@ -620,8 +620,9 @@
         "costWeek": "Custo nesta semana",
         "timeWeek": "Tempo nesta semana",
         "waitedWeek": "Agentes esperando por você",
-        "waitedTitle": "Tempo que as sessões do Claude passaram bloqueadas esperando por você nesta semana, em um plano, uma pergunta ou uma permissão: {count} esperas, a mais longa {longest}",
-        "vsLastWeek": "{change} em relação aos mesmos dias da semana passada",
+        "waitedTitle": "Tempo que as sessões do Claude passaram bloqueadas esperando por você nesta semana, cada sessão contada à parte: um plano, uma pergunta, uma permissão, algo que só você pode fazer. Esperas: {count}, a mais longa {longest}",
+        "vsLastWeek": "{change} vs. semana passada",
+        "vsLastWeekTitle": "Em relação aos mesmos dias da semana passada, de segunda a hoje",
         "commitsWeek": "Commits nesta semana"
       },
       "ci": {

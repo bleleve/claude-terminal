@@ -620,8 +620,9 @@
         "costWeek": "Cost this week",
         "timeWeek": "Time this week",
         "waitedWeek": "Agents waited on you",
-        "waitedTitle": "Time Claude sessions spent blocked on you this week, on a plan, a question or a permission: {count} waits, the longest {longest}",
-        "vsLastWeek": "{change} vs the same days last week",
+        "waitedTitle": "Time Claude sessions spent blocked on you this week, each session counted on its own: a plan, a question, a permission, something only you can do. Waits: {count}, the longest {longest}",
+        "vsLastWeek": "{change} vs last week",
+        "vsLastWeekTitle": "Against the same days of last week, Monday to today",
         "commitsWeek": "Commits this week"
       },
       "ci": {
