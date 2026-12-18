@@ -5083,7 +5083,12 @@
       "forThisSession": "For this session",
       "nothingYet": "Nothing yet for this session: an agent writes here what it looks at, proposes or does.",
       "didAlone": "{agent} did this alone: {what}",
-      "didOnConfirm": "{agent} did this on your Confirm: {what}"
+      "didOnConfirm": "{agent} did this on your Confirm: {what}",
+      "child": {
+        "proposed": "{agent} suggests a fix in “{session}”: #{number}, {state}",
+        "notified": "{agent} notified you about “{session}”: #{number}, {state}",
+        "sent": "{agent} sent “{session}” back to work: #{number}, {state}"
+      }
     },
     "journal": {
       "title": "Agents’ journal",
@@ -5152,7 +5157,13 @@
       "sent": "{agent} sent “{session}” back to work",
       "notifyTitle": "#{number} needs a fix: {verdict}",
       "remoteSwitch": "Nudge remote sessions",
-      "remoteSwitchTitle": "On: a pull request only a remote session can fix goes to that session, through the tab that drives it (proposed in ASK, sent in AUTO). Off: you are only notified, and no session is nudged."
+      "remoteSwitchTitle": "On: a pull request only a remote session can fix goes to that session, through the tab that drives it (proposed in ASK, sent in AUTO). Off: you are only notified, and no session is nudged.",
+      "state": {
+        "conflicts": "conflicts with {base}",
+        "ciFailed": "check “{check}” failing",
+        "changesRequested": "changes requested",
+        "behind": "behind {base}"
+      }
     },
     "autoInOne": "AUTO on {project}",
     "autoInMany": "AUTO on {count} projects",

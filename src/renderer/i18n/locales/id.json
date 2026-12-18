@@ -5083,7 +5083,12 @@
       "forThisSession": "Untuk sesi ini",
       "nothingYet": "Belum ada untuk sesi ini: agen mencatat di sini apa yang dilihat, diusulkan, atau dikerjakan.",
       "didAlone": "{agent} mengerjakannya sendiri: {what}",
-      "didOnConfirm": "{agent} mengerjakannya atas persetujuan Anda: {what}"
+      "didOnConfirm": "{agent} mengerjakannya atas persetujuan Anda: {what}",
+      "child": {
+        "proposed": "{agent} mengusulkan perbaikan di “{session}”: #{number}, {state}",
+        "notified": "{agent} memberi tahu Anda tentang “{session}”: #{number}, {state}",
+        "sent": "{agent} meminta “{session}” bekerja lagi: #{number}, {state}"
+      }
     },
     "journal": {
       "title": "Jurnal agen",
@@ -5152,7 +5157,13 @@
       "sent": "{agent} meminta “{session}” bekerja lagi",
       "notifyTitle": "#{number} perlu diperbaiki: {verdict}",
       "remoteSwitch": "Ingatkan sesi jarak jauh",
-      "remoteSwitchTitle": "Aktif: pull request yang hanya bisa diperbaiki oleh sesi jarak jauh diserahkan ke sesi itu, lewat tab yang mengendalikannya (diusulkan dalam ASK, dikirim dalam AUTO). Nonaktif: Anda hanya diberi tahu, dan tidak ada sesi yang diingatkan."
+      "remoteSwitchTitle": "Aktif: pull request yang hanya bisa diperbaiki oleh sesi jarak jauh diserahkan ke sesi itu, lewat tab yang mengendalikannya (diusulkan dalam ASK, dikirim dalam AUTO). Nonaktif: Anda hanya diberi tahu, dan tidak ada sesi yang diingatkan.",
+      "state": {
+        "conflicts": "konflik dengan {base}",
+        "ciFailed": "check “{check}” gagal",
+        "changesRequested": "perubahan diminta",
+        "behind": "tertinggal dari {base}"
+      }
     },
     "autoInOne": "AUTO di {project}",
     "autoInMany": "AUTO di {count} proyek",

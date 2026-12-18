@@ -5083,7 +5083,12 @@
       "forThisSession": "Para esta sessão",
       "nothingYet": "Nada para esta sessão por enquanto: um agente anota aqui o que olha, propõe ou faz.",
       "didAlone": "{agent} fez isso sozinho: {what}",
-      "didOnConfirm": "{agent} fez isso com a sua confirmação: {what}"
+      "didOnConfirm": "{agent} fez isso com a sua confirmação: {what}",
+      "child": {
+        "proposed": "{agent} sugere uma correção em “{session}”: #{number}, {state}",
+        "notified": "{agent} te avisou sobre “{session}”: #{number}, {state}",
+        "sent": "{agent} pôs “{session}” de volta ao trabalho: #{number}, {state}"
+      }
     },
     "journal": {
       "title": "Diário dos agentes",
@@ -5152,7 +5157,13 @@
       "sent": "{agent} pôs “{session}” de volta ao trabalho",
       "notifyTitle": "#{number} precisa de correção: {verdict}",
       "remoteSwitch": "Acionar sessões remotas",
-      "remoteSwitchTitle": "Ligado: um pull request que só uma sessão remota pode corrigir é entregue a essa sessão, pela aba que a conduz (proposto em ASK, enviado em AUTO). Desligado: você só é avisado, e nenhuma sessão é acionada."
+      "remoteSwitchTitle": "Ligado: um pull request que só uma sessão remota pode corrigir é entregue a essa sessão, pela aba que a conduz (proposto em ASK, enviado em AUTO). Desligado: você só é avisado, e nenhuma sessão é acionada.",
+      "state": {
+        "conflicts": "conflitos com {base}",
+        "ciFailed": "check “{check}” falhando",
+        "changesRequested": "alterações solicitadas",
+        "behind": "atrás de {base}"
+      }
     },
     "autoInOne": "AUTO em {project}",
     "autoInMany": "AUTO em {count} projetos",

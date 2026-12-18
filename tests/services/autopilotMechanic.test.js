@@ -435,3 +435,72 @@ describe('the Mechanic with its relay to remote sessions off', () => {
     expect(Crew.proposalForPr('https://github.com/o/r/pull/265')).toMatchObject({ status: 'ready' });
   });
 });
+
+describe('the Mechanic and the tab a ticket was started from', () => {
+  // A pilot created ENG-142 and handed it to a session started from it; each
+  // reads its tickets from the tracker on its own, so one may show the pull
+  // request a pass before the other (2026-12-18: the pilot was told first).
+  const viaTicket = (p, via) => ({
+    isRepo: true, mode: 'session', workspaces: [],
+    createdPrs: [{ url: p.url, number: p.number, repo: p.repo, authenticated: true, viaTicket: via, pullRequest: { ...p, viaTicket: via } }],
+  });
+  const CREATED = { key: 'ENG-142', source: 'tool' };
+  const STARTED = { key: 'ENG-142', source: 'start' };
+  const pilot = (id, extra = {}) => tab(id, { topicRole: 'pilot', topic: { id: 'tp1', name: 'Topic' }, ...extra });
+  const child = (id, extra = {}) => tab(id, { topic: { id: 'tp1', name: 'Topic' }, ticketRef: 'linear:ENG-142', ...extra });
+  let notify;
+  beforeEach(() => {
+    notify = jest.fn(() => true);
+    Crew.start({ notify });
+    Crew.stop();
+  });
+
+  test('its overview not read yet: nobody answers, the pilot holding the ticket included; then that tab does', async () => {
+    const red240 = pr(240, { checks: red(), mergeableState: 'unstable' });
+    overviews.s1 = viaTicket(red240, CREATED);
+    setup({ tabs: [pilot(1), child(2)] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red240.url)).toBeNull();
+    overviews.s2 = viaTicket(red240, STARTED);
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red240.url).plan.tabId).toBe(2);
+  });
+
+  test('relay off: the notification is the tab\'s, never the pilot\'s that read the tracker first', async () => {
+    const red241 = pr(241, { checks: red(), mergeableState: 'unstable' });
+    overviews.s1 = viaTicket(red241, CREATED);
+    setup({ remoteFixes: false, tabs: [pilot(1), child(2)] });
+    await Crew.evaluate();
+    expect(notify).not.toHaveBeenCalled();
+    overviews.s2 = viaTicket(red241, STARTED);
+    await Crew.evaluate();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith('info', expect.stringContaining('#241'), expect.any(String), 2);
+  });
+
+  test('a closer hold still wins: the tab that opened it answers, not the one started from the ticket', async () => {
+    const red242 = pr(242, { checks: red(), mergeableState: 'unstable' });
+    overviews.s1 = session(red242);
+    setup({ tabs: [tab(1), child(2)] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red242.url).plan.tabId).toBe(1);
+  });
+
+  test('the tab started from it is no chat the Mechanic watches: the others answer as before', async () => {
+    const red243 = pr(243, { checks: red(), mergeableState: 'unstable' });
+    overviews.s1 = viaTicket(red243, CREATED);
+    setup({ tabs: [pilot(1), child(2, { mode: 'terminal' })] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red243.url).plan.tabId).toBe(1);
+  });
+
+  test('no tab started from it: a ticket only read comes last, after the pilot that created it', async () => {
+    const red244 = pr(244, { checks: red(), mergeableState: 'unstable' });
+    // Tab 1 pilots another topic and only read ENG-142; tab 2 pilots the topic that created it.
+    overviews.s1 = viaTicket(red244, { ...CREATED, read: true });
+    overviews.s2 = viaTicket(red244, CREATED);
+    setup({ tabs: [pilot(1, { topic: { id: 'tp0', name: 'Other' } }), pilot(2)] });
+    await Crew.evaluate();
+    expect(Crew.proposalForPr(red244.url).plan.tabId).toBe(2);
+  });
+});

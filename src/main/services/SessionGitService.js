@@ -456,6 +456,9 @@ const LINKED_TTL_MS = 5 * 60 * 1000;
 const MAX_LINKED_PRS = 8;
 const MAX_LINKED_CACHE = 500;
 
+/** A link the session made by reading the ticket alone: IssueDetectionService's evidence reads "<tool> (read)". */
+const onlyRead = (l) => l.source === 'tool' && /\(read\)$/.test(String(l.evidence || ''));
+
 /**
  * The open pull requests attached to a session's linked tickets: what a
  * session that hands its tickets' work to others (another machine, a cloud
@@ -466,6 +469,10 @@ const MAX_LINKED_CACHE = 500;
  * those it lets through. The tracker is asked at most every LINKED_TTL_MS
  * per session, failures included, since the board reads every session once
  * a minute.
+ *
+ * A ticket the session only read (a suggestion from a `get_issue` the user
+ * accepted) carries `read` on its `viaTicket`: a pilot reads the tickets of
+ * other topics too, and the Mechanic ranks such a link last.
  *
  * @param {{ links: { get: Function }, trackers: { pullRequests: Function }, clock?: () => number }} deps
  */
@@ -482,7 +489,7 @@ function createLinkedTicketPrs({ links, trackers, clock = Date.now }) {
       if (!key) return;
       if (!byConnection.has(l.connectionId)) byConnection.set(l.connectionId, new Map());
       const keys = byConnection.get(l.connectionId);
-      if (!keys.has(key.toLowerCase())) keys.set(key.toLowerCase(), { key, source: l.source || null, order });
+      if (!keys.has(key.toLowerCase())) keys.set(key.toLowerCase(), { key, source: l.source || null, order, read: onlyRead(l) });
     });
     const found = [];
     for (const [connectionId, keys] of byConnection) {
@@ -497,7 +504,8 @@ function createLinkedTicketPrs({ links, trackers, clock = Date.now }) {
         if (!link) continue;
         for (const pr of ticket.pullRequests || []) {
           if (pr.state === 'merged' || pr.state === 'closed') continue;
-          found.push({ order: link.order, pr: { host: pr.host, owner: pr.owner, repo: pr.repo, number: pr.number, url: pr.url, viaTicket: { key: ticket.key, source: link.source } } });
+          const viaTicket = { key: ticket.key, source: link.source, ...(link.read && { read: true }) };
+          found.push({ order: link.order, pr: { host: pr.host, owner: pr.owner, repo: pr.repo, number: pr.number, url: pr.url, viaTicket } });
         }
       }
     }
