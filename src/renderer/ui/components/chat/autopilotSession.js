@@ -16,7 +16,8 @@
  *     Confirm and Set aside, like the board's;
  *   - a line in the conversation when an agent acted on it, alone or on the
  *     user's Confirm, so the message the Mechanic sends is not taken for the
- *     user's.
+ *     user's; and in a pilot, a line when the Mechanic proposed, notified or
+ *     sent a fix for one of the sessions it leads, whose tab alone gets it.
  *
  * A sibling of ChatView, like chat/pilotReports.js: it owns its listeners
  * and its destroy().
@@ -38,6 +39,23 @@ const { suggestionHtml, handleSuggestionClick, agentLabel, proposalSummary, remo
  * sent nothing.
  */
 const noticed = (e) => e.event === 'handled' || ((e.event === 'unchanged' || e.event === 'changed') && e.by === 'confirm');
+
+/**
+ * Whether the Mechanic's journal line about a session is said in its pilot's
+ * conversation too: it proposed a fix there, notified the user, or sent one.
+ * The Mechanic answers a pull request in one tab only, the session's, and the
+ * pilot is where the user follows the topic. Not while it waits for the
+ * session to rest: that says nothing yet.
+ */
+const toldToPilot = (e) => e.kind === 'pr' && (e.event === 'proposed' || e.event === 'notified' || noticed(e));
+
+/** The pilot's line for one of those, naming the session as its tab is called now. */
+function childLine(e, sessionName) {
+  const prop = e.proposal || {};
+  const event = e.event === 'proposed' ? 'proposed' : e.event === 'notified' ? 'notified' : 'sent';
+  const state = prop.code ? t(`autopilot.mechanic.state.${prop.code}`, { check: prop.check || 'CI', base: prop.base || 'main' }) : '';
+  return t(`autopilot.session.child.${event}`, { agent: agentLabel(e), session: sessionName || prop.session || '', number: prop.pr?.number ?? '', state });
+}
 
 const api = () => window.electron_api?.autopilot;
 
@@ -198,6 +216,31 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
       said.add(key);
       const what = e.proposal ? proposalSummary({ proposal: e.proposal }) : '';
       onNotice(t(e.event === 'handled' ? 'autopilot.session.didAlone' : 'autopilot.session.didOnConfirm', { agent: agentLabel(e), what }));
+    }
+    noticeLed(data, store);
+  }
+
+  /**
+   * A line for what the Mechanic did about a session this tab leads: the one
+   * whose done report it hears (services/PilotReports.js childOf), so a
+   * sub-pilot hears of the sessions it briefed and the topic's pilot of the
+   * others.
+   */
+  function noticeLed(data, store) {
+    const id = getTerminalId();
+    if (id == null || !data.topic) return;
+    let all = null;
+    for (const e of A.journalFor(store, { limit: 30 }).reverse()) {
+      if (e.at < mountedAt || !e.tabId || e.tabId === data.tabId || !toldToPilot(e)) continue;
+      const key = `led|${e.at}|${e.agentId}|${e.event}|${e.tabId}`;
+      if (said.has(key)) continue;
+      all = all || terminals().terminalsState.get().terminals;
+      const child = [...all.entries()].find(([, other]) => other?.tabId === e.tabId);
+      if (!child) continue;
+      const lead = require('../../../services/PilotReports').childOf(child[0]);
+      if (!lead || String(lead.pilotId) !== String(id)) continue;
+      said.add(key);
+      onNotice(childLine(e, child[1].name));
     }
   }
 

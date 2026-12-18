@@ -15,6 +15,14 @@ jest.mock('../../src/renderer/services/AutopilotCrew', () => {
   };
 });
 
+// PilotReports.childOf finds a session's pilot through TerminalManager: read from the real tabs.
+jest.mock('../../src/renderer/ui/components/TerminalManager', () => ({
+  pilotOf: (topicId) => {
+    const { terminalsState: ts } = require('../../src/renderer/state/terminals.state');
+    return [...ts.get().terminals].find(([, td]) => td.topic?.id === topicId && td.topicRole === 'pilot')?.[0] ?? null;
+  },
+}));
+
 const A = require('../../src/shared/autopilot');
 const { autopilotState } = require('../../src/renderer/state/autopilot.state');
 const { terminalsState } = require('../../src/renderer/state/terminals.state');
@@ -233,4 +241,34 @@ test("a click on the chip lists who watches and what they did for this session",
   expect(pop.textContent).toContain('#212 Address form');
   document.querySelector('.chip').click();
   expect(document.querySelector('.chat-autopilot-pop')).toBeNull();
+});
+
+test('in a pilot: a line when the Mechanic proposed, notified or sent a fix for one of its sessions, never another topic\'s', async () => {
+  const topic = { id: 'tp1', name: 'Topic' };
+  terminalsState.set({
+    terminals: new Map([
+      [7, { project, mode: 'chat', name: 'Topic', tabId: 'tab-7', topic, topicRole: 'pilot' }],
+      [8, { project, mode: 'chat', name: 'ENG-13 Address form', tabId: 'tab-8', topic }],
+      [9, { project, mode: 'chat', name: 'ENG-14 Elsewhere', tabId: 'tab-9', topic: { id: 'tp2', name: 'Other' } }],
+    ]),
+    activeTerminal: 7,
+  });
+  mount();
+  const next = storeWith();
+  const line = { projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr' };
+  const prop = (code, number, extra = {}) => ({ code, session: 'old name', check: 'test', base: 'main', pr: { number, title: 'Change', url: `https://github.com/o/r/pull/${number}` }, ...extra });
+  A.journalAdd(next, { ...line, event: 'proposed', proposal: prop('ciFailed', 240, { decision: 'send' }), tabId: 'tab-8' }, Date.now() + 10);
+  A.journalAdd(next, { ...line, event: 'notified', proposal: prop('conflicts', 241), tabId: 'tab-8' }, Date.now() + 20);
+  A.journalAdd(next, { ...line, event: 'handled', proposal: prop('behind', 242, { decision: 'send' }), tabId: 'tab-8' }, Date.now() + 30);
+  A.journalAdd(next, { ...line, event: 'waiting', proposal: prop('behind', 243), tabId: 'tab-8' }, Date.now() + 40);
+  A.journalAdd(next, { ...line, event: 'notified', proposal: prop('conflicts', 244), tabId: 'tab-9' }, Date.now() + 50);
+  autopilotState.set({ store: next });
+  await frame();
+  autopilotState.set({ store: { ...next } });
+  await frame();
+  expect(notices).toEqual([
+    'Mechanic suggests a fix in “ENG-13 Address form”: #240, check “test” failing',
+    'Mechanic notified you about “ENG-13 Address form”: #241, conflicts with main',
+    'Mechanic sent “ENG-13 Address form” back to work: #242, behind main',
+  ]);
 });

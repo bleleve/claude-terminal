@@ -5083,7 +5083,12 @@
       "forThisSession": "此会话",
       "nothingYet": "此会话暂无记录：代理会在这里记录它查看、建议或执行的事。",
       "didAlone": "{agent} 自行完成：{what}",
-      "didOnConfirm": "{agent} 经你确认后完成：{what}"
+      "didOnConfirm": "{agent} 经你确认后完成：{what}",
+      "child": {
+        "proposed": "{agent} 建议在“{session}”中修复：#{number}，{state}",
+        "notified": "{agent} 已就“{session}”通知你：#{number}，{state}",
+        "sent": "{agent} 已让“{session}”继续工作：#{number}，{state}"
+      }
     },
     "journal": {
       "title": "代理日志",
@@ -5152,7 +5157,13 @@
       "sent": "{agent} 已让“{session}”继续工作",
       "notifyTitle": "#{number} 需要修复：{verdict}",
       "remoteSwitch": "提醒远程会话",
-      "remoteSwitchTitle": "开启：只有远程会话能修复的拉取请求，会通过驱动该会话的标签页交给它（ASK 下提议，AUTO 下直接发送）。关闭：只通知你，不提醒任何会话。"
+      "remoteSwitchTitle": "开启：只有远程会话能修复的拉取请求，会通过驱动该会话的标签页交给它（ASK 下提议，AUTO 下直接发送）。关闭：只通知你，不提醒任何会话。",
+      "state": {
+        "conflicts": "与 {base} 冲突",
+        "ciFailed": "检查“{check}”失败",
+        "changesRequested": "已请求修改",
+        "behind": "落后于 {base}"
+      }
     },
     "autoInOne": "在 {project} 上为 AUTO",
     "autoInMany": "在 {count} 个项目上为 AUTO",

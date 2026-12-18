@@ -405,6 +405,19 @@ describe('createLinkedTicketPrs', () => {
     expect(await svc.of('')).toEqual([]);
   });
 
+  test('a ticket the session only read says so, one it created or changed does not', async () => {
+    const { svc } = make({
+      links: [
+        link('ENG-1', '2026-12-03T00:00:00Z', { evidence: 'get_issue (read)' }),
+        link('ENG-2', '2026-12-02T00:00:00Z', { evidence: 'save_issue (create)' }),
+        link('ENG-3', '2026-12-01T00:00:00Z', { evidence: 'save_issue (write)' }),
+        link('ENG-4', '2026-11-30T00:00:00Z', { source: 'prompt', evidence: 'get_issue (read)' }),
+      ],
+      tickets: [1, 2, 3, 4].map((n) => ({ key: `ENG-${n}`, pullRequests: [prOf(n)] })),
+    });
+    expect((await svc.of('s1')).map((p) => [p.number, p.viaTicket.read === true])).toEqual([[1, true], [2, false], [3, false], [4, false]]);
+  });
+
   test('an unreadable link store is no pull request, not a failed overview', async () => {
     const { deps, svc } = make({ links: [], tickets: [] });
     deps.links.get.mockRejectedValue(new Error('Refusing to read'));

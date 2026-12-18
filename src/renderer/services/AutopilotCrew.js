@@ -741,8 +741,9 @@ const OWN_TICKET_SOURCES = ['start', 'manual', 'branch', 'pr'];
  * carries its branch, then it drives the remote session the pull request
  * comes from (only it can ask that session for the fix), then it was started
  * from (or given) the ticket the pull request is attached to, then the
- * ticket is otherwise linked to it (one it created and handed on, say). A
- * topic's pilot comes after the other sessions at each step: it plans the
+ * ticket is otherwise linked to it (one it created and handed on, say), and
+ * last a ticket it only read: a pilot reads the tickets of other topics too.
+ * A topic's pilot comes after the other sessions at each step: it plans the
  * work, its sessions do it.
  */
 function claimRank(row, td) {
@@ -751,20 +752,49 @@ function claimRank(row, td) {
   if (!via && !row.viaRemote) base = 0;
   else if (row.pr?.remote?.sessionId) base = 1;
   else if (via && OWN_TICKET_SOURCES.includes(via.source)) base = 2;
+  else if (via?.read) base = 4;
   return base * 2 + (td?.topicRole === 'pilot' ? 1 : 0);
+}
+
+/** The lowest rank a tab holds a pull request at through a ticket alone (claimRank). */
+const TICKET_RANK = 2 * 2;
+
+const watchedByMechanic = (store, td) => td?.mode === 'chat' && !!td.claudeSessionId && !!A.agentFor(store, projectIdOf(td), 'pr');
+
+/** Ticket key, lowercased -> the first tab the Mechanic watches that was started from that ticket. */
+function ticketTabs(store, terminals) {
+  const out = new Map();
+  for (const [tabId, td] of terminals) {
+    if (!td?.ticketRef || !watchedByMechanic(store, td)) continue;
+    const ref = String(td.ticketRef);
+    const key = ref.slice(ref.indexOf(':') + 1).toLowerCase();
+    if (key && !out.has(key)) out.set(key, tabId);
+  }
+  return out;
 }
 
 /**
  * Which tab answers for each pull request the Mechanic would act on: the one
  * that holds it most closely, the first of them on a tie. A pull request is
  * one fix, sent to one session, whichever tabs show it.
+ *
+ * One reached through a ticket alone is the tab started from that ticket,
+ * whenever one is open, even before its overview shows the pull request:
+ * each tab reads its tickets from the tracker on its own, at most every
+ * five minutes and failures included, so a pilot whose read landed first
+ * answered for its session's pull request, and a pilot of another topic
+ * holding the ticket as well could too (2026-12-18: 4 of 19 notifications).
+ * Until that tab's overview has it, nobody answers: the next pass does.
  */
 function mechanicOwners(store, terminals, overviewOf) {
   const owners = new Map();
+  const startedFrom = ticketTabs(store, terminals);
   for (const [tabId, td] of terminals) {
-    if (td?.mode !== 'chat' || !td.claudeSessionId || !A.agentFor(store, projectIdOf(td), 'pr')) continue;
+    if (!watchedByMechanic(store, td)) continue;
     for (const row of mechanicRows(td, overviewOf)) {
       const rank = claimRank(row, td);
+      const holder = rank >= TICKET_RANK && row.viaTicket?.key ? startedFrom.get(String(row.viaTicket.key).toLowerCase()) : undefined;
+      if (holder !== undefined && String(holder) !== String(tabId)) continue;
       const best = owners.get(row.pr.url);
       if (!best || rank < best.rank) owners.set(row.pr.url, { rank, tabId });
     }
