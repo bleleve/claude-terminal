@@ -93,6 +93,18 @@ const EXPECTED = [
 
 describeGit('findNestedRepos on a local folder', () => {
   let root;
+  let mountsUnder;
+
+  // The real mount table is read in its own test below. Here it is empty, so a
+  // machine with a hung network share (where /sbin/mount itself can stall past
+  // its timeout) cannot change what the walk finds.
+  beforeEach(() => {
+    mountsUnder = jest.spyOn(mountPoints, 'mountPointsUnder').mockResolvedValue(new Set());
+  });
+
+  afterEach(() => {
+    mountsUnder.mockRestore();
+  });
 
   beforeAll(() => {
     root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ct-nested-')));
@@ -119,28 +131,26 @@ describeGit('findNestedRepos on a local folder', () => {
   // answering, an access() inside it never returns: the walk must not look.
   test('does not enter a filesystem mounted inside the folder', async () => {
     const mounted = path.join(root, 'api');
-    const under = jest.spyOn(mountPoints, 'mountPointsUnder').mockResolvedValue(new Set([mounted]));
+    mountsUnder.mockResolvedValue(new Set([mounted]));
     const access = jest.spyOn(fs.promises, 'access');
     try {
       const res = await git.findNestedRepos(root);
       expect(res.repos.map((r) => r.name)).toEqual(['empty', 'tools/cli', 'web']);
-      expect(under).toHaveBeenCalledWith(root);
+      expect(mountsUnder).toHaveBeenCalledWith(root);
       const touched = access.mock.calls.map(([p]) => String(p));
       expect(touched.filter((p) => p === mounted || p.startsWith(mounted + path.sep))).toEqual([]);
     } finally {
-      under.mockRestore();
       access.mockRestore();
     }
   });
 
   test('does not walk at all when the mount table cannot be read in time', async () => {
-    const under = jest.spyOn(mountPoints, 'mountPointsUnder').mockResolvedValue(null);
+    mountsUnder.mockResolvedValue(null);
     const access = jest.spyOn(fs.promises, 'access');
     try {
       expect(await git.findNestedRepos(root)).toMatchObject({ ok: true, repos: [] });
       expect(access.mock.calls.map(([p]) => String(p)).filter((p) => p.endsWith(`${path.sep}.git`))).toEqual([]);
     } finally {
-      under.mockRestore();
       access.mockRestore();
     }
   });
@@ -179,15 +189,28 @@ describe('mount points', () => {
 
   const describePosixTable = ['darwin', 'linux'].includes(process.platform) ? describe : describe.skip;
   describePosixTable('this machine', () => {
+    // A machine with a hung network share can stall /sbin/mount past its
+    // timeout now and then (null). Three tries tell that from a reader that
+    // never works, which would answer null every time.
+    async function read(dir) {
+      for (let i = 0; i < 3; i++) {
+        const res = await mountPoints.mountPointsUnder(dir);
+        if (res) return res;
+      }
+      return null;
+    }
+
     test('lists what is mounted below a folder, and nothing for a folder with no mount inside', async () => {
-      expect((await mountPoints.mountPointsUnder('/')).size).toBeGreaterThan(0);
+      const all = await read('/');
+      expect(all).not.toBeNull();
+      expect(all.size).toBeGreaterThan(0);
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ct-mounts-'));
       try {
-        expect([...await mountPoints.mountPointsUnder(tmp)]).toEqual([]);
+        expect([...await read(tmp)]).toEqual([]);
       } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
       }
-    }, 20000);
+    }, 40000);
   });
 });
 
