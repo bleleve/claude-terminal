@@ -259,8 +259,11 @@ function deliver({ tabId, report } = {}) {
   // Its pilot has what it did in this turn: a result left unread when it
   // rests does not hold its closing for the user (AutopilotCrew). Its next
   // turn drops the mark, like doneReportAt.
+  // Ready, it also keeps the pull requests it waits on: a review's, or its
+  // own that its pilot merges. Nobody tells it when they land, so the Ground
+  // crew reads them (AutopilotCrew.finishedBy). Dropped with the mark.
   if ((entry.kind === 'done' || entry.kind === 'ready') && child) {
-    updateTerminal(found.id, { reportedAt: entry.at });
+    updateTerminal(found.id, { reportedAt: entry.at, readyPrs: entry.kind === 'ready' && entry.prs.length ? entry.prs : null });
     save();
   }
   if (straight && child && target?.tabId) {

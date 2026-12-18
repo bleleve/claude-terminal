@@ -213,6 +213,9 @@ function _snapshotSessions() {
       // That its pilot has its last turn's result (done or ready), which the
       // Ground crew reads before holding a closing for an unread result.
       ...(td.reportedAt ? { reportedAt: td.reportedAt } : {}),
+      // The pull requests it reported ready and waits on, which the Ground
+      // crew reads to tell when that wait is over.
+      ...(Array.isArray(td.readyPrs) && td.readyPrs.length ? { readyPrs: td.readyPrs } : {}),
       // Work its pilot gave it that it has not reported on: a stall the
       // Navigator still tells after a restart (services/PilotStalls.js).
       ...(td.owesPilotSince ? { owesPilot: require('./PilotStalls').saved(td) } : {}),

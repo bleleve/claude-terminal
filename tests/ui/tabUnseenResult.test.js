@@ -139,6 +139,16 @@ describe('a result nobody has read', () => {
       manager.updateTerminalStatus('t1', 'working');
       expect(state.getTerminal('t1').reportedAt).toBeNull();
     });
+
+    // And the pull requests it reported ready: the Ground crew reads their
+    // landing as the end of its wait, which more work since is not.
+    test('and the pull requests it reported ready and waited on', () => {
+      seedTab('t1', { reportedAt: 1000, readyPrs: ['https://github.com/o/r/pull/50'] });
+      manager.updateTerminalStatus('t1', 'ready');
+      expect(state.getTerminal('t1').readyPrs).toEqual(['https://github.com/o/r/pull/50']);
+      manager.updateTerminalStatus('t1', 'working');
+      expect(state.getTerminal('t1').readyPrs).toBeNull();
+    });
   });
 
   test('revealing a tab opens the Claude view and activates it; an unknown one is refused', () => {

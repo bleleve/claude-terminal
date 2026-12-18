@@ -50,7 +50,7 @@ blocked on.
 |---|---|---|
 | **Navigator** | Answers a session's questions and plans the way the user would; tells a pilot when a session it gave work to stopped without reporting | A one-off Claude call, read-only (stage A); the stall is a rule, no model |
 | **Mechanic** | Keeps a session's pull requests flying: red CI (once per head commit, after checking main is not red too), branch behind main, conflicts, changes requested | A rule: the prompts the session's Git tab already drafts, sent to the session; an inherited failure is told from the branch's own by reading the base's checks, not by a model |
-| **Ground crew** | Clears the runway after landing: a topic's sessions close once their tickets are all done (with no ticket, once their pull requests are merged), or once they report their work done to their pilot, their worktrees removed. It moves a ticket only on your Confirm | A rule, no model |
+| **Ground crew** | Clears the runway after landing: a topic's sessions close once their tickets are all done (with no ticket, once their pull requests, or those they reported ready, are merged), or once they report their work done to their pilot, their worktrees removed. It moves a ticket only on your Confirm | A rule, no model |
 
 This list comes from an existing autopilot made of five agents, triaged for
 a desktop app whose agents react to events instead of running on a schedule:
@@ -161,7 +161,17 @@ A session of a topic that rests is finished when its work is over:
   If the tracker refuses the move, the session stays open and the result
   says so. A new turn (the pilot sends it its next step, the user writes to
   it) drops the report; a session kept open is proposed again only once it
-  reports done again.
+  reports done again;
+- **or what it waits on has landed**: without a ticket, a session that
+  reported ready to its pilot (`pilot_report`, kind `ready`) the pull requests
+  it waits on, and has taken no turn since, is finished once they are all
+  done, one merged at least, with none of its own open. It closes in AUTO like
+  a session whose own pull requests landed, ten quiet minutes after the last
+  merge. A review is the case this is for: it reports the pull request it read
+  as ready, its pilot merges it, and nobody tells the review. Before this such
+  a session waited for good (2026-12-18: six reviews in one topic, their pull
+  requests merged the day before, none proposed). Their state is read from
+  GitHub at most every five minutes; one that cannot be read keeps it open.
 
 The crew never changes a ticket's state on its own: the tracker, its
 integrations or the user do, the one exception being the user's Confirm on a
