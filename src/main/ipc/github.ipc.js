@@ -176,6 +176,20 @@ function registerGitHubHandlers() {
     }
   });
 
+  // One pull request by number: its state, for the Ground crew to tell when a
+  // pull request a session reported ready has landed (AutopilotCrew).
+  ipcMain.handle('github-pull-request', async (event, { owner, repo, number } = {}) => {
+    if (typeof owner !== 'string' || typeof repo !== 'string' || !Number.isInteger(Number(number))) {
+      return { authenticated: true, pullRequest: null, error: 'Invalid pull request' };
+    }
+    try {
+      return await GitHubAuthService.getPullRequest(owner, repo, Number(number));
+    } catch (e) {
+      console.error('[GitHub IPC] Error:', e);
+      return { authenticated: true, pullRequest: null, error: e.message };
+    }
+  });
+
   // Get workflow runs with pagination
   ipcMain.handle('github-workflow-runs-paginated', async (event, { remoteUrl, perPage, page }) => {
     try {

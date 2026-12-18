@@ -86,7 +86,7 @@ Electron Main Process (Node.js)
 ├── main.js                          # Bootstrap, lifecycle, single-instance lock, global shortcuts
 ├── src/main/preload.js              # IPC bridge (window.electron_api)
 ├── src/main/preload-quickpicker.js  # Preload for Quick Picker window
-├── src/main/ipc/                    # 42 IPC files, 433 handlers total
+├── src/main/ipc/                    # 42 IPC files, 434 handlers total
 ├── src/main/services/               # 54 services
 ├── src/main/windows/                # 5 window managers
 ├── src/main/utils/                  # 36 utilities
@@ -139,7 +139,7 @@ Remote UI (PWA for mobile)
 | `terminal.ipc.js` | 7 | Create PTY (node-pty), input, resize, kill, and respawn a remote (SSH) tab whose connection dropped. A plain shell tab runs the shell chosen in Settings (`terminalShell`, read from settings.json in main by `terminalShells.resolveShell`, never from the request); `terminal-shell-options` lists the shells, terminal applications and Windows Terminal profiles installed here, `terminal-open-external` opens the chosen terminal application on a local folder and refuses a URI (`openExternalTerminal`). A remote project's PTY is resolved in main from its `ssh-remote://` path (`projectTarget` + `SshHostService.ptyLaunch`); closing a remote tab ends its tmux session |
 | `git.ipc.js` | 75 | Whether this machine can run git at all (`git-availability`, a local `git --version` cached for the run), status, branches, pull/push/merge/rebase, clone, stash, cherry-pick, revert, tag, blame, worktree (and what one leaves running: its processes stopped, its Compose stacks taken down, `WorktreeCleanupService`), AI commit message, PR description, inline diff. A `projectPath` that is an `ssh-remote://` URI is resolved through `projectTarget` before any handler runs and refused, in that handler's own result shape, when its profile is unknown or it lies outside every registered project; remote worktrees come back as URIs and are never granted; a remote clone runs on the host and never fetches the local GitHub token, the chat Git tab's session summary and per-session overview, and the repositories in the sub-folders of a project folder that is not one (`git-nested-repos`) |
 | `chat.ipc.js` | 31 | Agent SDK streaming sessions, permissions, interrupt, model/effort/permission-mode switching, per-account model access, tab name generation, fork/rewind, skill/agent generation, session recap, MCP server reconnect, and the renderer's answer when the pilot guard asks whether a tab is a ticket session with a pilot (`chat-pilot-child-answer`) and its word on what a tab owes that pilot (`chat-pilot-owes`), the handoff summary an account switch carries |
-| `github.ipc.js` | 26 | OAuth Device Flow (with `github-cancel-auth`, so a closed sign-in stops polling), workflow runs, PRs, issues, reviews, GitHub Enterprise, repo search |
+| `github.ipc.js` | 27 | OAuth Device Flow (with `github-cancel-auth`, so a closed sign-in stops polling), workflow runs, PRs (one by number, for the Ground crew), issues, reviews, GitHub Enterprise, repo search |
 | `issue-trackers.ipc.js` | 19 | Ticket tracker providers and connections (connect with a personal API key, test, disconnect; keys go in, only masked forms come out), plus metadata, issue pages, issue detail, the writes (update state / assignee / priority, add a comment, create a ticket in a container), and the session ↔ ticket links (`issue-links:*`) |
 | `dialog.ipc.js` | 24 | Window controls, file/folder dialogs, open in explorer/editor/browser, notifications, updates + release notes, startup, clipboard, the dock badge (`app-set-badge-count`: macOS dock and Linux launchers; Windows shows no number on a taskbar icon, so it is a no-op there). A remote file opens in VS Code, Cursor or Windsurf as `<editor> --remote ssh-remote+<alias or user@host> <path on the host>`, any other editor is refused; `watch-file` on a URI polls its remote stat every 3 s |
 | `workflow.ipc.js` | 19 | Create/list/run/cancel workflows, run logs, diagnose, variables, test node |
@@ -180,7 +180,7 @@ Remote UI (PWA for mobile)
 | `cloud-shared.js` | - | Helpers shared by the three cloud IPC files |
 | `index.js` | - | Orchestrator - registers all handlers |
 
-**Total: 433 IPC handlers across 42 files.**
+**Total: 434 IPC handlers across 42 files.**
 
 ### Services (`src/main/services/`)
 

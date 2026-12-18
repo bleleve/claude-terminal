@@ -223,7 +223,7 @@ describe('saving a tab topic', () => {
     terminalsState.set({
       terminals: new Map([
         ['chat-a', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, topicRole: 'pilot', pilotReports: [report] }],
-        ['chat-b', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, ticketRef: 'linear:ENG-12', ticketConnectionId: 'c1', doneReportAt: 1234, reportedAt: 1200 }],
+        ['chat-b', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, ticketRef: 'linear:ENG-12', ticketConnectionId: 'c1', doneReportAt: 1234, reportedAt: 1200, readyPrs: ['https://github.com/o/r/pull/50'] }],
         // Stopped piloting: its cards stay where the user meets them, a restart included.
         ['chat-c', { project, mode: 'chat', topic: { id: 'topic-1', name: 'Export' }, pilotReports: [report] }],
       ]),
@@ -238,7 +238,9 @@ describe('saving a tab topic', () => {
     // That it reported its work done: the Ground crew reads it after a restart too.
     expect(worker.doneReportAt).toBe(1234);
     expect(worker.reportedAt).toBe(1200);
+    expect(worker.readyPrs).toEqual(['https://github.com/o/r/pull/50']);
     expect(pilot).not.toHaveProperty('doneReportAt');
+    expect(pilot).not.toHaveProperty('readyPrs');
   });
 
   test('a session put on hold is saved with its hold, so it still says so after a restart; one not held without the key', async () => {

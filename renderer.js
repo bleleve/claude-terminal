@@ -703,6 +703,8 @@ const settingsPanelReady = new Promise((resolve) => { _settingsPanelReady = reso
           if (tab.ticketRef && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
           if (tab.doneReportAt && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { doneReportAt: tab.doneReportAt });
           if (tab.reportedAt && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { reportedAt: tab.reportedAt });
+          // The pull requests it reported ready and waits on (AutopilotCrew.finishedBy).
+          if (Array.isArray(tab.readyPrs) && tab.readyPrs.length && restoredId != null) require('./src/renderer/state/terminals.state').updateTerminal(restoredId, { readyPrs: tab.readyPrs });
           // Work its pilot gave it that it has not reported on (services/PilotStalls.js).
           if (tab.owesPilot && restoredId != null) require('./src/renderer/services/PilotStalls').restore(restoredId, tab.owesPilot);
           // On hold by its pilot, or waiting for its answer (terminal/sessionHold.js).

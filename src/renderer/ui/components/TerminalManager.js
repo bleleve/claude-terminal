@@ -1312,6 +1312,7 @@ class TerminalManager extends BaseComponent {
       if (status === 'working' && termData.doneReportAt) patch.doneReportAt = null;
       // Likewise what it reported in its last turn: this turn's result is new.
       if (status === 'working' && termData.reportedAt) patch.reportedAt = null;
+      if (status === 'working' && termData.readyPrs) patch.readyPrs = null;
       updateTerminal(id, patch);
       const tab = document.querySelector(`.terminal-tab[data-id="${id}"]`);
       if (tab) {
@@ -5087,6 +5088,7 @@ class TerminalManager extends BaseComponent {
       if (tab.ticketRef) updateTerminal(id, { ticketRef: tab.ticketRef, ticketConnectionId: tab.ticketConnectionId || null });
       if (tab.doneReportAt) updateTerminal(id, { doneReportAt: tab.doneReportAt });
       if (tab.reportedAt) updateTerminal(id, { reportedAt: tab.reportedAt });
+      if (Array.isArray(tab.readyPrs) && tab.readyPrs.length) updateTerminal(id, { readyPrs: tab.readyPrs });
       if (tab.owesPilot) require('../../services/PilotStalls').restore(id, tab.owesPilot);
       if (tab.onHold) {
         const onHold = sessionHold.makeHold(tab.onHold);

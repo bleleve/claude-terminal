@@ -341,6 +341,7 @@ contextBridge.exposeInMainWorld('electron_api', {
     workflowJobs: (remoteUrl, runId) => ipcRenderer.invoke('github-workflow-jobs', { remoteUrl, runId }),
     jobLogs: (remoteUrl, jobId) => ipcRenderer.invoke('github-job-logs', { remoteUrl, jobId }),
     pullRequests: (params) => ipcRenderer.invoke('github-pull-requests', params),
+    pullRequest: (params) => ipcRenderer.invoke('github-pull-request', params),
     createPR: (params) => ipcRenderer.invoke('github-create-pr', params),
     workflowRunsPaginated: (params) => ipcRenderer.invoke('github-workflow-runs-paginated', params),
     checkRuns: (params) => ipcRenderer.invoke('github-check-runs', params),

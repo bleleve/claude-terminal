@@ -258,6 +258,17 @@ describe('a report', () => {
     expect(require('../../src/renderer/services/TerminalSessionService').saveTerminalSessions).toHaveBeenCalled();
   });
 
+  test('ready keeps the pull requests it waits on, for the Ground crew; done and a ready without links keep none', () => {
+    const url = 'https://github.com/o/r/pull/50';
+    const { entry } = Reports.deliver({ tabId: 't-12', report: { kind: 'ready', title: 'Review of #50', details: 'x', prs: [url] } });
+    expect(getTerminal(2).readyPrs).toEqual([url]);
+    expect(getTerminal(2).reportedAt).toBe(entry.at);
+    Reports.deliver({ tabId: 't-12', report: { kind: 'done', title: 'Landed', details: 'x', prs: [url] } });
+    expect(getTerminal(2).readyPrs).toBeNull();
+    Reports.deliver({ tabId: 't-12', report: { kind: 'ready', title: 'Ready', details: 'x' } });
+    expect(getTerminal(2).readyPrs).toBeNull();
+  });
+
   test('done with no pilot to reach marks nothing: there is no topic to close it from', () => {
     TM.pilotOf.mockReturnValue(null);
     Reports.deliver({ tabId: 't-12', report: { kind: 'done', title: 'Landed', details: 'x' } });

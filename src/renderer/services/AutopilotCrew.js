@@ -41,6 +41,14 @@
  *     ticket's and the user settles it, in AUTO too: Confirm moves the ticket
  *     to Done and closes the session, Dismiss keeps the session open. The
  *     crew never moves a ticket otherwise;
+ *   - a session without a ticket that reported to its pilot the pull
+ *     requests it waits on (`pilot_report`, kind `ready`), and took no turn
+ *     since, is finished once they have all landed, one merged at least, with
+ *     none of its own still open, and closes in AUTO as one whose own pull
+ *     requests landed. A review reports the pull request it read as ready and
+ *     its pilot merges it: nobody tells the review, which waited for good
+ *     before this (2026-12-18: six reviews in one topic, their pull requests
+ *     merged the day before);
  *   - never the topic's pilot (the session that planned it): once it is the
  *     only session left and its work is over by the same rule, closing it is
  *     proposed, and only ever proposed, in AUTO too;
@@ -143,6 +151,8 @@ let _notify = () => false;
 const _baseChecks = new Map();
 /** `${connectionId}:${key}` -> { at, category }: a ticket's state, as last read. */
 const _ticketStates = new Map();
+/** `owner/repo#number` -> { at, pr }: a pull request a session reported ready, as last read. */
+const _readyPrStates = new Map();
 
 // ── Reading the tabs ─────────────────────────────────────────────────────────
 
@@ -289,6 +299,43 @@ async function linkedTickets(td, now = Date.now()) {
 /** A pull request still under way: anything not merged or closed. */
 const openPrs = (rows) => rows.some((r) => r.verdict.group !== 'done');
 
+const PR_URL = /^https:\/\/[^/\s]+\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/;
+
+/**
+ * The pull requests a session reported ready to its pilot and still waits
+ * on (`readyPrs`, set by services/PilotReports.js and dropped by its next
+ * turn), as rows read from GitHub at most every TICKET_TTL_MS. One that
+ * cannot be read is a row still under way, and is not kept, so the next pass
+ * asks again: nothing is closed on a guess.
+ */
+async function readyPrRows(td, now = Date.now()) {
+  const { prVerdict } = require('../ui/components/chat/sessionPrs');
+  const rows = [];
+  for (const url of Array.isArray(td.readyPrs) ? td.readyPrs : []) {
+    const m = PR_URL.exec(String(url).trim());
+    if (!m || rows.some((r) => r.key === url)) continue;
+    const [, owner, repo, number] = m;
+    const id = `${owner}/${repo}#${number}`.toLowerCase();
+    let pr = null;
+    const cached = _readyPrStates.get(id);
+    if (cached && now - cached.at < TICKET_TTL_MS) pr = cached.pr;
+    else {
+      try {
+        const res = await api()?.github?.pullRequest?.({ owner, repo, number: Number(number) });
+        pr = res?.pullRequest || null;
+      } catch (e) { /* unknown */ }
+      if (pr) _readyPrStates.set(id, { at: now, pr });
+    }
+    rows.push({
+      kind: 'pr',
+      key: url,
+      pr: pr ? { ...pr, url: pr.url || url, repo: `${owner}/${repo}` } : { url, number: Number(number), repo: `${owner}/${repo}`, state: null },
+      verdict: pr ? prVerdict(pr) : { group: 'waiting', code: 'computing', params: {} },
+    });
+  }
+  return rows;
+}
+
 const ticketDone = (tk) => FINISHED.includes(tk.category);
 
 /**
@@ -304,7 +351,12 @@ const ticketDone = (tk) => FINISHED.includes(tk.category);
  * (`reportTicketOpen`: a ticket other sessions carry on, or one left for the
  * user to move), which only the user can settle; or, without a ticket, its
  * word that no other pull request is coming (`report`).
- * @returns {Promise<{ why: 'tickets'|'prs'|'report'|'reportTicketOpen', rows: Array, tickets: Array }|null>}
+ *
+ * Without a ticket either, a session that reported ready the pull requests
+ * it waits on (`readyPrs`: a review's, or its own its pilot merges) and has
+ * taken no turn since is finished once they have landed, read with its own
+ * (`ready`): all done, one merged at least.
+ * @returns {Promise<{ why: 'tickets'|'prs'|'ready'|'report'|'reportTicketOpen', rows: Array, tickets: Array }|null>}
  */
 async function finishedBy(td, overviewOf, now = Date.now()) {
   const rows = prsOf(td, overviewOf);
@@ -316,7 +368,10 @@ async function finishedBy(td, overviewOf, now = Date.now()) {
     return reported ? { why: 'reportTicketOpen', rows, tickets } : null;
   }
   if (reported) return { why: 'report', rows, tickets };
-  return landedPrs(rows) ? { why: 'prs', rows, tickets } : null;
+  if (landedPrs(rows)) return { why: 'prs', rows, tickets };
+  const ready = (await readyPrRows(td, now)).filter((r) => !rows.some((o) => o.pr.url === r.pr.url));
+  const all = [...rows, ...ready];
+  return ready.length && landedPrs(all) ? { why: 'ready', rows: all, tickets } : null;
 }
 
 /**
@@ -1095,6 +1150,7 @@ function finishedWhy(s) {
     return `its tickets${keys} are all done or canceled and none of its pull requests is open`;
   }
   if (s.why === 'prs') return 'it has no ticket and its pull requests are all merged or closed';
+  if (s.why === 'ready') return 'it has no ticket, the pull requests it reported ready to its pilot have all landed, and it has taken no turn since';
   if (s.why === 'report' || s.why === 'reportTicketOpen') return 'it reported its work done to its pilot and has taken no turn since';
   return 'its work is over';
 }
@@ -1184,8 +1240,9 @@ async function evaluate(now = Date.now()) {
     const pilot = tabs.find(([, td]) => td.topicRole === 'pilot') || null;
 
     // A finish read from a report carries that report: dismissed once, it
-    // comes back when the session reports done again after more work.
-    const stateOf = ([id, td, done]) => `${sessionKeyOf(id, td)}=${urlsOf(prsOf(td, overviewOf)).join(',')}${done.why.startsWith('report') ? `@${td.doneReportAt}` : ''}`;
+    // comes back when the session reports done (or ready) again after more work.
+    const reportOf = (td, done) => (done.why.startsWith('report') ? `@${td.doneReportAt}` : done.why === 'ready' ? `@${td.reportedAt}` : '');
+    const stateOf = ([id, td, done]) => `${sessionKeyOf(id, td)}=${urlsOf(done.rows).join(',')}${reportOf(td, done)}`;
 
     // The sessions whose work is over and that rest: never the pilot.
     const finished = [];
@@ -1203,7 +1260,7 @@ async function evaluate(now = Date.now()) {
       // Unticked on an earlier proposal: the user keeps it open in this state.
       if (settled(store, keepKeyOf(topic.id, stateOf([id, td, done])))) continue;
       finished.push([id, td, done]);
-      if (done.why === 'prs' && !quietSinceLanding(td, done.rows, now)) untracked++;
+      if ((done.why === 'prs' || done.why === 'ready') && !quietSinceLanding(td, done.rows, now)) untracked++;
       if (done.why === 'reportTicketOpen') ticketOpen++;
     }
     if (finished.length) {
@@ -1449,6 +1506,7 @@ function _reset() {
   _mechanicWaiting.clear();
   _waitNoted.clear();
   _ticketStates.clear();
+  _readyPrStates.clear();
   _readings.clear();
 }
 

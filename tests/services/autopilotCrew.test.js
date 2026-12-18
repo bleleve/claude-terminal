@@ -502,6 +502,115 @@ describe('finished sessions', () => {
     });
   });
 
+  // A review reports the pull request it read as ready and its pilot merges
+  // it: nobody tells the review, which waited for good (2026-12-18).
+  describe('on a report of pull requests ready that it waits on', () => {
+    const MIN = 60 * 1000;
+    const NOW = Date.UTC(2026, 11, 18, 10, 0);
+    const URL = 'https://github.com/o/r/pull/50';
+    let prs;
+    const review = (extra = {}) => [tab(1, { topicRole: 'pilot', name: 'Design plan' }), tab(2, { name: 'Review #50', reportedAt: NOW - 60 * MIN, restedAt: NOW - 60 * MIN, readyPrs: [URL], ...extra })];
+
+    beforeEach(() => {
+      links.s2 = [];
+      // A review never left the project folder: no pull request of its own.
+      overviews.s2 = { isRepo: true, mode: 'project' };
+      prs = { 50: { number: 50, url: URL, state: 'merged', mergedAt: new Date(NOW - 30 * MIN).toISOString() } };
+      api.github = { pullRequest: jest.fn(async ({ number }) => ({ authenticated: true, pullRequest: prs[number] || null })) };
+    });
+
+    test('merged since: finished, proposed in ASK, and an agent waking it is told why', async () => {
+      setup({ tabs: review() });
+      await Crew.evaluate(NOW);
+      expect(Crew.proposalForTopic('tp1').proposal.sessions).toEqual(['Review #50']);
+      expect(api.github.pullRequest).toHaveBeenCalledWith({ owner: 'o', repo: 'r', number: 50 });
+      expect(Crew.refuseSend(2)).toMatch(/reported ready to its pilot have all landed/);
+    });
+
+    test('in AUTO it closes by itself once quiet ten minutes after the merge, as a session whose own pull requests landed', async () => {
+      setup({ mode: 'auto', tabs: review(), active: 1 });
+      await Crew.evaluate(NOW);
+      expect(calls).toContain('close 2');
+
+      Crew._reset();
+      calls.length = 0;
+      prs[50].mergedAt = new Date(NOW - 4 * MIN).toISOString();
+      setup({ mode: 'auto', tabs: review(), active: 1 });
+      await Crew.evaluate(NOW);
+      expect(calls).toEqual([]);
+      expect(Crew.proposalForTopic('tp1').held).toEqual({ reason: 'noTicket', count: 1 });
+    });
+
+    test('still open, closed unmerged, or unreadable: it waits; an unreadable one is asked again on the next pass', async () => {
+      prs[50] = { number: 50, url: URL, state: 'open' };
+      setup({ tabs: review() });
+      await Crew.evaluate(NOW);
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+
+      Crew._reset();
+      prs[50] = { number: 50, url: URL, state: 'closed' };
+      setup({ tabs: review() });
+      await Crew.evaluate(NOW);
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+
+      Crew._reset();
+      delete prs[50];
+      setup({ tabs: review() });
+      await Crew.evaluate(NOW);
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+      api.github.pullRequest.mockClear();
+      await Crew.evaluate(NOW + MIN);
+      expect(api.github.pullRequest).toHaveBeenCalledTimes(1);
+    });
+
+    test('one of two still open keeps it; a state read is trusted five minutes', async () => {
+      const URL2 = 'https://github.com/o/r/pull/51';
+      prs[51] = { number: 51, url: URL2, state: 'open' };
+      setup({ tabs: review({ readyPrs: [URL, URL2] }) });
+      await Crew.evaluate(NOW);
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+      expect(api.github.pullRequest).toHaveBeenCalledTimes(2);
+
+      prs[51] = { ...prs[51], state: 'merged', mergedAt: new Date(NOW).toISOString() };
+      await Crew.evaluate(NOW + 2 * MIN);
+      expect(api.github.pullRequest).toHaveBeenCalledTimes(2);
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+      await Crew.evaluate(NOW + 6 * MIN);
+      expect(Crew.proposalForTopic('tp1').proposal.sessions).toEqual(['Review #50']);
+    });
+
+    test('nothing reported ready, a ticket still open, or a pull request of its own still open: not finished', async () => {
+      setup({ tabs: review({ readyPrs: undefined }) });
+      await Crew.evaluate(NOW);
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+      expect(api.github.pullRequest).not.toHaveBeenCalled();
+
+      links.s2 = ['ENG-13'];
+      setup({ tabs: review() });
+      await Crew.evaluate(NOW);
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+
+      links.s2 = [];
+      overviews.s2 = session([ws('/code/acme-fix', 42, { pr: pr(42, 'open') })]);
+      setup({ tabs: review() });
+      await Crew.evaluate(NOW);
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+    });
+
+    test('dismissed, it is not proposed again until it reports ready once more', async () => {
+      const { updateTerminal } = require('../../src/renderer/state/terminals.state');
+      setup({ tabs: review() });
+      await Crew.evaluate(NOW);
+      const p = Crew.proposalForTopic('tp1');
+      Crew.dismiss(p.requestId);
+      await Crew.evaluate(NOW + MIN);
+      expect(Crew.proposalForTopic('tp1')).toBeNull();
+      updateTerminal(2, { reportedAt: NOW });
+      await Crew.evaluate(NOW + 2 * MIN);
+      expect(Crew.proposalForTopic('tp1').proposal.sessions).toEqual(['Review #50']);
+    });
+  });
+
   test('Dismiss: nothing touched, the state settled', async () => {
     setup({ tabs: standard() });
     await Crew.evaluate();
