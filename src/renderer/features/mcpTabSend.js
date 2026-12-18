@@ -111,6 +111,13 @@ function sendForMcp(data, { TerminalManager, crew }) {
   const from = data.callerTabId ? TerminalManager.getTabByTabId(data.callerTabId) : null;
   const ledBy = found ? ledByAfterMessage(from?.data, found.data) : undefined;
   const res = TerminalManager.sendToTab(data.tabId, text, { background: true, ...(hold ? { hold } : {}) });
+  // Who wrote to it last: while it works on that, what it sends back will
+  // wake the sender, which may rest meanwhile (services/PilotStalls.js
+  // helperAtWork). Read only as a turn ends, never drawn: no redraw to notify.
+  if (res?.ok && data.callerTabId && data.callerTabId !== data.tabId) {
+    const target = TerminalManager.getTabByTabId(data.tabId)?.data;
+    if (target) target.briefedBy = data.callerTabId;
+  }
   if (res?.ok && ledBy !== undefined) {
     require('../state/terminals.state').updateTerminal(found.id, { ledBy });
     try { require('../services/TerminalSessionService').saveTerminalSessions(); } catch (e) { /* saved with the next change */ }

@@ -773,6 +773,9 @@ class ChatService {
       if (this.sessions.get(sessionId) === session) this._send('chat-idle', { sessionId });
     });
     session.messageQueue = messageQueue;
+    // Which turn reads which message, for the word a session owes its pilot
+    // (PilotGuard.turnsFor).
+    session.pilotTurns = this._pilotGuard.turnsFor(() => session.tabId);
 
     // Always push initial prompt (even for resume — SDK needs a message to process)
     const hasImages = images && images.length > 0;
@@ -788,6 +791,7 @@ class ChatService {
       });
       // A message reached the tab's session: it no longer waits on its pilot.
       this._pilotGuard.messageReached(session.tabId);
+      session.pilotTurns.pushed(prompt);
       // Relay initial user message to remote clients. The uuid travels with it:
       // it is the transcript identity of this prompt, and the claude.ai mirror
       // needs it to recognise its own write when the relay echoes it back.
@@ -864,7 +868,9 @@ class ChatService {
             // included: it is not sent back to report.
             this._userWaitGuard.hooks({
               waitsElsewhere: () => this._pilotGuard.waitsOnPilot(session.tabId),
-              ...(remote ? {} : { owesReport: () => this._pilotGuard.owesReport(session.tabId) }),
+              // Never a turn the app runs on its own (a handoff summary, a
+              // compaction): sent back, it ends without the summary it owed.
+              ...(remote ? {} : { owesReport: () => this._pilotGuard.owesReport(session.tabId, { internal: session.pilotTurns.internal() }) }),
             }),
             remote ? null : this._sessionWaitGuard.hooksFor(() => ({
               tabId: session.tabId,
@@ -1107,6 +1113,9 @@ class ChatService {
       // The pilot relaying the user's answer, or the user writing here: the
       // session no longer waits on its pilot (PilotGuard).
       this._pilotGuard.messageReached(session.tabId);
+      // Whether it brings work from the pilot is read with the turn that
+      // reads it, not now: it may wait behind the turn running.
+      session.pilotTurns?.pushed(text);
       // Relay user message to remote clients so mobile sees it. See startSession
       // for why the uuid rides along.
       this._emitEvent('chat-user-message', { sessionId, text, images: images.length, uuid: userMessageUuid || null });
@@ -1378,6 +1387,16 @@ class ChatService {
     if (!done) return false;
     done(child);
     return true;
+  }
+
+  /**
+   * The renderer's word on whether a tab owes its topic's pilot a word, for
+   * what main does not see in the messages themselves (PilotGuard.setOwes).
+   * @param {string} tabId
+   * @param {boolean} owes
+   */
+  notePilotOwes(tabId, owes) {
+    this._pilotGuard.setOwes(typeof tabId === 'string' ? tabId : null, owes === true);
   }
 
   resolvePermission(requestId, result, { auto = false } = {}) {
@@ -1881,6 +1900,10 @@ class ChatService {
       for await (const message of queryStream) {
         if (this.sessions.get(sessionId) !== session) break;
         msgCount++;
+        // Where the session's turns begin and end, for the word it owes its
+        // pilot (PilotGuard.turnsFor). A result comes after the turn's Stop hook.
+        if (message.type === 'result') session?.pilotTurns?.ended();
+        else if (message.type === 'assistant' || message.type === 'stream_event') session?.pilotTurns?.active();
         // Forward native SDK prompt suggestions as a dedicated event
         if (message.type === 'prompt_suggestion') {
           this._send('chat-prompt-suggestion', { sessionId, suggestion: message.suggestion });

@@ -152,15 +152,17 @@ function pilotNamed(topicName, id) {
 
 /**
  * Whether something will wake a session that ends its turn: a prompt open, a
- * background task, a dated wait, a scheduled job, a hold. The same list the
- * Navigator reads a rest by (PilotStalls.stillFor).
+ * background task, a dated wait, a scheduled job, a hold, a session it handed
+ * work to still at work. The same list the Navigator reads a rest by
+ * (PilotStalls.stillFor).
  */
 function wakesItself(td) {
   return !!td?.pendingPermission
     || td?.backgroundTasks > 0
     || !!td?.wait
     || (Array.isArray(td?.crons) && td.crons.length > 0)
-    || !!td?.onHold;
+    || !!td?.onHold
+    || require('./PilotStalls').helperAtWork(td);
 }
 
 /**

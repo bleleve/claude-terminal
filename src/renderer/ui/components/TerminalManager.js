@@ -1702,6 +1702,11 @@ class TerminalManager extends BaseComponent {
     // and stops piloting the way Stop piloting does (_dropPilot).
     if (prev?.id === next?.id || !termData.topicRole) updateTerminal(id, { topic: next });
     else this._dropPilot(id, prev?.name, { topic: next });
+    // Out of the topic whose pilot gave it work: it owes that pilot nothing
+    // now, and the next topic's pilot never gave it any (services/PilotStalls.js).
+    // Not a tab joining its first topic: a brief from that topic's pilot may
+    // already have reached it.
+    if (prev && prev.id !== next?.id) require('../../services/PilotStalls').answered(id);
     if (!next && prev) this._rememberSessionTopic(getTerminal(id));
     // A pinned tab out of its topic goes back to the zone of pinned tabs
     // outside any; one joining a topic from that zone goes to its topic's
@@ -2285,6 +2290,8 @@ class TerminalManager extends BaseComponent {
     const td = getTerminal(id);
     if (td?.topicRole !== 'pilot') return false;
     this._dropPilot(id, tabTopics.normalizeTopic(td.topic)?.name);
+    // Its sessions owe it nothing any more, nor a pilot made after it.
+    require('../../services/PilotStalls').settleTopic(tabTopics.normalizeTopic(td.topic)?.id);
     this._refreshTopicGroups();
     require('../../services/TerminalSessionService').saveTerminalSessions();
     return true;

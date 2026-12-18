@@ -574,6 +574,8 @@ contextBridge.exposeInMainWorld('electron_api', {
     onPermissionResolved: createListener('chat-permission-resolved'),
     onPilotChildQuery: createListener('chat-pilot-child-query'),
     answerPilotChild: (params) => ipcRenderer.invoke('chat-pilot-child-answer', params),
+    // ...and whether a tab owes that pilot a word, where only the renderer knows.
+    pilotOwes: (params) => ipcRenderer.invoke('chat-pilot-owes', params),
     onPilotReport: createListener('chat-pilot-report'),
     onForkRejected: createListener('chat-fork-rejected'),
     generateTabName: (params) => ipcRenderer.invoke('chat-generate-tab-name', params),

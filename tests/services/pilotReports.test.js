@@ -91,6 +91,25 @@ describe('who is whose', () => {
     expect(Reports.answerFor('t-loose', { topic: 'checkout' })).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
   });
 
+  test('a session it opened or wrote to, still at work, will wake it: what it sends back when done', () => {
+    // A session waiting on sessions of its own was sent back at every turn end.
+    updateTerminal(2, { owesPilotSince: 1_800_000_000_000 });
+    const OWES = { ticket: 'ENG-12', pilot: 'Checkout plan', ticketSession: true, owes: true };
+    terminalsState.get().terminals.set(5, { project, mode: 'chat', name: 'Helper', tabId: 't-help', openedBy: 't-12', status: 'working' });
+    expect(Reports.answerFor('t-12')).toEqual({ ...OWES, woken: true });
+    // At rest, it will send nothing more on its own.
+    updateTerminal(5, { status: 'ready' });
+    expect(Reports.answerFor('t-12')).toEqual(OWES);
+    // A prompt open, or a background task, is still at work.
+    updateTerminal(5, { backgroundTasks: 1 });
+    expect(Reports.answerFor('t-12')).toMatchObject({ woken: true });
+    updateTerminal(5, { backgroundTasks: 0, openedBy: null, briefedBy: 't-12', status: 'loading' });
+    expect(Reports.answerFor('t-12')).toMatchObject({ woken: true });
+    // One another session wrote to says nothing about this one.
+    updateTerminal(5, { briefedBy: 't-relaunched' });
+    expect(Reports.answerFor('t-12')).toEqual(OWES);
+  });
+
   test('main\'s questions are answered, its reports filed', () => {
     Reports.init();
     api.chat.onPilotChildQuery.mock.calls[0][0]({ requestId: 'q1', tabId: 't-12' });

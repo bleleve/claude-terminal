@@ -15,13 +15,22 @@
  * A session owes its pilot a word from the moment its pilot gives it work (a
  * brief, a tab_send framed as the pilot's; a ticket session the pilot's topic
  * launched) until it reports done, ready or a question. A message the user
- * types into it makes it the user's: it owes the pilot nothing then.
+ * types into it makes it the user's: it owes the pilot nothing then. Nor
+ * once its pilot stops piloting, or it moves to another topic.
+ *
+ * Main keeps a mark of its own (main/services/PilotGuard.js `owing`), set
+ * when the turn that reads the pilot's message starts rather than when it is
+ * queued, and only asks about a tab it marked. What main cannot see in the
+ * messages (a ticket handed out, a restored tab, the user taking the session
+ * over, the pilot stopping, the tab changing topic) is told to it from here
+ * (`tellMain`).
  *
  * A topic is stalled on a session when all of this holds, for STALL_MS:
  *
  *   - the session owes its pilot a word, and a turn of its ended since;
  *   - it rests with nothing to wake it: no prompt open, no background task,
- *     no dated wait, no scheduled job, no hold;
+ *     no dated wait, no scheduled job, no hold, no session it handed work to
+ *     still at work;
  *   - no agent saw it come to rest since (a pilot's tab_wait on it returns
  *     then, and the pilot knows);
  *   - the pilot rests: no turn under way, no prompt open, no hold, no dated
@@ -71,18 +80,57 @@ function save() {
 //   restedAt        when its last turn ended
 //   agentSawAt      when an agent's tab_wait last saw it come to rest
 
-/** The pilot gave the session work: it owes the pilot a word from now. */
-function owe(id, at = Date.now()) {
-  if (id == null || !terminals().getTerminal(id)) return;
-  terminals().updateTerminal(id, { owesPilotSince: at });
-  save();
+/**
+ * Tell main what a tab owes where only the renderer decides it
+ * (main/services/PilotGuard.js setOwes). Main marks a pilot's message on its
+ * own, when the turn that reads it starts: marking it here as it is queued
+ * would make the turn running owe a word on a message it has not read.
+ */
+function tellMain(id, owes) {
+  const tabId = terminals().getTerminal(id)?.tabId;
+  if (!tabId) return;
+  try {
+    Promise.resolve(api()?.chat?.pilotOwes?.({ tabId, owes })).catch(() => {});
+  } catch (e) { /* no bridge: main asks nothing of this tab */ }
 }
 
-/** The session reported to its pilot, or the pilot was told for it. */
+/** The pilot gave the session work: it owes the pilot a word from now. */
+function mark(id, at = Date.now()) {
+  if (id == null || !terminals().getTerminal(id)) return false;
+  terminals().updateTerminal(id, { owesPilotSince: at });
+  save();
+  return true;
+}
+
+/**
+ * A ticket handed out in the pilot's topic, its brief sent (TicketSessions):
+ * the brief is not framed as the pilot's, so main hears it from here.
+ */
+function owe(id, at = Date.now()) {
+  if (mark(id, at)) tellMain(id, true);
+}
+
+/**
+ * The session reported to its pilot, the pilot was told for it, the user
+ * took it over, its pilot stopped or it moved to another topic: it owes
+ * nothing, here and in main.
+ */
 function answered(id) {
   if (id == null || !terminals().getTerminal(id)?.owesPilotSince) return;
   terminals().updateTerminal(id, { owesPilotSince: null });
   save();
+  tellMain(id, false);
+}
+
+/**
+ * The topic's pilot stopped piloting: its sessions owe it nothing any more,
+ * and a later pilot of the topic did not give them that work.
+ */
+function settleTopic(topicId) {
+  if (!topicId) return;
+  for (const [id, td] of terminals().getTerminals()) {
+    if (td?.topic?.id === topicId) answered(id);
+  }
 }
 
 /**
@@ -96,7 +144,8 @@ function noteMessage(id, text, { fromOutside = false } = {}) {
   if (id == null) return;
   const relayed = parseRelayed(text);
   if (fromOutside) {
-    if (relayed?.some((r) => r.kind === 'message' && r.sender === 'pilot')) owe(id);
+    // Main marks it itself, when the turn that reads it starts.
+    if (relayed?.some((r) => r.kind === 'message' && r.sender === 'pilot')) mark(id);
     return;
   }
   if (!relayed) answered(id);
@@ -115,7 +164,11 @@ function saved(td) {
   return { since: td.owesPilotSince, restedAt: td.restedAt || null, sawAt: td.agentSawAt || null };
 }
 
-/** Put it back on a restored tab. */
+/**
+ * Put it back on a restored tab, and in main, which starts with no mark: a
+ * restored session that owed its pilot a word still owes it on the turn it
+ * ends next.
+ */
 function restore(id, raw) {
   if (id == null || !raw || !Number.isFinite(raw.since)) return;
   terminals().updateTerminal(id, {
@@ -123,9 +176,28 @@ function restore(id, raw) {
     ...(Number.isFinite(raw.restedAt) ? { restedAt: raw.restedAt } : {}),
     ...(Number.isFinite(raw.sawAt) ? { agentSawAt: raw.sawAt } : {}),
   });
+  tellMain(id, true);
 }
 
 // ── The rule ─────────────────────────────────────────────────────────────────
+
+/** A session still at work: a turn running or starting, a prompt open, a background task. */
+const atWork = (td) => td?.status === 'working' || td?.status === 'loading' || !!td?.pendingPermission || td?.backgroundTasks > 0;
+
+/**
+ * Whether a session the tab opened (`terminal_create`, `openedBy`) or last
+ * wrote to (`tab_send`, `briefedBy`), both recorded by features/mcpTabCreate.js
+ * and mcpTabSend.js, is still at work: what it sends back when it is done
+ * wakes the tab. A session that split its work over sessions of its own and
+ * waits on them was sent back to report at every turn end.
+ */
+function helperAtWork(td) {
+  if (!td?.tabId) return false;
+  for (const other of terminals().getTerminals().values()) {
+    if (other !== td && (other?.openedBy === td.tabId || other?.briefedBy === td.tabId) && atWork(other)) return true;
+  }
+  return false;
+}
 
 /**
  * Whether a chat session rests with nothing that will wake it, and has for
@@ -140,6 +212,7 @@ function stillFor(td, now) {
     && !td.wait
     && !(Array.isArray(td.crons) && td.crons.length)
     && !td.onHold
+    && !helperAtWork(td)
     && (!td.restedAt || now - td.restedAt >= STALL_MS);
 }
 
@@ -241,8 +314,11 @@ function messageFor(sessions, now = Date.now()) {
 module.exports = {
   STALL_MS,
   STALL_WATCHED_MS,
+  mark,
   owe,
   answered,
+  settleTopic,
+  helperAtWork,
   noteMessage,
   sawRest,
   saved,

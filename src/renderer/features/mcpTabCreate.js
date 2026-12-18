@@ -155,6 +155,10 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
     created = Array.from(terminals.values()).find(td => td.tabId && !existingTabIds.has(td.tabId) && td.project?.id === project.id) || null;
   }
   if (!created?.tabId) return { ok: false, error: 'Tab was created but tabId could not be resolved' };
+  // Who opened it: while it works, what it sends back will wake its opener,
+  // which may rest meanwhile (services/PilotStalls.js helperAtWork). Read only
+  // as a turn ends, never drawn: no redraw to notify.
+  if (data.callerTabId) created.openedBy = data.callerTabId;
 
   // What it joined, read back from the tab: a plain shell cannot hold one.
   const joined = created.topic?.name || null;

@@ -68,6 +68,7 @@ beforeEach(() => {
   api = {
     autopilot: { crewRecord: jest.fn(), crewHandled: jest.fn() },
     chat: {
+      pilotOwes: jest.fn(async () => {}),
       loadHistory: jest.fn(async () => ({
         success: true,
         messages: [
@@ -101,6 +102,20 @@ describe('the rule', () => {
     ]) {
       expect(stalled([pilot(), child(extra)])).toEqual([]);
     }
+  });
+
+  test('not while a session it opened or last wrote to is still at work: that one wakes it', () => {
+    // A session that split its work over sessions of its own waits on them.
+    const helper = (extra) => tab(4, { name: 'Helper', topic: null, status: 'working', ...extra });
+    setup({ tabs: [pilot(), child(), helper({ openedBy: 't-2' })] });
+    expect(stalled([pilot(), child()])).toEqual([]);
+    setup({ tabs: [pilot(), child(), helper({ briefedBy: 't-2', status: 'ready', backgroundTasks: 1 })] });
+    expect(stalled([pilot(), child()])).toEqual([]);
+    // At rest, it sends nothing more; and one another session opened says nothing.
+    setup({ tabs: [pilot(), child(), helper({ openedBy: 't-2', status: 'ready' })] });
+    expect(stalled([pilot(), child()])).toEqual([2]);
+    setup({ tabs: [pilot(), child(), helper({ openedBy: 't-3' })] });
+    expect(stalled([pilot(), child()])).toEqual([2]);
   });
 
   test('not while the pilot is at work, waits on the user, waits for a date or is held', () => {
@@ -167,6 +182,31 @@ describe('who owes the pilot a word', () => {
     expect(getTerminal(2).owesPilotSince).toBeFalsy();
   });
 
+  test('main hears what only the renderer decides: a ticket handed out owes, the user taking over settles; a pilot\'s message it reads itself', () => {
+    // Told as it is queued, the pilot's message would make the turn running
+    // owe a word on a message it has not read: main marks it as it is read.
+    Stalls.noteMessage(2, formatMessage({ text: 'Review PR 87.', sender: 'pilot', from: 'Billing revamp', tab: 't-1' }), { fromOutside: true });
+    expect(api.chat.pilotOwes).not.toHaveBeenCalled();
+    Stalls.noteMessage(2, 'where are you at?');
+    expect(api.chat.pilotOwes).toHaveBeenLastCalledWith({ tabId: 't-2', owes: false });
+    Stalls.owe(2);
+    expect(api.chat.pilotOwes).toHaveBeenLastCalledWith({ tabId: 't-2', owes: true });
+    api.chat.pilotOwes.mockClear();
+    // Nothing owed, nothing to say.
+    Stalls.answered(1);
+    expect(api.chat.pilotOwes).not.toHaveBeenCalled();
+  });
+
+  test('its pilot stopping settles every session of the topic, here and in main', () => {
+    setup({ tabs: [pilot(), tab(2, { owesPilotSince: NOW }), tab(3, { owesPilotSince: NOW }), tab(4, { topic: null, owesPilotSince: NOW })] });
+    Stalls.settleTopic('tp1');
+    expect(getTerminal(2).owesPilotSince).toBeNull();
+    expect(getTerminal(3).owesPilotSince).toBeNull();
+    expect(api.chat.pilotOwes).toHaveBeenCalledWith({ tabId: 't-3', owes: false });
+    // Another topic's session, or none, keeps what it owes.
+    expect(getTerminal(4).owesPilotSince).toBe(NOW);
+  });
+
   test('the user typing into it makes it theirs; a report or the Navigator\'s word settles it', () => {
     Stalls.owe(2, NOW);
     Stalls.noteMessage(2, 'tu en es où ?', { fromOutside: false });
@@ -190,6 +230,8 @@ describe('who owes the pilot a word', () => {
     expect(JSON.parse(JSON.stringify(saved))).toEqual({ since: 10, restedAt: 20, sawAt: 5 });
     Stalls.restore(2, saved);
     expect(getTerminal(2)).toMatchObject({ owesPilotSince: 10, restedAt: 20, agentSawAt: 5 });
+    // Main starts a run with no mark: it hears that the restored session still owes a word.
+    expect(api.chat.pilotOwes).toHaveBeenCalledWith({ tabId: 't-2', owes: true });
     Stalls.restore(2, { since: 'garbage' });
     expect(getTerminal(2).owesPilotSince).toBe(10);
   });
