@@ -122,7 +122,7 @@ async function createTabForMcp(data, { getProject, TerminalManager, getTerminals
   const leads = !pilots && pilotId != null && mode === 'chat' && !!topic?.id && canPilot(caller) && normalizeTopic(caller.topic)?.id === topic.id;
   const sender = pilots || leads ? 'pilot' : 'session';
   const brief = mode === 'chat' && typeof data.prompt === 'string'
-    ? framed(data.prompt, { sender, from: caller?.name || '', tab: caller ? data.callerTabId : '' })
+    ? framed(data.prompt, { sender, ...(leads ? { lead: true } : {}), from: caller?.name || '', tab: caller ? data.callerTabId : '' })
     : data.prompt;
   // Only a Claude session works on a ticket. A plain terminal told to link
   // one says it did not, rather than drop the key without a word.

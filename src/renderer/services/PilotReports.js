@@ -42,8 +42,13 @@
  * the plan and where the user decides about found work, so a question about
  * the plan does not stop at a session that cannot answer it. Once the topic's
  * pilot gives the session work of its own, the end of it goes to the topic's
- * pilot too (`yielded`, topics.js ledByAfterMessage). A sub-pilot that closed
- * or left the topic hands its sessions back to the topic's pilot. What a
+ * pilot too (`yielded`, topics.js ledByAfterMessage). Its sub-pilot is still
+ * told then (tellLead): any message from the topic's pilot yields, an
+ * acknowledgement or a "stand by" as much as a brief, since telling them apart
+ * would be a guess on the pilot's wording, and a sub-pilot that heard nothing
+ * waited on its session for good and never reported its own part. A
+ * sub-pilot that closed or left the topic hands its sessions back to the
+ * topic's pilot. What a
  * sub-pilot is sent says it is one (`toLead`, messageFor): the topic's plan
  * is not its to hold.
  *
@@ -65,7 +70,7 @@
 const { t } = require('../i18n');
 const { formatReport } = require('../ui/components/chat/relayedReports');
 const { makeHold } = require('../ui/components/terminal/sessionHold');
-const { reportsToLead } = require('../ui/components/terminal/topics');
+const { reportsToLead, leadOf } = require('../ui/components/terminal/topics');
 
 const api = () => window.electron_api;
 const TM = () => require('../ui/components/TerminalManager');
@@ -166,9 +171,11 @@ function wakesItself(td) {
 }
 
 /**
- * main's question, for the tab its stable id names: `{ ticket, pilot, ticketSession }`
- * or null. A session in a topic answers for its own; one outside any topic,
- * for the topic its report names.
+ * main's question, for the tab its stable id names: `{ ticket, pilot,
+ * pilotTab, ticketSession }` or null. A session in a topic answers for its
+ * own; one outside any topic, for the topic its report names. `pilotTab`, the
+ * tab id of the pilot its report of `kind` goes to, lets main tell when the
+ * one a session waits on is gone (main/services/PilotGuard.js).
  *
  * A session of the topic also says whether it owes its pilot a word
  * (`owes`: the pilot gave it work it has not reported on, PilotStalls) and
@@ -186,6 +193,7 @@ function answerFor(tabId, { topic = null, kind = null } = {}) {
   return {
     ticket: child.ticket,
     pilot: child.pilotTd.name || '',
+    ...(child.pilotTd.tabId ? { pilotTab: child.pilotTd.tabId } : {}),
     ticketSession: child.ticketSession,
     ...(own && td?.owesPilotSince ? { owes: true } : {}),
     ...(own && wakesItself(td) ? { woken: true } : {}),
@@ -198,6 +206,55 @@ function save() {
 
 /** A tab whose session waits on the user: an open prompt nobody has answered. */
 const waitsOnUser = (td) => !!td?.pendingPermission;
+
+/**
+ * A done, ready or question entry into a pilot's conversation: sent at once
+ * (queued behind its turn if it is working), or held on its card while it
+ * waits on the user (releaseHeld sends it then). 'sent', 'held', or null
+ * when its chat could not take it (gone since, or not mounted yet).
+ */
+function sendStraight(targetId, target, entry) {
+  if (waitsOnUser(target)) {
+    terminals().updateTerminal(targetId, { pilotReports: withReport(target.pilotReports, { ...entry, held: true }) });
+    save();
+    return 'held';
+  }
+  const res = TM().sendToTab(target.tabId, messageFor(entry), { background: true });
+  return res?.ok ? 'sent' : null;
+}
+
+/**
+ * A session's done or ready that went to the topic's pilot because the pilot
+ * wrote to it after its sub-pilot (`yielded`, topics.js ledByAfterMessage):
+ * its sub-pilot, still open and leading it, hears it too. The rule is
+ * structural, not a reading of what the pilot wrote: the sub-pilot briefed
+ * the session and waits on it, so whoever else hears its end, it does as
+ * well. Before this, a pilot's "stand by" took the session away from its
+ * sub-pilot, which was never told, rested with its session's work unheard
+ * of, and never reported its own part. Told as a copy (`reportedTo`,
+ * messageFor): the topic's pilot takes the next step, the sub-pilot only
+ * checks it against its brief. No toast: the user was told once, about the
+ * report itself.
+ */
+function tellLead(found, targetId, entry) {
+  if (!TO_LEAD.has(entry.kind)) return;
+  const { getTerminal, updateTerminal, terminalsState } = terminals();
+  const leadId = leadOf(terminalsState.get().terminals, found.id);
+  if (leadId == null || String(leadId) === String(targetId)) return;
+  const lead = getTerminal(leadId);
+  if (!lead?.tabId) return;
+  const copy = {
+    ...entry,
+    id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    toLead: true,
+    reportedTo: getTerminal(targetId)?.name || '',
+  };
+  // Its chat not mounted yet: a card, as for any report that could not go.
+  if (!sendStraight(leadId, lead, copy)) {
+    updateTerminal(leadId, { pilotReports: withReport(lead.pilotReports, copy) });
+    save();
+  }
+}
 
 /**
  * A report from main, filed on the pilot of the session that made it.
@@ -267,13 +324,9 @@ function deliver({ tabId, report } = {}) {
     save();
   }
   if (straight && child && target?.tabId) {
-    const held = waitsOnUser(target);
-    const res = held ? null : TM().sendToTab(target.tabId, messageFor(entry), { background: true });
-    if (held) {
-      updateTerminal(targetId, { pilotReports: withReport(target.pilotReports, { ...entry, held: true }) });
-      save();
-    }
-    if (held || res?.ok) {
+    const res = sendStraight(targetId, target, entry);
+    if (res) {
+      tellLead(found, targetId, entry);
       try {
         require('../ui/components/Toast').showToast({
           type: 'info',
@@ -283,11 +336,13 @@ function deliver({ tabId, report } = {}) {
           onAction: () => show(targetId),
         });
       } catch (e) { /* the pilot has the message all the same */ }
-      return held ? { targetId, entry, held: true } : { targetId, entry, sent: true };
+      return { targetId, entry, [res]: true };
     }
   }
   updateTerminal(targetId, { pilotReports: withReport(target?.pilotReports, entry) });
   save();
+  // A done or ready its pilot could not take now still reaches its sub-pilot.
+  if (straight && child) tellLead(found, targetId, entry);
   ask(entry);
   // A question has nothing to triage: whether it becomes a ticket is not
   // what it asks, and only the user answers it. Its card hands it to Claude.
@@ -421,7 +476,15 @@ function messageFor(entry, { ticket = true } = {}) {
   if (entry.proof) lines.push(`Proof: ${entry.proof}`);
   if (entry.details) lines.push(entry.details);
   if (entry.head) lines.push(`Branch: \`${entry.head}\`, which may already hold its changes.`);
-  if (entry.kind === 'done' && entry.toLead) {
+  const elsewhere = entry.toLead && entry.reportedTo != null;
+  const pilotName = entry.reportedTo ? ` (${entry.reportedTo})` : '';
+  if (entry.kind === 'done' && elsewhere) {
+    // A copy: the topic's pilot heard it first and takes the topic's next
+    // step (tellLead). The sub-pilot is not to start that step a second time.
+    lines.push(`It reported this to the topic's pilot${pilotName}, which gave it work after your brief and takes the next step. Check it against the brief you gave it, and report your own part to your pilot once it is all in. Its full account (checks, review, logs) stays in its tab.`);
+  } else if (entry.kind === 'ready' && elsewhere) {
+    lines.push(`It waits on the topic's pilot${pilotName}, which gave it work after your brief and takes it from there: do not review, merge or send it its next step yourself. Check it against the brief you gave it, and report your own part to your pilot once it is all in. Its full account stays in its tab.`);
+  } else if (entry.kind === 'done' && entry.toLead) {
     // To the session that briefed it, which holds no plan of the topic's: it
     // carries on with its own part, and reports that to its own pilot.
     lines.push('Check it against the brief you gave it and send it its next step if it has one; report your own part to your pilot once it is all in. Its full account (checks, review, logs) stays in its tab.');

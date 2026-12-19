@@ -135,6 +135,19 @@ test('a member of the topic the pilot did not start from a ticket is answered to
   expect(await pending).toEqual({ ticket: '', pilot: 'Checkout plan', ticketSession: false });
 });
 
+test('the answer carries the pilot\'s tab id, so a hold on it goes once it is gone: a string or nothing', async () => {
+  const { service, sent } = load();
+  const ask = async (child) => {
+    const pending = service._askChild('t-3');
+    await new Promise((r) => setImmediate(r));
+    const q = sent.filter((e) => e.channel === 'chat-pilot-child-query').pop();
+    service.resolveChildQuery(q.data.requestId, child);
+    return pending;
+  };
+  expect(await ask({ ticket: '', pilot: 'Design pass', pilotTab: 't-2' })).toEqual({ ticket: '', pilot: 'Design pass', pilotTab: 't-2', ticketSession: false });
+  expect(await ask({ ticket: '', pilot: 'Design pass', pilotTab: 2 })).toEqual({ ticket: '', pilot: 'Design pass', ticketSession: false });
+});
+
 test('a report naming a topic: the name goes to the renderer with the question', async () => {
   const { service, sent } = load();
   const pending = service._askChild('t-loose', { topic: 'Billing revamp' });

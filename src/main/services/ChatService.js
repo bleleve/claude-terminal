@@ -1532,8 +1532,9 @@ class ChatService {
    * Ask the renderer whether a tab is a session with a pilot, and which one
    * hears its report of `kind` (its sub-pilot or its topic's). Answered by
    * `resolveChildQuery`; a renderer that does not answer
-   * in time is a "no", so a hook never holds a session up.
-   * @returns {Promise<{ ticket: string, pilot: string }|null>}
+   * in time is a "no", so a hook never holds a session up. `pilotTab`: the
+   * tab id of that pilot, so a hold on it is lifted once it is gone.
+   * @returns {Promise<{ ticket: string, pilot: string, pilotTab?: string }|null>}
    */
   _askChild(tabId, { timeoutMs = 3000, topic = null, kind = null } = {}) {
     if (!this.mainWindow || this.mainWindow.isDestroyed?.()) return Promise.resolve(null);
@@ -1550,6 +1551,7 @@ class ChatService {
           ? {
             ticket: String(child.ticket || ''),
             pilot: String(child.pilot || ''),
+            ...(typeof child.pilotTab === 'string' && child.pilotTab ? { pilotTab: child.pilotTab } : {}),
             ticketSession: child.ticketSession === true,
             // Whether it owes its pilot a word, and whether something will wake it (PilotGuard.owesReport).
             ...(child.owes === true ? { owes: true } : {}),

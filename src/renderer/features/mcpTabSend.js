@@ -36,21 +36,23 @@ const { formatMessage } = require('../ui/components/chat/relayedReports');
 const { leads, ledByAfterMessage } = require('../ui/components/terminal/topics');
 
 /**
- * Whether the tab `from` pilots the tab `to`: it pilots the topic `to` is in,
- * or it leads `to` there, as the session of that topic that opened it
- * (terminal/topics.js leads). Only in a topic that has a pilot: without one,
- * nobody leads anybody.
+ * How the tab `from` pilots the tab `to`: 'pilot' when it pilots the topic
+ * `to` is in, 'lead' when it leads `to` there, as the session of that topic
+ * that opened it (terminal/topics.js leads), else null. Only in a topic that
+ * has a pilot: without one, nobody leads anybody.
  * @param {{ id: any, data: Object }|null} from
  * @param {{ data: Object }} to
  * @param {{ pilotOf?: (topicId: string) => any }} TerminalManager
+ * @returns {'pilot'|'lead'|null}
  */
 function pilotsTopicOf(from, to, TerminalManager) {
   const topicId = to?.data?.topic?.id;
-  if (!from || !topicId || from.data?.topic?.id !== topicId) return false;
+  if (!from || !topicId || from.data?.topic?.id !== topicId) return null;
   // No pilot in the topic, no one leads there either (topics.js hasPilot).
   const pilot = typeof TerminalManager.pilotOf === 'function' ? TerminalManager.pilotOf(topicId) : null;
-  if (pilot == null) return false;
-  return String(pilot) === String(from.id) || leads(from.data, to.data);
+  if (pilot == null) return null;
+  if (String(pilot) === String(from.id)) return 'pilot';
+  return leads(from.data, to.data) ? 'lead' : null;
 }
 
 /*
@@ -68,7 +70,7 @@ const SLASH_COMMAND = /^\/[a-z][\w:-]*(?:\s|$)/i;
  * arrive from them. Inside the new frame, the old one is only text
  * (relayedReports.js neutralises its tags).
  * @param {string} text
- * @param {{ sender: 'pilot'|'session', from?: string, tab?: string }} who
+ * @param {{ sender: 'pilot'|'session', from?: string, tab?: string, lead?: boolean }} who
  * @returns {string}
  */
 function framed(text, who) {
@@ -89,8 +91,11 @@ function framedFor(content, to, callerTabId, TerminalManager) {
   const text = String(content ?? '');
   if (to?.data?.mode !== 'chat') return text;
   const from = callerTabId ? TerminalManager.getTabByTabId(callerTabId) : null;
+  const role = pilotsTopicOf(from, to, TerminalManager);
   return framed(text, {
-    sender: pilotsTopicOf(from, to, TerminalManager) ? 'pilot' : 'session',
+    sender: role ? 'pilot' : 'session',
+    // Labelled as the session that opened it, not as the topic's pilot.
+    ...(role === 'lead' ? { lead: true } : {}),
     from: from?.data?.name || '',
     tab: from ? callerTabId : '',
   });
@@ -120,6 +125,8 @@ function sendForMcp(data, { TerminalManager, crew }) {
   }
   if (res?.ok && ledBy !== undefined) {
     require('../state/terminals.state').updateTerminal(found.id, { ledBy });
+    // Its tab says whether the topic's pilot took the end of its work over.
+    TerminalManager.refreshLedMarks?.();
     try { require('../services/TerminalSessionService').saveTerminalSessions(); } catch (e) { /* saved with the next change */ }
   }
   return hold && res?.ok ? { ...res, held: true } : res;

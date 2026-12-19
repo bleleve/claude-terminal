@@ -68,6 +68,13 @@ const { isUserActionTool } = require('../../shared/user-action');
  * head"), and ask the user to approve it in its own tab while the pilot
  * asked the same thing in its tab: the user marked both done.
  *
+ * The hold is on the tab the report went to (`to`): a ready one may have gone
+ * to the session that leads it (renderer terminal/topics.js leadOf), and once
+ * that one closes, the same question resolves to the topic's pilot, which
+ * never got the report and will send nothing. The hold is lifted then, as for
+ * a pilot that left: the session was otherwise refused every question until
+ * the user typed into it.
+ *
  * A session its pilot gave work to owes the pilot a word until it reports
  * (renderer/services/PilotStalls.js), and a pilot is not told when a session
  * rests. A turn that ends owing it, with nothing to wake the session, is sent
@@ -151,9 +158,10 @@ const stamp = (updatedInput) => ({ hookSpecificOutput: { hookEventName: 'PreTool
 
 /**
  * @param {object} deps
- * @param {(tabId: string, opts?: { topic?: string, kind?: string }) => Promise<{ ticket: string, pilot: string, ticketSession?: boolean }|null>} deps.askChild
+ * @param {(tabId: string, opts?: { topic?: string, kind?: string }) => Promise<{ ticket: string, pilot: string, pilotTab?: string, ticketSession?: boolean }|null>} deps.askChild
  *   the renderer's answer: is this tab in a topic with a pilot (or, for a
  *   report naming one, is there an open topic of that name), and which pilot
+ *   (its name, and its tab id)
  * @param {(report: { tabId: string, report: object }) => void} deps.emit hands a report to the renderer
  * @param {(...args: any[]) => void} [deps.log]
  */
@@ -161,8 +169,9 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
   /**
    * Tabs whose session put a question to the user through its pilot, or
    * reported its part ready, and has not heard back since:
-   * tab id -> { kind, title, at, topic }.
-   * @type {Map<string, { kind: 'question'|'ready', title: string, at: number, topic: string }>}
+   * tab id -> { kind, title, at, topic, to }, `to` the tab id the report went
+   * to, when the renderer named it.
+   * @type {Map<string, { kind: 'question'|'ready', title: string, at: number, topic: string, to: string|null }>}
    */
   const waiting = new Map();
   /**
@@ -237,7 +246,7 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
         emit({ tabId: ctx.tabId, report: { kind, title, details: clip(String(toolInput.details || '')), ...(prs.length ? { prs } : {}), ...(proof ? { proof } : {}), ...(topic ? { topic } : {}) } });
         // Found work is someone else's: the session still owes a word on its own.
         if (kind !== 'report') owing.delete(ctx.tabId);
-        if (kind === 'question' || kind === 'ready') waiting.set(ctx.tabId, { kind, title, at: Date.now(), topic });
+        if (kind === 'question' || kind === 'ready') waiting.set(ctx.tabId, { kind, title, at: Date.now(), topic, to: child.pilotTab || null });
         return allow({ ...toolInput, delivered: true, pilot: child.pilot || '' });
       } catch (e) {
         log('[PilotGuard] PreToolUse failed, letting the call through:', e?.message || e);
@@ -255,8 +264,10 @@ function createPilotGuard({ askChild, emit, log = (...a) => console.warn(...a) }
       const open = tabId ? waiting.get(tabId) : null;
       if (!open) return {};
       // A pilot that left will relay nothing: the session asks for itself.
+      // So does one that now resolves to another tab than the report went
+      // to: its lead closed, and the topic's pilot never got that report.
       const child = await askChild(tabId, { ...(open.topic ? { topic: open.topic } : {}), kind: open.kind });
-      if (!child) {
+      if (!child || (open.to && child.pilotTab && child.pilotTab !== open.to)) {
         waiting.delete(tabId);
         return {};
       }
