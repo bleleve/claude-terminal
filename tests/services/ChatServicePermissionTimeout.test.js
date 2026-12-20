@@ -156,7 +156,7 @@ describe('ChatService permission prompts', () => {
     afterEach(() => chatService.setPermissionObserver(null));
 
     test('hears every prompt with what it needs to answer it, then how it ended', async () => {
-      const p = request('AskUserQuestion');
+      const p = request('AskUserQuestion', { toolUseID: 'toolu_1' });
       const requestId = lastRequestId();
       expect(observer.onRequest).toHaveBeenCalledWith({
         requestId,
@@ -164,6 +164,8 @@ describe('ChatService permission prompts', () => {
         toolName: 'AskUserQuestion',
         input: { command: 'ls' },
         session: { cwd: '/repo', projectId: 'p1', accountId: 'acc', cliSessionId: 'cli-1', tabId: null },
+        // The tool call it answers: the session's Timeline ties the decision to the transcript by it.
+        toolUseId: 'toolu_1',
       });
       const answer = { behavior: 'allow', updatedInput: { answers: { q: 'a' } } };
       chatService.resolvePermission(requestId, answer);

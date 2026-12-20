@@ -49,6 +49,12 @@ function registerAutopilotHandlers() {
   // proposes on it, and hears back what became of it.
   ipcMain.handle('autopilot:report-raised', guard((args) => autopilot.onReport(args)));
   ipcMain.handle('autopilot:report-settled', guard((args) => autopilot.reportSettled(args)));
+  // The decision journal: read whole once, then followed through
+  // `autopilot-journal-event`; tabs are named by the renderer, which sees them.
+  ipcMain.handle('autopilot:journal', guard(() => autopilot.journalList()));
+  ipcMain.handle('autopilot:journal-label', guard((args) => autopilot.journalLabel(args)));
+  // A correction the user sent from a dossier: written on that decision.
+  ipcMain.handle('autopilot:journal-redirected', guard((args) => autopilot.journalRedirected(args)));
 }
 
 module.exports = { registerAutopilotHandlers };

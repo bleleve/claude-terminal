@@ -299,6 +299,10 @@ describe('finished sessions', () => {
     expect(toast.message).not.toContain('Sessions closed');
     expect(toast.message).toContain('Left open: ENG-12 Address form');
     expect(toast.message).toContain('Kept: acme-eng-12');
+    // The journal keeps it as not closed: nothing to reopen, no worktree removed.
+    const { entry } = api.autopilot.crewRecord.mock.calls.at(-1)[0];
+    expect(entry.effects.tabs).toEqual([expect.objectContaining({ closed: false })]);
+    expect(entry.effects.worktrees).toEqual([]);
   });
 
   test('a branch git will not delete is kept and said; a worktree with changes or in use is left alone', async () => {

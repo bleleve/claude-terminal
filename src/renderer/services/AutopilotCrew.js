@@ -427,7 +427,9 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
  * Move a ticket to the first Done state its tracker offers it. Only ever on
  * the user's Confirm of a session that reported its work done while the
  * ticket stayed open: the crew never moves a ticket on its own.
- * @returns {Promise<boolean>} whether it moved (false: already done or canceled)
+ * @returns {Promise<false|{ from: Object, to: Object }>} false when it did not
+ *   move (already done or canceled); else the state it left and the one it took,
+ *   which the journal keeps so the move can be undone
  */
 async function moveToDone({ connectionId, key }) {
   const trackers = api()?.issueTrackers;
@@ -443,7 +445,35 @@ async function moveToDone({ connectionId, key }) {
   const res = await trackers.updateIssue(connectionId, key, { stateId: done.id });
   if (!res?.ok) throw new Error(res?.error || 'refused');
   _ticketStates.set(`${connectionId}:${key}`, { at: Date.now(), category: 'done' });
-  return true;
+  const st = got.issue?.state || {};
+  return { from: { id: st.id || null, name: st.name || null, category: st.category || null }, to: { id: done.id, name: done.name || null, category: 'done' } };
+}
+
+/**
+ * A tab as it is before the crew closes it: what reopening it in its topic
+ * takes (the journal's `effects.tabs`, shared/autopilot-journal.js).
+ */
+function tabRecord(td, closed) {
+  return {
+    tabId: td?.tabId || null,
+    cliSessionId: td?.claudeSessionId || null,
+    cwd: td?.cwd || null,
+    name: td?.name || null,
+    topicId: td?.topic?.id || null,
+    topicName: td?.topic?.name || null,
+    topicRole: td?.topicRole || null,
+    ticketRef: td?.ticketRef || null,
+    ticketConnectionId: td?.ticketConnectionId || null,
+    mode: td?.mode || null,
+    projectId: projectIdOf(td),
+    closed,
+  };
+}
+
+/** The commit a deleted branch pointed at, from git's "Deleted branch x (was 1a2b3c4)." */
+function deletedSha(output) {
+  const m = /\(was ([0-9a-f]{7,40})\)/.exec(String(output || ''));
+  return m ? m[1] : null;
 }
 
 /**
@@ -456,6 +486,9 @@ async function moveToDone({ connectionId, key }) {
  */
 async function land(plan, { settleMs = closeSettleMs } = {}) {
   const out = { moved: [], ticketErrors: [], closed: 0, refused: [], removed: [], kept: plan.sessions.flatMap((s) => s.kept), processes: 0, stacks: [], branches: [], branchesKept: [] };
+  // What it changed, for the journal: enough to tell it and, later, to undo it.
+  const effects = { tickets: [], tabs: [], worktrees: [], branches: [], stacks: [], processes: 0 };
+  out.effects = effects;
   const TM = require('../ui/components/TerminalManager');
   const terminals = terminalsState().get().terminals;
   const closing = [];
@@ -463,7 +496,11 @@ async function land(plan, { settleMs = closeSettleMs } = {}) {
     let failed = false;
     for (const tk of s.ticketsOpen || []) {
       try {
-        if (await moveToDone(tk)) out.moved.push(tk.key);
+        const moved = await moveToDone(tk);
+        if (moved) {
+          out.moved.push(tk.key);
+          effects.tickets.push({ key: tk.key, connectionId: tk.connectionId || null, ref: tk.ref || null, from: moved.from, to: moved.to });
+        }
       } catch (e) {
         console.error(`[AutopilotCrew] moving ${tk.key} to Done failed:`, e.message);
         out.ticketErrors.push(tk.key);
@@ -483,8 +520,12 @@ async function land(plan, { settleMs = closeSettleMs } = {}) {
   for (const s of [...closing.filter((x) => !onScreen(x)), ...closing.filter(onScreen)]) {
     const id = [...terminals.keys()].find((k) => String(k) === String(s.tabId));
     if (id === undefined) continue;
+    const before = terminals.get(id);
     try {
-      if (TM.closeTerminal(id, { background: true, closedBy: 'ground-crew' }) === false) {
+      const closed = TM.closeTerminal(id, { background: true, closedBy: 'ground-crew' }) !== false;
+      // A refused close is kept in the journal as such: nothing to reopen.
+      effects.tabs.push(tabRecord(before, closed));
+      if (!closed) {
         open.add(s);
         out.refused.push(s.name);
         continue;
@@ -503,8 +544,10 @@ async function land(plan, { settleMs = closeSettleMs } = {}) {
     if (!wt.remote) {
       const procs = await git.worktreeStopProcesses?.({ worktreePath: wt.dir }).catch(() => null);
       out.processes += procs?.stopped?.length || 0;
+      effects.processes += procs?.stopped?.length || 0;
       const compose = await git.worktreeComposeDown?.({ worktreePath: wt.dir }).catch(() => null);
       out.stacks.push(...(compose?.projects || []));
+      for (const project of compose?.projects || []) effects.stacks.push({ project, dir: wt.dir });
     }
     let res;
     try {
@@ -514,13 +557,16 @@ async function land(plan, { settleMs = closeSettleMs } = {}) {
     }
     if (!res?.success) {
       out.kept.push({ dir: wt.dir, reason: 'refused', error: res?.error || null });
+      effects.worktrees.push({ dir: wt.dir, branch: wt.branch || null, projectPath: wt.projectPath || null, removed: false, remote: !!wt.remote });
       continue;
     }
     out.removed.push(wt.dir);
+    effects.worktrees.push({ dir: wt.dir, branch: wt.branch || null, projectPath: wt.projectPath || null, removed: true, remote: !!wt.remote });
     if (!wt.branch) continue;
     const del = await git.deleteBranch?.({ projectPath: wt.projectPath, branch: wt.branch, force: false }).catch(() => null);
     if (del?.success) out.branches.push(wt.branch);
     else out.branchesKept.push(wt.branch);
+    effects.branches.push({ name: wt.branch, sha: deletedSha(del?.output), projectPath: wt.projectPath || null, deleted: !!del?.success });
   }
   return out;
 }
@@ -748,6 +794,17 @@ function journalEntry(p) {
   };
 }
 
+/**
+ * The journal entry for a landing once done: its sessions are closed by
+ * then, so the tab it is about is the first one closed, and what it changed
+ * goes with it (land's `effects`).
+ */
+function landedEntry(p, out) {
+  const entry = journalEntry(p);
+  const first = out?.effects?.tabs?.[0]?.tabId || null;
+  return { ...entry, tabId: entry.tabId || first, effects: out?.effects || null };
+}
+
 /** What the Mechanic waits to do on a pull request, its session being at work; null if nothing. */
 function mechanicWaits(url) {
   return (url && _mechanicWaiting.get(url)) || null;
@@ -852,7 +909,7 @@ async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
         _mechanicWaiting.set(row.pr.url, { code: row.verdict.code, agentId: agent.id, template: agent.template, agentName: agent.name || null });
         if (!_waitNoted.has(key)) {
           _waitNoted.add(key);
-          api()?.autopilot?.crewWaiting?.({ projectId, agentId: agent.id, entry: { kind: 'pr', proposal: { code: row.verdict.code, session: td.name || '', pr: { number: row.pr.number, title: row.pr.title || '', url: row.pr.url } }, tabId: td.tabId || null, subject: `#${row.pr.number} ${row.pr.title || ''}`.trim() } });
+          api()?.autopilot?.crewWaiting?.({ projectId, agentId: agent.id, key, entry: { kind: 'pr', proposal: { code: row.verdict.code, session: td.name || '', pr: { number: row.pr.number, title: row.pr.title || '', url: row.pr.url } }, tabId: td.tabId || null, subject: `#${row.pr.number} ${row.pr.title || ''}`.trim() } });
         }
       }
       continue;
@@ -1117,7 +1174,7 @@ function unreadHolds(store, topic, [id, td], pilot, now) {
   if (!tellPilot(pilot[1], td, reading.line)) return true;
   _readings.set(key, { ...reading, state: 'told' });
   const proposal = { decision: 'result', topic: topic.name, topicId: topic.id, sessions: [td.name || ''], line: reading.line };
-  api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: A.STALL_KIND, proposal, entry: { kind: A.STALL_KIND, proposal, tabId: td.tabId || null, subject: topic.name } });
+  api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: A.STALL_KIND, proposal, entry: { kind: A.STALL_KIND, proposal, tabId: td.tabId || null, subject: topic.name, decisionKey: `result:${key}` } });
   return false;
 }
 
@@ -1356,7 +1413,7 @@ async function evaluate(now = Date.now()) {
             standing.delete(key);
             if (plan.sessions.length) {
               const out = await land(plan);
-              api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'landed', proposal: proposalOf(plan), key, seenKeys, entry: journalEntry({ kind: 'landed', proposal: proposalOf(plan), plan }) });
+              api()?.autopilot?.crewHandled?.({ projectId, agentId: agent.id, kind: 'landed', proposal: proposalOf(plan), key, seenKeys, entry: landedEntry({ kind: 'landed', proposal: proposalOf(plan), plan }, out) });
               report(labelOf(agent), plan, { ...out, left: keep.map((s) => s.name) });
             } else {
               // All unticked: kept as a Dismiss would.
@@ -1452,7 +1509,7 @@ async function confirm(requestId) {
   dropProposal(requestId);
   const out = await land(plan);
   const taken = { ...p, proposal: proposalOf(plan), plan };
-  api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: keep.length ? 'changed' : 'unchanged', key: requestId, seenKeys, entry: journalEntry(taken) });
+  api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: keep.length ? 'changed' : 'unchanged', key: requestId, seenKeys, entry: landedEntry(taken, out) });
   report(p.agentName || t(`autopilot.template.${p.template}.name`), plan, { ...out, left: keep.map((s) => s.name) });
   return true;
 }

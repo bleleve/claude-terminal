@@ -2769,6 +2769,8 @@
       "openFailed": "Não foi possível abrir uma sessão para {keys}"
     },
     "tabTickets": "Tickets",
+    "tabTimeline": "Linha do tempo",
+    "timelinePending": "Propostas de agentes aguardando você: {count}",
     "mentionTickets": "Tickets",
     "mentionTicketsNoTracker": "Nenhum gerenciador de tickets conectado. Conecte um em Configurações, Tickets."
   },
@@ -5092,11 +5094,12 @@
         "proposed": "{agent} sugere uma correção em “{session}”: #{number}, {state}",
         "notified": "{agent} te avisou sobre “{session}”: #{number}, {state}",
         "sent": "{agent} pôs “{session}” de volta ao trabalho: #{number}, {state}"
-      }
+      },
+      "allDecisions": "Todas as decisões na aba Autopilot"
     },
     "journal": {
       "title": "Diário dos agentes",
-      "subtitle": "O que cada agente olhou e fez, o mais recente no topo",
+      "subtitle": "As decisões de cada agente: o que foi perguntado, o que propôs e por quê, como terminou",
       "empty": "Nada por enquanto: cada agente anota aqui o que olha, propõe ou faz, e o que espera.",
       "open": "Abrir a sessão",
       "waitsForRest": "quando a sessão estiver em repouso",
@@ -5111,7 +5114,80 @@
         "abstained": "não tinha nada a propor",
         "failed": "não conseguiu responder",
         "waiting": "espera",
-        "notified": "te avisou"
+        "notified": "te avisou",
+        "expired": "ficou sem continuidade",
+        "redirected": "reorientada por você",
+        "answered": "respondida por você"
+      },
+      "day": {
+        "today": "Hoje",
+        "yesterday": "Ontem"
+      },
+      "filter": {
+        "period": "Período",
+        "search": "Buscar uma pergunta, uma resposta, um motivo, um PR…",
+        "reset": "Mostrar tudo",
+        "count": "Decisões: {count}",
+        "noMatch": "Nenhuma decisão corresponde a estes filtros.",
+        "more": "Ver mais {count}"
+      },
+      "period": {
+        "1": "24 h",
+        "7": "7 dias",
+        "30": "30 dias"
+      },
+      "status": {
+        "pending": "Aguarda você",
+        "waiting": "Aguardando",
+        "accepted": "Aceita",
+        "corrected": "Corrigida",
+        "rejected": "Descartada",
+        "auto": "Feita sozinha",
+        "none": "Sem proposta",
+        "notified": "Notificada",
+        "expired": "Sem continuidade",
+        "answered": "Respondida",
+        "redirected": "Reorientada"
+      },
+      "by": {
+        "confirm": "com sua confirmação",
+        "user": "por você"
+      },
+      "scope": {
+        "topic": "Tópico “{name}”",
+        "session": "Sessão “{name}”",
+        "remove": "Remover este filtro"
+      },
+      "closed": "fechada",
+      "dossier": {
+        "proposed": "Proposto",
+        "leftToYou": "Deixada para você",
+        "yourAnswer": "Sua resposta",
+        "approved": "Plano aprovado",
+        "refused": "Plano recusado",
+        "asked": "Perguntado",
+        "report": "Relato",
+        "plan": "Plano",
+        "pr": "Pull request",
+        "sessions": "Sessões",
+        "why": "Por quê",
+        "noReason": "O agente não deu nenhum motivo.",
+        "noReasonLegacy": "Não registrado: esta decisão é anterior ao diário detalhado.",
+        "ruleHandoff": "Regra que a deixa para você",
+        "rules": "Regras dadas ao agente",
+        "timeline": "Andamento"
+      },
+      "effects": {
+        "title": "O que mudou",
+        "ticketCreated": "Ticket criado: {key}",
+        "ticketMoved": "{key}: {from} → {to}",
+        "closed": "Sessões fechadas: {names}",
+        "opened": "Sessão aberta: {names}",
+        "worktrees": "Worktrees removidos: {dirs}",
+        "worktreeCreated": "Worktree criado: {dirs}",
+        "branches": "Branches excluídos: {names}",
+        "stacks": "Stacks Docker parados: {names}",
+        "processes": "Processos parados: {count}"
       }
     },
     "land": {
@@ -5254,7 +5330,9 @@
       "report": "Relatos",
       "landed": "Tópicos concluídos",
       "pr": "Pull requests",
-      "stalled": "Sessões paradas"
+      "stalled": "Sessões paradas",
+      "action": "Ações pedidas",
+      "permission": "Permissões"
     },
     "template": {
       "navigator": {
@@ -5294,6 +5372,82 @@
       "land": "Pousar {topic}",
       "finish": "Fechar as sessões concluídas de {topic}",
       "closePilot": "Fechar a piloto de {topic}"
+    },
+    "timeline": {
+      "decider": {
+        "you": "Você",
+        "youAgainst": "Você, contra {agent}",
+        "auto": "Agentes sozinhos",
+        "confirm": "Agentes com sua confirmação",
+        "pending": "Aguarda você"
+      },
+      "badge": {
+        "auto": "{agent} · auto",
+        "confirm": "{agent} · com sua confirmação"
+      },
+      "outcome": {
+        "allowed": "Permitida",
+        "denied": "Negada",
+        "question": {
+          "answered": "Respondida",
+          "refused": "Recusada",
+          "interrupted": "Cortada pelo fechamento do app"
+        },
+        "plan": {
+          "approved": "Aprovado",
+          "revised": "Devolvido para revisão",
+          "interrupted": "Cortado pelo fechamento do app"
+        },
+        "action": {
+          "done": "Feita",
+          "cannot": "Impossível",
+          "interrupted": "Interrompida",
+          "none": "Sem resposta"
+        }
+      },
+      "multi": "Múltipla escolha",
+      "proposedBy": "proposto por {agent}",
+      "freeAnswer": "Resposta livre:",
+      "instructions": "Passos",
+      "note": "Sua nota",
+      "request": "Pedido",
+      "reveal": "Ver na conversa",
+      "search": "Buscar uma pergunta, uma opção, um comando…",
+      "count": "Momentos: {count}",
+      "empty": "Nada ainda: as perguntas, planos, ações e permissões desta sessão, e o que os agentes decidiram sobre eles, aparecerão aqui.",
+      "notLoaded": "Este momento não é mais exibido na conversa: suba no histórico para carregá-lo."
+    },
+    "redirect": {
+      "action": "Reorientar…",
+      "to": "Para {name}",
+      "toClosed": "Para {name} · fechada, será reaberta antes do envio",
+      "cantReopen": "A sessão está fechada e não pode ser reaberta.",
+      "noTarget": "Não há mais nenhuma sessão para enviar.",
+      "notApplied": "Só uma decisão que um agente aplicou pode ser reorientada.",
+      "empty": "Diga o que você quer no lugar.",
+      "placeholder": "O que você quer no lugar",
+      "interrupt": "Interrompê-la antes se estiver trabalhando",
+      "teach": "Transformar também em uma regra para {agent}",
+      "preview": "Mensagem enviada",
+      "send": "Enviar",
+      "sending": "Enviando…",
+      "cancel": "Cancelar",
+      "sent": "Correção enviada para {name}",
+      "failed": "Não foi possível enviar: {error}",
+      "done": "Reorientada",
+      "msg": {
+        "head": "Uma correção minha sobre uma decisão que o Autopilot ({agent}) tomou por mim.",
+        "question": "À pergunta “{question}”, ele respondeu: “{answer}”.",
+        "planApprove": "Ele aprovou seu plano: “{subject}”.",
+        "planRevise": "Ele pediu que você revisasse seu plano: “{feedback}”.",
+        "pr": "Ele pediu que você: {action} (pull request #{number}).",
+        "reportPilot": "Ele passou para você o relato “{subject}”.",
+        "reportIgnore": "Ele descartou o relato “{subject}” sem passá-lo para você. Aqui está:",
+        "relay": "Ele avisou você de uma parada no tópico “{topic}”: {sessions}.",
+        "result": "Ele passou para você o que “{session}” deixou: {line}",
+        "instead": "O que eu quero no lugar: {note}",
+        "undo": "Se você já avançou com base nisso, desfaça o que não vale mais antes de continuar."
+      }
     }
   },
   "automation": {

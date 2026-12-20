@@ -124,7 +124,7 @@ describe('the user on a proposal', () => {
     expect(result).toEqual({ behavior: 'allow', updatedInput: { questions: question.questions, answers: { 'Which runner?': 'Jest' } } });
     service.onResolved('r1', result, 'answered'); // what ChatService does next
     expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 1, streak: 1 });
-    expect(service.store.journal.pop()).toMatchObject({ event: 'unchanged', by: 'confirm' });
+    expect(service.journal.events.at(-1)).toMatchObject({ event: 'unchanged', by: 'confirm' });
     // The renderer's copy follows: the strip shows the count without a reload.
     const last = sent.filter(([c]) => c === 'autopilot-changed').pop()[1];
     expect(last.store.stats['p1:navigator'].acceptedUnchanged).toBe(1);
@@ -135,13 +135,13 @@ describe('the user on a proposal', () => {
     service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Which runner?': 'Vitest' } } }, 'answered');
     expect(service.store.stats['p1:navigator']).toMatchObject({ changed: 1, streak: 0 });
     // The user answered, not the agent: the session is not told it did.
-    expect(service.store.journal.pop()).toMatchObject({ event: 'changed', by: 'user' });
+    expect(service.journal.events.at(-1)).toMatchObject({ event: 'changed', by: 'user' });
   });
 
   test('answered on the card as the agent proposed, without Confirm, is still the user\'s answer', () => {
     service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Which runner?': 'Jest' } } }, 'answered');
     expect(service.store.stats['p1:navigator']).toMatchObject({ acceptedUnchanged: 1 });
-    expect(service.store.journal.pop()).toMatchObject({ event: 'unchanged', by: 'user' });
+    expect(service.journal.events.at(-1)).toMatchObject({ event: 'unchanged', by: 'user' });
   });
 
   test('Dismiss leaves the prompt to the user and counts against the agent', () => {
@@ -517,7 +517,7 @@ describe('the crew reports', () => {
     expect(service.crewRecord({ projectId: 'p1', agentId: 'navigator', outcome: 'unchanged', entry: { kind: 'pr' } }).success).toBe(false);
     expect(service.crewRecord({ projectId: 'p1', agentId: 'navigator', outcome: 'proposed', key: 'stalled:tp1:a', entry: { kind: 'stalled', proposal: { decision: 'relay', topic: 'Checkout', sessions: ['ENG-12'] } } })).toEqual({ success: true });
     expect(service.store.stats['p1:navigator']).toMatchObject({ proposed: 1 });
-    expect(service.store.journal.at(-1)).toMatchObject({ agentId: 'navigator', kind: 'stalled', event: 'proposed', proposal: { decision: 'relay', sessions: ['ENG-12'] } });
+    expect(service.journal.events.at(-1)).toMatchObject({ agentId: 'navigator', kind: 'stalled', event: 'proposed', proposal: { decision: 'relay', sessions: ['ENG-12'] } });
     expect(service.crewHandled({ projectId: 'p1', agentId: 'navigator', kind: 'stalled', proposal: { decision: 'relay' }, key: 'stalled:tp1:a' }).success).toBe(true);
     expect(service.crewHandled({ projectId: 'p1', agentId: 'navigator', kind: 'question' }).success).toBe(false);
     expect(service.crewHandled({ projectId: 'p1', agentId: 'ground-crew', kind: 'stalled' }).success).toBe(false);
@@ -560,13 +560,13 @@ describe("the Mechanic's relay to remote sessions", () => {
     expect(service.crewNotified({ projectId: 'p1', agentId: 'mechanic', key: 'pr:9:ciFailed', entry })).toEqual({ success: true });
     expect(service.store.seen['pr:9:ciFailed']).toEqual(expect.any(Number));
     expect(service.store.stats['p1:mechanic']).toBeUndefined();
-    expect(service.store.journal.at(-1)).toMatchObject({ agentId: 'mechanic', event: 'notified', subject: '#9 Fix', tabId: 'tab-1' });
+    expect(service.journal.events.at(-1)).toMatchObject({ agentId: 'mechanic', event: 'notified', subject: '#9 Fix', tabId: 'tab-1' });
     expect(service.crewNotified({ projectId: 'p1', agentId: 'navigator', key: 'x' }).success).toBe(false);
   });
 });
 
 describe('the journal (Cockpit)', () => {
-  const journal = () => service.store.journal.map((e) => [e.agentId, e.event, e.subject]);
+  const journal = () => service.journal.events.map((e) => [e.agentId, e.event, e.subject]);
 
   test('every prompt the Navigator takes leaves a line: proposed, then how the user took it', async () => {
     service.setAgentEnabled({ agentId: 'navigator', enabled: true });
@@ -574,7 +574,10 @@ describe('the journal (Cockpit)', () => {
     await flush();
     service.dismiss('r1');
     expect(journal()).toEqual([['navigator', 'proposed', 'Which runner?'], ['navigator', 'rejected', 'Which runner?']]);
-    expect(service.store.journal[0]).toMatchObject({ projectId: 'p1', tabId: 'tab-7', proposal: { decision: 'answer', answers: { 'Which runner?': 'Jest' } } });
+    expect(service.journal.events[0]).toMatchObject({ projectId: 'p1', tabId: 'tab-7', decisionId: 'r1', proposal: { decision: 'answer', answers: { 'Which runner?': 'Jest' } } });
+    // Why it answered that, and what was asked, with every option.
+    expect(service.journal.events[0].reason).toBe('They use Jest');
+    expect(service.journal.events[0].questions).toEqual([{ question: 'Which runner?', options: ['Jest', 'Vitest'] }]);
   });
 
   test('an agent with nothing to say, or held by a gate, says so too', async () => {
@@ -599,23 +602,106 @@ describe('the journal (Cockpit)', () => {
       ['ground-crew', 'unchanged', 'Checkout'],
       ['mechanic', 'waiting', '#160 Crew'],
     ]);
-    expect(service.store.journal[1].held).toEqual({ reason: 'noTicket' });
-    expect(service.store.journal[2].by).toBe('confirm');
-    expect(service.store.journal[0].by).toBeUndefined();
+    expect(service.journal.events[1].held).toEqual({ reason: 'noTicket' });
+    expect(service.journal.events[2].by).toBe('confirm');
+    expect(service.journal.events[0].by).toBeUndefined();
     expect(service.crewWaiting({ projectId: 'p1', agentId: 'navigator' }).success).toBe(false);
   });
 
-  test('kept with the store, a week of it, and dropped when unreadable entries come back from disk', () => {
+  test('its own file: appended line by line, read back, out of autopilot.json', () => {
     service.setAgentEnabled({ projectId: 'p1', agentId: 'ground-crew', enabled: true });
     service.crewRecord({ projectId: 'p1', agentId: 'ground-crew', outcome: 'proposed', key: 'k1', entry: { kind: 'landed', subject: 'Checkout' } });
     service.saveNow();
-    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(raw.journal).toHaveLength(1);
-    raw.journal.push({ at: 1, projectId: 'p1', agentId: 'x', event: 'nonsense' });
-    fs.writeFileSync(file, JSON.stringify(raw));
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).journal).toEqual([]);
+    const lines = fs.readFileSync(path.join(dir, 'autopilot-journal.jsonl'), 'utf8').trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toMatchObject({ decisionId: 'crew:k1', event: 'proposed', subject: 'Checkout' });
     const again = makeService();
-    expect(again.store.journal).toHaveLength(1);
+    expect(again.journal.events.map((e) => e.decisionId)).toEqual(['crew:k1']);
     again.destroy();
+  });
+
+  test('the lines autopilot.json held come over once, grouped into decisions', () => {
+    service.destroy();
+    const t0 = Date.now() - 60000;
+    fs.writeFileSync(file, JSON.stringify({ ...A.emptyStore(), journal: [
+      { at: t0, projectId: 'p1', agentId: 'navigator', kind: 'question', event: 'proposed', subject: 'Which runner?', tabId: 'tab-7' },
+      { at: t0 + 1, projectId: 'p1', agentId: 'navigator', kind: 'question', event: 'unchanged', by: 'confirm', subject: 'Which runner?', tabId: 'tab-7' },
+      { at: t0 + 2, projectId: 'p1', agentId: 'x', event: 'nonsense' },
+    ] }));
+    service = makeService();
+    expect(service.journal.events).toHaveLength(2);
+    expect(service.journal.events[0].decisionId).toBe(service.journal.events[1].decisionId);
+    expect(service.store.journal).toEqual([]);
+    service.saveNow();
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).journal).toEqual([]);
+  });
+
+  test('what the user answered instead is kept on the decision', async () => {
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    ask(service);
+    await flush();
+    service.onResolved('r1', { behavior: 'allow', updatedInput: { answers: { 'Which runner?': 'Vitest' } } }, 'answered');
+    expect(service.journal.events.at(-1)).toMatchObject({ event: 'changed', by: 'user', answer: { answers: { 'Which runner?': 'Vitest' } } });
+  });
+
+  test('a proposal whose prompt went away unanswered ends the dossier as without follow-up', async () => {
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    ask(service);
+    await flush();
+    service.onResolved('r1', null, 'aborted');
+    expect(journal().at(-1)).toEqual(['navigator', 'expired', 'Which runner?']);
+  });
+
+  test('the Mechanic waiting again on the same state is not written twice', () => {
+    service.setAgentEnabled({ projectId: 'p1', agentId: 'mechanic', enabled: true });
+    const entry = { kind: 'pr', proposal: { code: 'conflicts' }, subject: '#160 Crew' };
+    service.crewWaiting({ projectId: 'p1', agentId: 'mechanic', key: 'pr:160:conflicts', entry });
+    service.crewWaiting({ projectId: 'p1', agentId: 'mechanic', key: 'pr:160:conflicts', entry });
+    service.crewRecord({ projectId: 'p1', agentId: 'mechanic', outcome: 'proposed', key: 'pr:160:conflicts', entry });
+    expect(journal()).toEqual([['mechanic', 'waiting', '#160 Crew'], ['mechanic', 'proposed', '#160 Crew']]);
+    expect(new Set(service.journal.events.map((e) => e.decisionId))).toEqual(new Set(['crew:pr:160:conflicts']));
+  });
+
+  test("a tool's permission prompt is the user's: written once answered, with what it asked", () => {
+    service.onRequest({ requestId: 'p-1', sessionId: 'chat-1', toolName: 'Bash', input: { command: 'npm test\nsecond line' }, session: { ...session, tabId: 'tab-7' }, toolUseId: 'toolu_1' });
+    expect(service.journal.events).toHaveLength(0);
+    service.onResolved('p-1', { behavior: 'deny', message: 'Not now' }, 'answered');
+    expect(service.journal.events.at(-1)).toMatchObject({
+      agentId: 'user', kind: 'permission', event: 'answered', by: 'user', subject: 'Bash: npm test',
+      tabId: 'tab-7', toolUseId: 'toolu_1', answer: { allowed: false, feedback: 'Not now' },
+    });
+    // A question is the transcript's to tell, not a permission.
+    service.onRequest({ requestId: 'q-1', sessionId: 'chat-1', toolName: 'AskUserQuestion', input: question, session: { ...session, tabId: 'tab-7' } });
+    service.onResolved('q-1', { behavior: 'allow' }, 'answered');
+    expect(service.journal.events).toHaveLength(1);
+  });
+
+  test('the tool call a prompt answers is kept, to tie it to the transcript', async () => {
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    service.onRequest({ requestId: 'r1', sessionId: 'chat-1', toolName: 'AskUserQuestion', input: question, session: { ...session, tabId: 'tab-7' }, toolUseId: 'toolu_9' });
+    await flush();
+    expect(service.journal.events[0].toolUseId).toBe('toolu_9');
+  });
+
+  test('a correction sent from a dossier is an event on that decision', async () => {
+    service.setAgentEnabled({ agentId: 'navigator', enabled: true });
+    ask(service);
+    await flush();
+    expect(service.journalRedirected({ decisionId: 'r1', note: 'Use Vitest', target: 'ENG-12', tabId: 'tab-7', reopened: true })).toEqual({ success: true });
+    expect(service.journal.events.at(-1)).toMatchObject({ decisionId: 'r1', event: 'redirected', by: 'user', note: 'Use Vitest', target: 'ENG-12', effects: { tabs: [{ tabId: 'tab-7', opened: true }] } });
+    expect(service.journalRedirected({ decisionId: 'nope', note: 'x' }).success).toBe(false);
+    expect(service.journalRedirected({ decisionId: 'r1', note: '  ' }).success).toBe(false);
+  });
+
+  test('a report filed as a ticket keeps the ticket, its session and its worktree, and the session that raised it', async () => {
+    service.setAgentEnabled({ projectId: 'p1', agentId: 'navigator', enabled: true });
+    service.onReport({ projectId: 'p1', tabId: 'tab-pilot', report: { id: 'rep1', title: 'Found a bug', details: 'parseDate is off', from: { name: 'ENG-12', tabId: 'tab-12' } }, canTicket: true });
+    await flush();
+    service.reportSettled({ requestId: 'report:rep1', decision: 'pilot', effects: { tickets: [{ key: 'ENG-20', created: true }] } });
+    const last = service.journal.events.at(-1);
+    expect(last).toMatchObject({ kind: 'report', sourceTabId: 'tab-12', tabId: 'tab-pilot' });
+    expect(service.journal.events[0].detail).toBe('Found a bug\n\nparseDate is off');
   });
 });
 

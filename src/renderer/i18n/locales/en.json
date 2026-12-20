@@ -2769,6 +2769,8 @@
       "openFailed": "Could not open a session for {keys}"
     },
     "tabTickets": "Tickets",
+    "tabTimeline": "Timeline",
+    "timelinePending": "Agent proposals waiting for you: {count}",
     "mentionTickets": "Tickets",
     "mentionTicketsNoTracker": "No ticket tracker is connected. Connect one in Settings, Tickets."
   },
@@ -5092,11 +5094,12 @@
         "proposed": "{agent} suggests a fix in “{session}”: #{number}, {state}",
         "notified": "{agent} notified you about “{session}”: #{number}, {state}",
         "sent": "{agent} sent “{session}” back to work: #{number}, {state}"
-      }
+      },
+      "allDecisions": "All decisions in the Autopilot tab"
     },
     "journal": {
       "title": "Agents’ journal",
-      "subtitle": "What each agent looked at and did, newest first",
+      "subtitle": "Each agent's decisions: what it was asked, what it proposed and why, how it ended",
       "empty": "Nothing yet: each agent notes here what it looks at, proposes or does, and what it waits for.",
       "open": "Open the session",
       "waitsForRest": "once the session rests",
@@ -5111,7 +5114,80 @@
         "abstained": "had nothing to propose",
         "failed": "could not answer",
         "waiting": "waits",
-        "notified": "notified you"
+        "notified": "notified you",
+        "expired": "left without follow-up",
+        "redirected": "redirected by you",
+        "answered": "answered by you"
+      },
+      "day": {
+        "today": "Today",
+        "yesterday": "Yesterday"
+      },
+      "filter": {
+        "period": "Period",
+        "search": "Search a question, an answer, a reason, a PR…",
+        "reset": "Show everything",
+        "count": "Decisions: {count}",
+        "noMatch": "No decision matches these filters.",
+        "more": "Show {count} more"
+      },
+      "period": {
+        "1": "24 h",
+        "7": "7 days",
+        "30": "30 days"
+      },
+      "status": {
+        "pending": "Waiting for you",
+        "waiting": "Waiting",
+        "accepted": "Accepted",
+        "corrected": "Corrected",
+        "rejected": "Set aside",
+        "auto": "Done alone",
+        "none": "No proposal",
+        "notified": "Notified",
+        "expired": "No follow-up",
+        "answered": "Answered",
+        "redirected": "Redirected"
+      },
+      "by": {
+        "confirm": "on your confirm",
+        "user": "by you"
+      },
+      "scope": {
+        "topic": "Topic “{name}”",
+        "session": "Session “{name}”",
+        "remove": "Remove this filter"
+      },
+      "closed": "closed",
+      "dossier": {
+        "proposed": "Proposed",
+        "leftToYou": "Left to you",
+        "yourAnswer": "Your answer",
+        "approved": "Plan approved",
+        "refused": "Plan refused",
+        "asked": "Asked",
+        "report": "Report",
+        "plan": "Plan",
+        "pr": "Pull request",
+        "sessions": "Sessions",
+        "why": "Why",
+        "noReason": "The agent gave no reason.",
+        "noReasonLegacy": "Not recorded: this decision predates the detailed journal.",
+        "ruleHandoff": "Rule that leaves it to you",
+        "rules": "Rules given to the agent",
+        "timeline": "Timeline"
+      },
+      "effects": {
+        "title": "What it changed",
+        "ticketCreated": "Ticket filed: {key}",
+        "ticketMoved": "{key}: {from} → {to}",
+        "closed": "Sessions closed: {names}",
+        "opened": "Session opened: {names}",
+        "worktrees": "Worktrees removed: {dirs}",
+        "worktreeCreated": "Worktree created: {dirs}",
+        "branches": "Branches deleted: {names}",
+        "stacks": "Docker stacks stopped: {names}",
+        "processes": "Processes stopped: {count}"
       }
     },
     "land": {
@@ -5254,7 +5330,9 @@
       "report": "Reports",
       "landed": "Finished topics",
       "pr": "Pull requests",
-      "stalled": "Stalled sessions"
+      "stalled": "Stalled sessions",
+      "action": "Actions asked",
+      "permission": "Permissions"
     },
     "template": {
       "navigator": {
@@ -5294,6 +5372,82 @@
       "land": "Land {topic}",
       "finish": "Close the finished sessions of {topic}",
       "closePilot": "Close the pilot of {topic}"
+    },
+    "timeline": {
+      "decider": {
+        "you": "You",
+        "youAgainst": "You, against {agent}",
+        "auto": "Agents, alone",
+        "confirm": "Agents, on your confirm",
+        "pending": "Waiting for you"
+      },
+      "badge": {
+        "auto": "{agent} · auto",
+        "confirm": "{agent} · on your confirm"
+      },
+      "outcome": {
+        "allowed": "Allowed",
+        "denied": "Denied",
+        "question": {
+          "answered": "Answered",
+          "refused": "Refused",
+          "interrupted": "Cut off by the app closing"
+        },
+        "plan": {
+          "approved": "Approved",
+          "revised": "Sent back to revise",
+          "interrupted": "Cut off by the app closing"
+        },
+        "action": {
+          "done": "Done",
+          "cannot": "Not possible",
+          "interrupted": "Interrupted",
+          "none": "No answer"
+        }
+      },
+      "multi": "Multiple choice",
+      "proposedBy": "proposed by {agent}",
+      "freeAnswer": "Free answer:",
+      "instructions": "Steps",
+      "note": "Your note",
+      "request": "Request",
+      "reveal": "Show in the conversation",
+      "search": "Search a question, an option, a command…",
+      "count": "Moments: {count}",
+      "empty": "Nothing yet: this session's questions, plans, actions and permissions, and what the agents decided about them, will show here.",
+      "notLoaded": "This moment is no longer shown in the conversation: scroll up the history to load it."
+    },
+    "redirect": {
+      "action": "Redirect…",
+      "to": "To {name}",
+      "toClosed": "To {name} · closed, it will be reopened before sending",
+      "cantReopen": "The session is closed and cannot be reopened.",
+      "noTarget": "No session left to send it to.",
+      "notApplied": "Only a decision an agent applied can be redirected.",
+      "empty": "Say what you want instead.",
+      "placeholder": "What you want instead",
+      "interrupt": "Stop it first if it is working",
+      "teach": "Also make it a rule for {agent}",
+      "preview": "Message sent",
+      "send": "Send",
+      "sending": "Sending…",
+      "cancel": "Cancel",
+      "sent": "Correction sent to {name}",
+      "failed": "Could not send: {error}",
+      "done": "Redirected",
+      "msg": {
+        "head": "A correction from me on a decision the Autopilot ({agent}) took for me.",
+        "question": "To the question \"{question}\", it answered: \"{answer}\".",
+        "planApprove": "It approved your plan: \"{subject}\".",
+        "planRevise": "It asked you to revise your plan: \"{feedback}\".",
+        "pr": "It asked you to: {action} (pull request #{number}).",
+        "reportPilot": "It passed you the report \"{subject}\".",
+        "reportIgnore": "It set aside the report \"{subject}\" without passing it to you. Here it is:",
+        "relay": "It told you work stopped in the topic \"{topic}\": {sessions}.",
+        "result": "It passed you what \"{session}\" left: {line}",
+        "instead": "What I want instead: {note}",
+        "undo": "If you already went on from it, undo what no longer holds before carrying on."
+      }
     }
   },
   "automation": {
