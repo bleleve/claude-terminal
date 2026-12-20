@@ -1109,6 +1109,29 @@ async function parseSessionReplay(projectPath, sessionId, options = {}) {
 }
 
 /**
+ * A session's decision points for its Timeline (shared/session-timeline.js):
+ * the questions it asked with their options and what was picked, its plans
+ * and whether they went through, the actions it asked of the user and how
+ * they ended. One streaming pass; only the lines that may hold one are parsed.
+ * A remote project's transcript is not read here: its Timeline shows the
+ * agents' decisions alone.
+ * @returns {Promise<Array>} oldest first
+ */
+async function parseSessionDecisions(projectPath, sessionId) {
+  if (!sessionId || isRemotePath(projectPath)) return [];
+  const filePath = await resolveSessionFileInProject(projectPath, sessionId);
+  if (!filePath) return [];
+  const collector = require('../../shared/session-timeline').createCollector();
+  return new Promise((resolve) => {
+    const stream = fs.createReadStream(filePath, { encoding: 'utf8' });
+    const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+    rl.on('line', (line) => collector.onLine(line));
+    rl.on('close', () => resolve(collector.result()));
+    rl.on('error', () => resolve(collector.result()));
+  });
+}
+
+/**
  * The replay parser's state, fed one line at a time by whichever reader walks
  * the transcript (a local stream, or remote chunks).
  * @param {number} offset - Index of the first step to return
@@ -2268,6 +2291,16 @@ function registerClaudeHandlers() {
     }
   });
 
+  // The decision points of a session, for its Timeline tab
+  ipcMain.handle('claude-session-decisions', async (event, { projectPath, sessionId }) => {
+    try {
+      return { success: true, items: await parseSessionDecisions(projectPath, sessionId) };
+    } catch (err) {
+      console.error('[claude-session-decisions] Error:', err.message);
+      return { success: false, error: err.message, items: [] };
+    }
+  });
+
   // Every file a session edited, with its diff hunks
   ipcMain.handle('claude-session-changes', async (event, { projectPath, sessionId, statsOnly }) => {
     try {
@@ -2389,6 +2422,7 @@ module.exports = {
   loadSessionHistory,
   loadToolResultOutput,
   parseSessionReplay,
+  parseSessionDecisions,
   parseSessionFileChanges,
   deleteSession,
   exportSession,

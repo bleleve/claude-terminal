@@ -2769,6 +2769,8 @@
       "openFailed": "Tidak dapat membuka sesi untuk {keys}"
     },
     "tabTickets": "Tiket",
+    "tabTimeline": "Linimasa",
+    "timelinePending": "Usulan agen yang menunggumu: {count}",
     "mentionTickets": "Tiket",
     "mentionTicketsNoTracker": "Belum ada pelacak tiket yang terhubung. Hubungkan di Pengaturan, Tiket."
   },
@@ -5092,11 +5094,12 @@
         "proposed": "{agent} mengusulkan perbaikan di “{session}”: #{number}, {state}",
         "notified": "{agent} memberi tahu Anda tentang “{session}”: #{number}, {state}",
         "sent": "{agent} meminta “{session}” bekerja lagi: #{number}, {state}"
-      }
+      },
+      "allDecisions": "Semua keputusan di tab Autopilot"
     },
     "journal": {
       "title": "Jurnal agen",
-      "subtitle": "Apa yang dilihat dan dilakukan setiap agen, terbaru di atas",
+      "subtitle": "Keputusan setiap agen: apa yang ditanyakan, apa yang diusulkan dan alasannya, bagaimana akhirnya",
       "empty": "Belum ada: setiap agen mencatat di sini apa yang dilihat, diusulkan, atau dikerjakan, dan apa yang ditunggu.",
       "open": "Buka sesi",
       "waitsForRest": "setelah sesi beristirahat",
@@ -5111,7 +5114,80 @@
         "abstained": "tidak punya usulan",
         "failed": "tidak bisa menjawab",
         "waiting": "menunggu",
-        "notified": "memberi tahu Anda"
+        "notified": "memberi tahu Anda",
+        "expired": "dibiarkan tanpa tindak lanjut",
+        "redirected": "diarahkan ulang olehmu",
+        "answered": "dijawab olehmu"
+      },
+      "day": {
+        "today": "Hari ini",
+        "yesterday": "Kemarin"
+      },
+      "filter": {
+        "period": "Periode",
+        "search": "Cari pertanyaan, jawaban, alasan, PR…",
+        "reset": "Tampilkan semua",
+        "count": "Keputusan: {count}",
+        "noMatch": "Tidak ada keputusan yang cocok dengan filter ini.",
+        "more": "Tampilkan {count} lagi"
+      },
+      "period": {
+        "1": "24 jam",
+        "7": "7 hari",
+        "30": "30 hari"
+      },
+      "status": {
+        "pending": "Menunggumu",
+        "waiting": "Menunggu",
+        "accepted": "Diterima",
+        "corrected": "Dikoreksi",
+        "rejected": "Dikesampingkan",
+        "auto": "Dilakukan sendiri",
+        "none": "Tanpa usulan",
+        "notified": "Diberitahukan",
+        "expired": "Tanpa tindak lanjut",
+        "answered": "Dijawab",
+        "redirected": "Diarahkan ulang"
+      },
+      "by": {
+        "confirm": "atas konfirmasimu",
+        "user": "olehmu"
+      },
+      "scope": {
+        "topic": "Topik \"{name}\"",
+        "session": "Sesi \"{name}\"",
+        "remove": "Hapus filter ini"
+      },
+      "closed": "ditutup",
+      "dossier": {
+        "proposed": "Diusulkan",
+        "leftToYou": "Diserahkan padamu",
+        "yourAnswer": "Jawabanmu",
+        "approved": "Rencana disetujui",
+        "refused": "Rencana ditolak",
+        "asked": "Ditanyakan",
+        "report": "Laporan",
+        "plan": "Rencana",
+        "pr": "Pull request",
+        "sessions": "Sesi",
+        "why": "Alasan",
+        "noReason": "Agen tidak memberikan alasan.",
+        "noReasonLegacy": "Tidak tercatat: keputusan ini lebih lama dari jurnal terperinci.",
+        "ruleHandoff": "Aturan yang menyerahkannya padamu",
+        "rules": "Aturan yang diberikan ke agen",
+        "timeline": "Urutan kejadian"
+      },
+      "effects": {
+        "title": "Yang diubah",
+        "ticketCreated": "Tiket dibuat: {key}",
+        "ticketMoved": "{key}: {from} → {to}",
+        "closed": "Sesi ditutup: {names}",
+        "opened": "Sesi dibuka: {names}",
+        "worktrees": "Worktree dihapus: {dirs}",
+        "worktreeCreated": "Worktree dibuat: {dirs}",
+        "branches": "Branch dihapus: {names}",
+        "stacks": "Stack Docker dihentikan: {names}",
+        "processes": "Proses dihentikan: {count}"
       }
     },
     "land": {
@@ -5254,7 +5330,9 @@
       "report": "Laporan",
       "landed": "Topik selesai",
       "pr": "Pull request",
-      "stalled": "Sesi yang terhenti"
+      "stalled": "Sesi yang terhenti",
+      "action": "Tindakan diminta",
+      "permission": "Izin"
     },
     "template": {
       "navigator": {
@@ -5294,6 +5372,82 @@
       "land": "Daratkan {topic}",
       "finish": "Tutup sesi {topic} yang sudah selesai",
       "closePilot": "Tutup pilot {topic}"
+    },
+    "timeline": {
+      "decider": {
+        "you": "Kamu",
+        "youAgainst": "Kamu, berbeda dari {agent}",
+        "auto": "Agen sendiri",
+        "confirm": "Agen atas konfirmasimu",
+        "pending": "Menunggumu"
+      },
+      "badge": {
+        "auto": "{agent} · otomatis",
+        "confirm": "{agent} · atas konfirmasimu"
+      },
+      "outcome": {
+        "allowed": "Diizinkan",
+        "denied": "Ditolak",
+        "question": {
+          "answered": "Dijawab",
+          "refused": "Ditolak",
+          "interrupted": "Terputus karena aplikasi ditutup"
+        },
+        "plan": {
+          "approved": "Disetujui",
+          "revised": "Dikembalikan untuk direvisi",
+          "interrupted": "Terputus karena aplikasi ditutup"
+        },
+        "action": {
+          "done": "Selesai",
+          "cannot": "Tidak mungkin",
+          "interrupted": "Terputus",
+          "none": "Tanpa jawaban"
+        }
+      },
+      "multi": "Pilihan ganda",
+      "proposedBy": "diusulkan oleh {agent}",
+      "freeAnswer": "Jawaban bebas:",
+      "instructions": "Langkah",
+      "note": "Catatanmu",
+      "request": "Permintaan",
+      "reveal": "Lihat di percakapan",
+      "search": "Cari pertanyaan, opsi, perintah…",
+      "count": "Momen: {count}",
+      "empty": "Belum ada apa-apa: pertanyaan, rencana, tindakan, dan izin sesi ini, serta keputusan agen tentangnya, akan muncul di sini.",
+      "notLoaded": "Momen ini tidak lagi ditampilkan di percakapan: gulir riwayat ke atas untuk memuatnya."
+    },
+    "redirect": {
+      "action": "Arahkan ulang…",
+      "to": "Ke {name}",
+      "toClosed": "Ke {name} · ditutup, akan dibuka kembali sebelum dikirim",
+      "cantReopen": "Sesi ditutup dan tidak dapat dibuka kembali.",
+      "noTarget": "Tidak ada lagi sesi untuk dikirimi.",
+      "notApplied": "Hanya keputusan yang diterapkan agen yang bisa diarahkan ulang.",
+      "empty": "Katakan apa yang kamu inginkan sebagai gantinya.",
+      "placeholder": "Apa yang kamu inginkan sebagai gantinya",
+      "interrupt": "Hentikan dulu jika sedang bekerja",
+      "teach": "Jadikan juga aturan untuk {agent}",
+      "preview": "Pesan yang dikirim",
+      "send": "Kirim",
+      "sending": "Mengirim…",
+      "cancel": "Batal",
+      "sent": "Koreksi dikirim ke {name}",
+      "failed": "Tidak bisa dikirim: {error}",
+      "done": "Diarahkan ulang",
+      "msg": {
+        "head": "Koreksi dariku tentang keputusan yang diambil Autopilot ({agent}) untukku.",
+        "question": "Untuk pertanyaan \"{question}\", ia menjawab: \"{answer}\".",
+        "planApprove": "Ia menyetujui rencanamu: \"{subject}\".",
+        "planRevise": "Ia memintamu merevisi rencanamu: \"{feedback}\".",
+        "pr": "Ia memintamu: {action} (pull request #{number}).",
+        "reportPilot": "Ia meneruskan laporan \"{subject}\" kepadamu.",
+        "reportIgnore": "Ia mengesampingkan laporan \"{subject}\" tanpa meneruskannya. Ini dia:",
+        "relay": "Ia memberitahumu ada yang berhenti di topik \"{topic}\": {sessions}.",
+        "result": "Ia meneruskan apa yang ditinggalkan \"{session}\": {line}",
+        "instead": "Yang kuinginkan sebagai gantinya: {note}",
+        "undo": "Jika kamu sudah melanjutkan dari situ, batalkan yang tidak lagi berlaku sebelum melanjutkan."
+      }
     }
   },
   "automation": {

@@ -766,7 +766,15 @@ describe('the Navigator and the reports', () => {
     const { entry } = Reports.deliver({ tabId: 't-12', report: REPORT });
     expect(await Reports.applyDecision({ tabId: getTerminal(1).tabId, reportId: entry.id, decision: 'ticket', by: 'auto' })).toBe(true);
     expect(api.issueTrackers.createIssue.mock.calls[0][1].containerId).toBe('team-ops');
-    expect(api.autopilot.reportSettled).toHaveBeenLastCalledWith({ requestId: `report:${entry.id}`, decision: 'ticket' });
+    // With what it changed, for the journal: the ticket filed and the worktree opened for it.
+    expect(api.autopilot.reportSettled).toHaveBeenLastCalledWith({
+      requestId: `report:${entry.id}`,
+      decision: 'ticket',
+      effects: expect.objectContaining({
+        tickets: [expect.objectContaining({ key: 'ENG-20', connectionId: 'c1', created: true })],
+        worktrees: [expect.objectContaining({ dir: '/code/acme-eng-20', branch: 'eng-20', created: true })],
+      }),
+    });
   });
 });
 

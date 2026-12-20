@@ -2769,6 +2769,8 @@
       "openFailed": "无法为 {keys} 打开会话"
     },
     "tabTickets": "工单",
+    "tabTimeline": "时间线",
+    "timelinePending": "等你处理的代理提议：{count}",
     "mentionTickets": "工单",
     "mentionTicketsNoTracker": "尚未连接工单追踪器。请在“设置”中的“工单”里连接。"
   },
@@ -5092,11 +5094,12 @@
         "proposed": "{agent} 建议在“{session}”中修复：#{number}，{state}",
         "notified": "{agent} 已就“{session}”通知你：#{number}，{state}",
         "sent": "{agent} 已让“{session}”继续工作：#{number}，{state}"
-      }
+      },
+      "allDecisions": "在 Autopilot 标签页查看全部决定"
     },
     "journal": {
       "title": "代理日志",
-      "subtitle": "每个代理查看和做过的事，最新的在上",
+      "subtitle": "每个代理的决定：被问了什么、提议了什么及原因、最后如何收场",
       "empty": "暂无：每个代理会在这里记录它查看、建议或执行的事，以及在等待什么。",
       "open": "打开会话",
       "waitsForRest": "会话空闲后",
@@ -5111,7 +5114,80 @@
         "abstained": "没有可建议的",
         "failed": "无法回答",
         "waiting": "等待",
-        "notified": "已通知你"
+        "notified": "已通知你",
+        "expired": "未有后续",
+        "redirected": "已由你纠正",
+        "answered": "由你回答"
+      },
+      "day": {
+        "today": "今天",
+        "yesterday": "昨天"
+      },
+      "filter": {
+        "period": "时间段",
+        "search": "搜索问题、回答、原因、PR…",
+        "reset": "显示全部",
+        "count": "决定：{count}",
+        "noMatch": "没有符合这些筛选条件的决定。",
+        "more": "再显示 {count} 项"
+      },
+      "period": {
+        "1": "24 小时",
+        "7": "7 天",
+        "30": "30 天"
+      },
+      "status": {
+        "pending": "等你处理",
+        "waiting": "等待中",
+        "accepted": "已接受",
+        "corrected": "已更正",
+        "rejected": "已搁置",
+        "auto": "自行完成",
+        "none": "无提议",
+        "notified": "已通知",
+        "expired": "无后续",
+        "answered": "已回答",
+        "redirected": "已纠正"
+      },
+      "by": {
+        "confirm": "经你确认",
+        "user": "由你"
+      },
+      "scope": {
+        "topic": "主题「{name}」",
+        "session": "会话「{name}」",
+        "remove": "移除此筛选"
+      },
+      "closed": "已关闭",
+      "dossier": {
+        "proposed": "提议",
+        "leftToYou": "留给你",
+        "yourAnswer": "你的回答",
+        "approved": "计划已批准",
+        "refused": "计划被拒绝",
+        "asked": "问题",
+        "report": "汇报",
+        "plan": "计划",
+        "pr": "Pull request",
+        "sessions": "会话",
+        "why": "原因",
+        "noReason": "代理没有给出原因。",
+        "noReasonLegacy": "未记录：此决定早于详细日志。",
+        "ruleHandoff": "把它留给你的规则",
+        "rules": "提供给代理的规则",
+        "timeline": "经过"
+      },
+      "effects": {
+        "title": "所做的更改",
+        "ticketCreated": "已创建工单：{key}",
+        "ticketMoved": "{key}：{from} → {to}",
+        "closed": "已关闭的会话：{names}",
+        "opened": "已打开的会话：{names}",
+        "worktrees": "已移除的 worktree：{dirs}",
+        "worktreeCreated": "已创建的 worktree：{dirs}",
+        "branches": "已删除的分支：{names}",
+        "stacks": "已停止的 Docker stack：{names}",
+        "processes": "已停止的进程：{count}"
       }
     },
     "land": {
@@ -5254,7 +5330,9 @@
       "report": "汇报",
       "landed": "已完成的主题",
       "pr": "拉取请求",
-      "stalled": "停滞的会话"
+      "stalled": "停滞的会话",
+      "action": "请求的操作",
+      "permission": "权限"
     },
     "template": {
       "navigator": {
@@ -5294,6 +5372,82 @@
       "land": "让 {topic} 落地",
       "finish": "关闭 {topic} 中已完成的会话",
       "closePilot": "关闭 {topic} 的领航会话"
+    },
+    "timeline": {
+      "decider": {
+        "you": "你",
+        "youAgainst": "你，与 {agent} 不同",
+        "auto": "代理自行决定",
+        "confirm": "代理经你确认",
+        "pending": "等你处理"
+      },
+      "badge": {
+        "auto": "{agent} · 自动",
+        "confirm": "{agent} · 经你确认"
+      },
+      "outcome": {
+        "allowed": "已允许",
+        "denied": "已拒绝",
+        "question": {
+          "answered": "已回答",
+          "refused": "已拒绝",
+          "interrupted": "因应用关闭而中断"
+        },
+        "plan": {
+          "approved": "已批准",
+          "revised": "退回修改",
+          "interrupted": "因应用关闭而中断"
+        },
+        "action": {
+          "done": "已完成",
+          "cannot": "无法完成",
+          "interrupted": "已中断",
+          "none": "无回应"
+        }
+      },
+      "multi": "多选",
+      "proposedBy": "{agent} 提议",
+      "freeAnswer": "自由回答：",
+      "instructions": "步骤",
+      "note": "你的备注",
+      "request": "请求",
+      "reveal": "在对话中查看",
+      "search": "搜索问题、选项、命令…",
+      "count": "时刻：{count}",
+      "empty": "暂无内容：此会话的问题、计划、操作和权限，以及代理对它们的决定，将显示在这里。",
+      "notLoaded": "此时刻已不在对话中显示：向上滚动历史以加载它。"
+    },
+    "redirect": {
+      "action": "纠正…",
+      "to": "发给 {name}",
+      "toClosed": "发给 {name} · 已关闭，发送前会重新打开",
+      "cantReopen": "会话已关闭，无法重新打开。",
+      "noTarget": "已没有可以发送的会话。",
+      "notApplied": "只有代理已执行的决定才能纠正。",
+      "empty": "请说明你想要的做法。",
+      "placeholder": "你想要的做法",
+      "interrupt": "如果它正在工作，先停止它",
+      "teach": "同时为 {agent} 设为规则",
+      "preview": "发送的消息",
+      "send": "发送",
+      "sending": "发送中…",
+      "cancel": "取消",
+      "sent": "纠正已发送给 {name}",
+      "failed": "无法发送：{error}",
+      "done": "已纠正",
+      "msg": {
+        "head": "我对 Autopilot（{agent}）替我做出的一个决定的纠正。",
+        "question": "对于问题「{question}」，它回答了：「{answer}」。",
+        "planApprove": "它批准了你的计划：「{subject}」。",
+        "planRevise": "它要求你修改计划：「{feedback}」。",
+        "pr": "它要求你：{action}（pull request #{number}）。",
+        "reportPilot": "它把汇报「{subject}」转给了你。",
+        "reportIgnore": "它搁置了汇报「{subject}」，没有转给你。内容如下：",
+        "relay": "它告诉你主题「{topic}」中有工作停止了：{sessions}。",
+        "result": "它把「{session}」留下的内容转给了你：{line}",
+        "instead": "我想要的做法：{note}",
+        "undo": "如果你已经在此基础上继续了，请先撤销不再成立的部分再继续。"
+      }
     }
   },
   "automation": {

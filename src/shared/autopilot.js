@@ -95,13 +95,10 @@ const LOG_DAYS = 7;
 /** States the crew already settled (done, or turned down): a month, at most this many. */
 const SEEN_MAX = 500;
 /**
- * The journal: what each agent looked at and did, read on the Cockpit. Every
- * proposal, how the user took it, what was done alone, what was held and why,
- * what an agent waits for. A week of it, at most JOURNAL_MAX entries.
+ * The journal lines autopilot.json held before the decision journal had a
+ * file of its own (shared/autopilot-journal.js): read once, to be moved there.
  */
-const JOURNAL_MAX = 400;
-const JOURNAL_DAYS = 7;
-const JOURNAL_EVENTS = ['proposed', 'unchanged', 'changed', 'rejected', 'handled', 'held', 'abstained', 'failed', 'waiting', 'notified'];
+const LEGACY_JOURNAL_MAX = 2000;
 const SEEN_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -315,7 +312,8 @@ function normalizeStore(raw) {
   const corrections = Array.isArray(raw.corrections) ? raw.corrections.map(normalizeCorrection).filter(Boolean).slice(-CORRECTIONS_MAX) : [];
   const learntAt = Object.fromEntries(Object.entries(raw.learntAt || {}).filter(([key, at]) => key.length <= 200 && Number.isFinite(at)));
   const log = Array.isArray(raw.log) ? raw.log.map(normalizeLogEntry).filter(Boolean).slice(-LOG_MAX) : [];
-  const journal = Array.isArray(raw.journal) ? raw.journal.map(normalizeJournalEntry).filter(Boolean).slice(-JOURNAL_MAX) : [];
+  // Moved to autopilot-journal.jsonl on load (services/AutopilotJournal.js), kept raw until then.
+  const journal = Array.isArray(raw.journal) ? raw.journal.filter((e) => e && typeof e === 'object').slice(-LEGACY_JOURNAL_MAX) : [];
   const seen = Object.fromEntries(Object.entries(raw.seen || {})
     .filter(([key, at]) => key.length <= 400 && Number.isFinite(at))
     .sort((a, b) => a[1] - b[1])
@@ -423,66 +421,6 @@ function normalizeLogEntry(raw) {
     kind: raw.kind,
     proposal: raw.proposal && typeof raw.proposal === 'object' ? raw.proposal : null,
   };
-}
-
-/** The fields of a proposal the journal keeps, enough to say it again. */
-function journalProposal(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const out = {};
-  for (const k of ['decision', 'topic', 'topicId', 'why', 'code', 'session', 'check', 'base']) {
-    if (typeof raw[k] === 'string') out[k] = str(raw[k], 200);
-  }
-  for (const k of ['worktrees', 'kept']) if (Number.isFinite(raw[k])) out[k] = raw[k];
-  if (typeof raw.feedback === 'string') out.feedback = str(raw.feedback, 300);
-  if (Array.isArray(raw.sessions)) out.sessions = raw.sessions.slice(0, 12).map((s) => str(String(s), 120));
-  if (raw.answers && typeof raw.answers === 'object') {
-    out.answers = Object.fromEntries(Object.entries(raw.answers).slice(0, 6).map(([q, a]) => [str(q, 200), str(String(a), 200)]));
-  }
-  if (raw.pr && typeof raw.pr === 'object') {
-    out.pr = { number: Number.isFinite(raw.pr.number) ? raw.pr.number : null, title: str(raw.pr.title, 200), url: str(raw.pr.url, 400) };
-  }
-  return Object.keys(out).length ? out : null;
-}
-
-function normalizeJournalEntry(raw) {
-  if (!raw || typeof raw !== 'object' || !Number.isFinite(raw.at) || !JOURNAL_EVENTS.includes(raw.event)) return null;
-  const projectId = str(raw.projectId, 120);
-  const agentId = str(raw.agentId, 80);
-  if (!projectId || !agentId) return null;
-  const entry = {
-    at: raw.at,
-    projectId,
-    agentId,
-    template: raw.template && TEMPLATES[raw.template] ? raw.template : null,
-    agentName: str(raw.agentName, NAME_MAX) || null,
-    kind: KINDS.includes(raw.kind) ? raw.kind : null,
-    event: raw.event,
-    proposal: journalProposal(raw.proposal),
-    subject: str(raw.subject, 200) || null,
-    tabId: str(raw.tabId, 120) || null,
-  };
-  if (raw.held && typeof raw.held === 'object' && typeof raw.held.reason === 'string') entry.held = { reason: str(raw.held.reason, 40) };
-  // Who answered an outcome: the agent on the user's Confirm, or the user alone.
-  if (raw.by === 'confirm' || raw.by === 'user') entry.by = raw.by;
-  return entry;
-}
-
-/**
- * Write a line in the journal, dropping what is older than it keeps.
- * @returns {Array} the journal
- */
-function journalAdd(store, entry, now = Date.now()) {
-  const clean = normalizeJournalEntry({ ...entry, at: now });
-  if (!clean) return store.journal || [];
-  const since = now - JOURNAL_DAYS * DAY_MS;
-  store.journal = [...(store.journal || []).filter((e) => e.at >= since), clean].slice(-JOURNAL_MAX);
-  return store.journal;
-}
-
-/** The journal's lines for a project, or a session's tab (all of them without either), newest first. */
-function journalFor(store, { projectId = null, tabId = null, limit = 60 } = {}) {
-  const list = Array.isArray(store?.journal) ? store.journal : [];
-  return list.filter((e) => (!projectId || e.projectId === projectId) && (!tabId || e.tabId === tabId)).slice(-limit).reverse();
 }
 
 /** What a session's prompt is about, in a line: the question asked, or the plan's first line. */
@@ -1054,10 +992,7 @@ module.exports = {
   isRule,
   markSeen,
   relaysToRemote,
-  journalAdd,
-  journalFor,
   subjectOf,
-  JOURNAL_EVENTS,
   kindOf,
   normalizeAgent,
   templateAgent,

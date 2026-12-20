@@ -28,6 +28,15 @@ const { autopilotState } = require('../../src/renderer/state/autopilot.state');
 const { terminalsState } = require('../../src/renderer/state/terminals.state');
 const Crew = require('../../src/renderer/services/AutopilotCrew');
 const { createAutopilotSession } = require('../../src/renderer/ui/components/chat/autopilotSession');
+const J = require('../../src/shared/autopilot-journal');
+const { autopilotJournalState } = require('../../src/renderer/state/autopilotJournal.state');
+
+let decisionSeq = 0;
+/** An event in the journal's renderer copy, as main's push would bring it. */
+function addEvent(entry, at = Date.now()) {
+  const e = J.normalizeEvent({ decisionId: `d-${++decisionSeq}`, ...entry, at });
+  autopilotJournalState.set({ events: [...autopilotJournalState.get().events, e] });
+}
 
 const project = { id: 'p1', name: 'acme', path: '/repo' };
 const frame = () => new Promise((r) => setTimeout(r, 0));
@@ -58,6 +67,7 @@ beforeEach(() => {
   window.electron_api.autopilot = { setAgentEnabled: jest.fn(), setMode: jest.fn(), setShift: jest.fn(), setRemoteFixes: jest.fn() };
   terminalsState.set({ terminals: new Map([[7, { project, mode: 'chat', name: 'ENG-12', tabId: 'tab-7' }]]), activeTerminal: 7 });
   autopilotState.set({ store: storeWith(), proposals: {}, handled: {} });
+  autopilotJournalState.set({ events: [], labels: {}, loaded: true });
 });
 
 afterEach(() => session?.destroy());
@@ -188,15 +198,15 @@ test("on the pilot, the Ground crew's unread session is a link until it is read"
 
 test('what an agent does to this session from now on is said in the conversation, once', async () => {
   const store = storeWith();
-  A.journalAdd(store, { projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'handled', proposal: { decision: 'send', code: 'ciFailed', session: 'ENG-12', check: 'test' }, tabId: 'tab-7' }, Date.now() - 60000);
+  addEvent({ projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'handled', proposal: { decision: 'send', code: 'ciFailed', session: 'ENG-12', check: 'test' }, tabId: 'tab-7' }, Date.now() - 60000);
   autopilotState.set({ store });
   mount();
   expect(notices).toEqual([]); // before this view: history, not news
 
-  const next = { ...store, journal: [...store.journal] };
-  A.journalAdd(next, { projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'handled', proposal: { decision: 'send', code: 'ciFailed', session: 'ENG-12', check: 'test' }, tabId: 'tab-7' }, Date.now() + 10);
-  A.journalAdd(next, { projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'waiting', proposal: { code: 'behind' }, tabId: 'tab-7' }, Date.now() + 20);
-  A.journalAdd(next, { projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'handled', proposal: { decision: 'send', code: 'conflicts' }, tabId: 'tab-other' }, Date.now() + 30);
+  const next = { ...store };
+  addEvent({ projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'handled', proposal: { decision: 'send', code: 'ciFailed', session: 'ENG-12', check: 'test' }, tabId: 'tab-7' }, Date.now() + 10);
+  addEvent({ projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'waiting', proposal: { code: 'behind' }, tabId: 'tab-7' }, Date.now() + 20);
+  addEvent({ projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'handled', proposal: { decision: 'send', code: 'conflicts' }, tabId: 'tab-other' }, Date.now() + 30);
   autopilotState.set({ store: next });
   await frame();
   autopilotState.set({ store: { ...next } });
@@ -207,8 +217,8 @@ test('what an agent does to this session from now on is said in the conversation
 test('a report handed on with the user\'s Confirm is said as what became of it, not as a plan to revise', async () => {
   mount();
   const next = storeWith();
-  A.journalAdd(next, { projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'report', event: 'unchanged', by: 'confirm', proposal: { decision: 'pilot' }, tabId: 'tab-7' }, Date.now() + 10);
-  A.journalAdd(next, { projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'report', event: 'handled', proposal: { decision: 'ticket' }, tabId: 'tab-7' }, Date.now() + 20);
+  addEvent({ projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'report', event: 'unchanged', by: 'confirm', proposal: { decision: 'pilot' }, tabId: 'tab-7' }, Date.now() + 10);
+  addEvent({ projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'report', event: 'handled', proposal: { decision: 'ticket' }, tabId: 'tab-7' }, Date.now() + 20);
   autopilotState.set({ store: next });
   await frame();
   expect(notices).toEqual([
@@ -221,8 +231,8 @@ test('a question the user answered on the card is not said as the agent\'s doing
   mount();
   const next = storeWith();
   const asked = { projectId: 'p1', agentId: 'navigator', template: 'navigator', kind: 'question', tabId: 'tab-7' };
-  A.journalAdd(next, { ...asked, event: 'changed', by: 'user', proposal: { decision: 'answer', answers: { 'Which runner?': 'Jest' } } }, Date.now() + 10);
-  A.journalAdd(next, { ...asked, event: 'unchanged', by: 'user', proposal: { decision: 'answer', answers: { 'Which linter?': 'ESLint' } } }, Date.now() + 20);
+  addEvent({ ...asked, event: 'changed', by: 'user', proposal: { decision: 'answer', answers: { 'Which runner?': 'Jest' } } }, Date.now() + 10);
+  addEvent({ ...asked, event: 'unchanged', by: 'user', proposal: { decision: 'answer', answers: { 'Which linter?': 'ESLint' } } }, Date.now() + 20);
   autopilotState.set({ store: next });
   await frame();
   expect(notices).toEqual([]);
@@ -230,7 +240,7 @@ test('a question the user answered on the card is not said as the agent\'s doing
 
 test("a click on the chip lists who watches and what they did for this session", () => {
   const store = storeWith();
-  A.journalAdd(store, { projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'waiting', proposal: { code: 'conflicts', session: 'ENG-12' }, subject: '#212 Address form', tabId: 'tab-7' });
+  addEvent({ projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr', event: 'waiting', proposal: { code: 'conflicts', session: 'ENG-12' }, subject: '#212 Address form', tabId: 'tab-7' });
   autopilotState.set({ store });
   mount();
   document.querySelector('.chip').click();
@@ -257,11 +267,11 @@ test('in a pilot: a line when the Mechanic proposed, notified or sent a fix for 
   const next = storeWith();
   const line = { projectId: 'p1', agentId: 'mechanic', template: 'mechanic', kind: 'pr' };
   const prop = (code, number, extra = {}) => ({ code, session: 'old name', check: 'test', base: 'main', pr: { number, title: 'Change', url: `https://github.com/o/r/pull/${number}` }, ...extra });
-  A.journalAdd(next, { ...line, event: 'proposed', proposal: prop('ciFailed', 240, { decision: 'send' }), tabId: 'tab-8' }, Date.now() + 10);
-  A.journalAdd(next, { ...line, event: 'notified', proposal: prop('conflicts', 241), tabId: 'tab-8' }, Date.now() + 20);
-  A.journalAdd(next, { ...line, event: 'handled', proposal: prop('behind', 242, { decision: 'send' }), tabId: 'tab-8' }, Date.now() + 30);
-  A.journalAdd(next, { ...line, event: 'waiting', proposal: prop('behind', 243), tabId: 'tab-8' }, Date.now() + 40);
-  A.journalAdd(next, { ...line, event: 'notified', proposal: prop('conflicts', 244), tabId: 'tab-9' }, Date.now() + 50);
+  addEvent({ ...line, event: 'proposed', proposal: prop('ciFailed', 240, { decision: 'send' }), tabId: 'tab-8' }, Date.now() + 10);
+  addEvent({ ...line, event: 'notified', proposal: prop('conflicts', 241), tabId: 'tab-8' }, Date.now() + 20);
+  addEvent({ ...line, event: 'handled', proposal: prop('behind', 242, { decision: 'send' }), tabId: 'tab-8' }, Date.now() + 30);
+  addEvent({ ...line, event: 'waiting', proposal: prop('behind', 243), tabId: 'tab-8' }, Date.now() + 40);
+  addEvent({ ...line, event: 'notified', proposal: prop('conflicts', 244), tabId: 'tab-9' }, Date.now() + 50);
   autopilotState.set({ store: next });
   await frame();
   autopilotState.set({ store: { ...next } });
