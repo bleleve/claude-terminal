@@ -196,3 +196,22 @@ describe('relayedReports', () => {
     expect(host.querySelectorAll('details.chat-relayed-report')).toHaveLength(3);
   });
 });
+
+describe("an agent's message", () => {
+  const R = require('../../src/renderer/ui/components/chat/relayedReports');
+  test('framed as the Autopilot\'s, read back with the agent named, drawn apart from the user\'s prompts', () => {
+    const text = R.formatMessage({ text: 'Fix the failing check "test".', sender: 'agent', from: 'Mechanic' });
+    expect(text.split('\n')[0]).toBe('<session-message sender="agent" from="Mechanic">');
+    const [m] = R.parseRelayed(text);
+    expect(m).toMatchObject({ kind: 'message', sender: 'agent', from: 'Mechanic', body: 'Fix the failing check "test".' });
+    const html = R.relayedHtml([m], { escapeHtml: (s) => String(s), renderMarkdown: (s) => s, t: (k) => k });
+    expect(html).toContain('data-sender="agent"');
+    expect(html).toContain('pilotReports.relayed.agent');
+    // Never a pilot's word to the session's guard.
+    expect(/(?:^|\n)<session-message sender="pilot"[\s>]/.test(text)).toBe(false);
+  });
+
+  test('an unknown sender reads as another session', () => {
+    expect(R.parseRelayed('<session-message sender="boss" from="X">\nhi\n</session-message>')[0].sender).toBe('session');
+  });
+});

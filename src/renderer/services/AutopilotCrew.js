@@ -485,7 +485,7 @@ function deletedSha(output) {
  * it: a closed session over an open ticket is the state the user turned down.
  */
 async function land(plan, { settleMs = closeSettleMs } = {}) {
-  const out = { moved: [], ticketErrors: [], closed: 0, removed: [], kept: plan.sessions.flatMap((s) => s.kept), processes: 0, stacks: [], branches: [], branchesKept: [] };
+  const out = { moved: [], ticketErrors: [], closed: 0, refused: [], removed: [], kept: plan.sessions.flatMap((s) => s.kept), processes: 0, stacks: [], branches: [], branchesKept: [] };
   // What it changed, for the journal: enough to tell it and, later, to undo it.
   const effects = { tickets: [], tabs: [], worktrees: [], branches: [], stacks: [], processes: 0 };
   out.effects = effects;
@@ -512,19 +512,32 @@ async function land(plan, { settleMs = closeSettleMs } = {}) {
   // The tab on screen closes last: closing it first would hand the screen to
   // one of the others about to close, through the tab on screen each time.
   const onScreen = (s) => String(s.tabId) === String(terminalsState().get().activeTerminal);
+  // A session whose tab stays open keeps its worktree: a pilot refuses to
+  // close while a session of its topic is open, and one may have opened
+  // since the plan was made. Cleaning it then stopped the processes and
+  // removed the worktree of a session still on screen.
+  const open = new Set();
   for (const s of [...closing.filter((x) => !onScreen(x)), ...closing.filter(onScreen)]) {
     const id = [...terminals.keys()].find((k) => String(k) === String(s.tabId));
     if (id === undefined) continue;
     const before = terminals.get(id);
     try {
       const closed = TM.closeTerminal(id, { background: true, closedBy: 'ground-crew' }) !== false;
+      // A refused close is kept in the journal as such: nothing to reopen.
       effects.tabs.push(tabRecord(before, closed));
+      if (!closed) {
+        open.add(s);
+        out.refused.push(s.name);
+        continue;
+      }
       out.closed++;
     } catch (e) {
+      open.add(s);
       console.error('[AutopilotCrew] closing a session failed:', e.message);
     }
   }
-  const worktrees = closing.flatMap((s) => s.worktrees);
+  for (const s of open) for (const wt of s.worktrees) out.kept.push({ dir: wt.dir, reason: 'open', error: null });
+  const worktrees = closing.filter((s) => !open.has(s)).flatMap((s) => s.worktrees);
   if (worktrees.length && settleMs) await pause(settleMs);
   const git = api().git;
   for (const wt of worktrees) {
@@ -567,7 +580,8 @@ function report(label, plan, out) {
   if (out.processes) done.push(t('autopilot.land.processes', { count: out.processes }));
   if (out.stacks.length) done.push(t('autopilot.land.stacks', { names: out.stacks.join(', ') }));
   if (out.branches.length) done.push(t('autopilot.land.branches', { count: out.branches.length }));
-  if (out.left?.length) done.push(t('autopilot.land.leftOpen', { names: out.left.join(', ') }));
+  const left = [...(out.left || []), ...(out.refused || [])];
+  if (left.length) done.push(t('autopilot.land.leftOpen', { names: left.join(', ') }));
   const issues = [];
   if (out.ticketErrors.length) issues.push(t('autopilot.land.ticketErrors', { keys: out.ticketErrors.join(', ') }));
   if (out.kept.length) issues.push(t('autopilot.land.keptDirs', { dirs: out.kept.map((k) => k.dir.split(/[\\/]/).pop()).join(', ') }));
@@ -713,17 +727,25 @@ async function mechanicPlan(row) {
 }
 
 /** Send a prompt to a session as an agent would (tab_send): the user's focus stays put. */
-function sendPrompt(plan) {
+/**
+ * Send the Mechanic's prompt to its session, framed as the Autopilot's
+ * (chat/relayedReports.js, `sender="agent"`): sent bare, it read as the
+ * user's own message, to the session and in the chat.
+ * @param {Object} plan
+ * @param {string} agent the agent's name, as the frame says it
+ */
+function sendPrompt(plan, agent) {
   const terminals = terminalsState().get().terminals;
   const entry = [...terminals.entries()].find(([id]) => String(id) === String(plan.tabId));
   const td = entry?.[1];
   if (!td || isBusy(td)) return false;
+  const text = require('../ui/components/chat/relayedReports').formatMessage({ text: plan.prompt, sender: 'agent', from: agent || t('autopilot.template.mechanic.name') });
   if (td.tabId) {
-    const res = require('../ui/components/TerminalManager').sendToTab(td.tabId, plan.prompt, { background: true });
+    const res = require('../ui/components/TerminalManager').sendToTab(td.tabId, text, { background: true });
     return res?.ok === true;
   }
   if (typeof td.chatView?.sendMessage !== 'function') return false;
-  td.chatView.sendMessage(plan.prompt, [], [], { background: true });
+  td.chatView.sendMessage(text, [], [], { background: true });
   return true;
 }
 
@@ -915,7 +937,7 @@ async function evaluateMechanic(store, terminals, overviewOf, standing, now) {
         if (p.held?.reason !== 'cap') setProposal({ ...p, held: { reason: 'cap', cap: A.AUTO_CAP_PER_HOUR } });
         continue;
       }
-      if (!sendPrompt(p.plan)) continue;
+      if (!sendPrompt(p.plan, labelOf(agent))) continue;
       sent = true;
       settle(key);
       dropProposal(key);
@@ -1470,7 +1492,7 @@ async function confirm(requestId) {
   }
   if (p.kind === 'pr') {
     // The session started working since: the proposal comes back once it rests.
-    if (!sendPrompt(p.plan)) return false;
+    if (!sendPrompt(p.plan, p.agentName || t(`autopilot.template.${p.template || 'mechanic'}.name`))) return false;
     settle(requestId);
     dropProposal(requestId);
     api()?.autopilot?.crewRecord?.({ projectId: p.projectId, agentId: p.agentId, outcome: 'unchanged', key: requestId, entry: journalEntry(p) });
