@@ -38,6 +38,8 @@
 const fs = require('fs');
 const path = require('path');
 const A = require('../../shared/autopilot');
+const J = require('../../shared/autopilot-journal');
+const { AutopilotJournal } = require('./AutopilotJournal');
 
 /** An agent reads; it never changes the project. */
 const MUTATING_TOOLS = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'KillShell', 'Task', 'TodoWrite'];
@@ -52,12 +54,16 @@ class AutopilotService {
     this.loadFailed = false;
     /** requestId -> the proposal for a prompt a session waits on */
     this.proposals = new Map();
+    /** requestId -> a permission prompt no agent answers, until the user does */
+    this.prompts = new Map();
     this.chat = null;
     this.mainWindow = null;
     this.loadHistory = null;
     this._saveTimer = null;
     this._file = null;
     this._agentsDir = null;
+    /** What each agent proposed, did and why: its own file (services/AutopilotJournal.js). */
+    this.journal = new AutopilotJournal();
   }
 
   /**
@@ -71,7 +77,26 @@ class AutopilotService {
     this._file = file || path.join(require('../utils/paths').dataDir, 'autopilot.json');
     this._agentsDir = agentsDir || path.join(require('../utils/paths').claudeDir, 'agents');
     this.load();
+    this._initJournal();
     chatService.setPermissionObserver(this);
+  }
+
+  /**
+   * Open the decision journal, moving over the lines autopilot.json still
+   * holds the first time. Once moved they leave autopilot.json, which is
+   * rewritten and sent to the renderer whole on every change.
+   */
+  _initJournal() {
+    const legacy = this.loadFailed ? [] : (this.store.journal || []);
+    this.journal.init({
+      file: path.join(path.dirname(this._file), 'autopilot-journal.jsonl'),
+      send: (channel, payload) => this._send(channel, payload),
+      legacy,
+    });
+    if (legacy.length && !this.loadFailed) {
+      this.store.journal = [];
+      this.save();
+    }
   }
 
   setMainWindow(win) {
@@ -133,8 +158,14 @@ class AutopilotService {
 
   // ── Observer (ChatService) ─────────────────────────────────────────────────
 
-  onRequest({ requestId, sessionId, toolName, input, session }) {
+  onRequest({ requestId, sessionId, toolName, input, session, toolUseId = null }) {
     const kind = A.kindOf(toolName);
+    // Any other prompt (a tool's permission) is the user's: the session's
+    // Timeline says what was asked and how they answered (_promptAnswered).
+    if (!kind && session?.projectId && session.tabId && !isTranscribed(toolName)) {
+      this.prompts.set(requestId, { requestId, toolName, input, projectId: session.projectId, tabId: session.tabId, toolUseId, at: Date.now() });
+      return;
+    }
     if (!kind || !session?.projectId) return;
     const agent = A.agentFor(this.store, session.projectId, kind);
     if (!agent) return;
@@ -145,6 +176,7 @@ class AutopilotService {
       template: agent.template,
       agentName: agent.name || null,
       tabId: session.tabId || null,
+      toolUseId: typeof toolUseId === 'string' ? toolUseId : null,
       status: 'thinking',
       at: Date.now(),
     };
@@ -176,6 +208,8 @@ class AutopilotService {
       input: { report, canTicket: !!canTicket },
       projectId, agentId: agent.id, template: agent.template, agentName: agent.name || null,
       tabId, reportId: report.id, status: 'thinking', at: Date.now(),
+      // The session that raised it: its Timeline shows what became of it.
+      sourceTabId: typeof report.from?.tabId === 'string' ? report.from.tabId : null,
     };
     this.proposals.set(requestId, proposal);
     this._send('autopilot-proposal', publicProposal(proposal));
@@ -188,8 +222,11 @@ class AutopilotService {
    * card, or the agent's applied there. Its accuracy is counted like a
    * prompt's answer.
    */
-  reportSettled({ requestId, decision } = {}) {
+  reportSettled({ requestId, decision, effects = null } = {}) {
     if (typeof requestId !== 'string' || !requestId.startsWith('report:')) return { success: false, error: 'Not a report' };
+    // A ticket filed, its session and worktree: what the journal keeps of it.
+    const p = this.proposals.get(requestId);
+    if (p && effects && typeof effects === 'object') p.effects = effects;
     this.onResolved(requestId, { decision }, 'answered');
     return { success: true };
   }
@@ -212,6 +249,8 @@ class AutopilotService {
     const asked = route ? route.ask : null;
     const rules = route ? route.rules : whole.rules;
     const leftBy = route ? route.leftBy : whole.handoff;
+    // The journal says which of the user's rules the agent was given.
+    p.rulesGiven = (rules || []).map((l) => l?.text).filter(Boolean);
 
     let raw = null;
     if (asked ? asked.length : !whole.handoff) {
@@ -237,6 +276,8 @@ class AutopilotService {
         p.status = 'failed';
         p.error = e.message;
       }
+    } else if (leftBy) {
+      p.rule = leftBy.text;
     }
     // Answered (or gone) while the agent thought: nothing left to propose.
     if (this.proposals.get(p.requestId) !== p) return;
@@ -339,16 +380,31 @@ class AutopilotService {
     return { instructions: A.instructionsOf(agent), model: A.AGENT_DEFAULT_MODEL };
   }
 
-  /** A line in the journal for one of the Navigator's prompts. */
-  _journal(p, event, by = null) {
-    A.journalAdd(this.store, {
+  /**
+   * An event in the journal for one of the Navigator's prompts, under the
+   * prompt's request id. The first one says what was asked (the questions,
+   * the plan or the report), every one why: the agent's reason, or what made
+   * it say nothing; an outcome what the user answered instead.
+   */
+  _journal(p, event, by = null, { answer = null } = {}) {
+    const first = !p.journaled;
+    p.journaled = true;
+    this.journal.append({
+      decisionId: p.requestId,
       projectId: p.projectId, agentId: p.agentId, template: p.template, agentName: p.agentName,
       kind: p.kind, event, proposal: p.proposal || null, subject: A.subjectOf(p.kind, p.input),
-      tabId: p.tabId || null, held: p.held || null, by,
+      tabId: p.tabId || null, held: p.held || null, by, toolUseId: p.toolUseId || null, sourceTabId: p.sourceTabId || null,
+      effects: CLOSING_EVENTS.includes(event) ? p.effects || null : null,
+      reason: event === 'failed' ? p.error || '' : p.proposal?.reason || p.reason || '',
+      rule: p.rule || '',
+      rules: first ? p.rulesGiven || [] : [],
+      answer,
+      ...(first ? { questions: p.kind === 'question' ? p.input?.questions : null, detail: J.detailOf(p.kind, p.input) } : {}),
     });
   }
 
   onResolved(requestId, result, reason) {
+    if (this.prompts.has(requestId)) { this._promptAnswered(requestId, result, reason); return; }
     const p = this.proposals.get(requestId);
     if (!p) return;
     this.proposals.delete(requestId);
@@ -357,12 +413,33 @@ class AutopilotService {
       const outcome = A.outcomeOf(p.kind, p.proposal, result);
       A.recordStat(this.store.stats, A.statsKey(p.projectId, p.agentId), outcome);
       // Answered on the card by the user, the session got nothing from the agent.
-      this._journal(p, outcome, p.appliedBy === 'confirm' ? 'confirm' : 'user');
+      this._journal(p, outcome, p.appliedBy === 'confirm' ? 'confirm' : 'user', { answer: outcome === 'unchanged' ? null : J.userAnswerOf(p.kind, result) });
       if (outcome === 'changed' && p.kind === 'question') this._learnFrom(p, result);
+      this._changed();
+    } else if (p.status === 'ready' && p.appliedBy !== 'auto') {
+      // The prompt went away unanswered (the session stopped, timed out):
+      // the dossier says it ended there rather than wait for ever.
+      this._journal(p, 'expired');
       this._changed();
     }
     // Who answered stays on the session's card once the prompt is gone.
     this._send('autopilot-proposal-cleared', { requestId, applied: p.appliedBy ? publicProposal(p) : null });
+  }
+
+  /** A tool's permission prompt the user answered (or that went away): an event of the user's in the journal. */
+  _promptAnswered(requestId, result, reason) {
+    const q = this.prompts.get(requestId);
+    this.prompts.delete(requestId);
+    if (!q) return;
+    const answered = reason === 'answered' && result;
+    const allowed = answered && result.behavior === 'allow';
+    this.journal.append({
+      decisionId: requestId, projectId: q.projectId, agentId: J.USER_AGENT, kind: J.PERMISSION_KIND,
+      event: answered ? 'answered' : 'expired', by: answered ? 'user' : null,
+      subject: promptSubject(q.toolName, q.input), detail: promptDetail(q.input),
+      tabId: q.tabId, toolUseId: q.toolUseId || null,
+      answer: answered ? { allowed, ...(allowed ? {} : { feedback: typeof result.message === 'string' ? result.message : '' }) } : null,
+    });
   }
 
   /**
@@ -556,21 +633,28 @@ class AutopilotService {
     if (outcome !== 'proposed') for (const k of [key, ...(Array.isArray(seenKeys) ? seenKeys : [])]) if (k) A.markSeen(this.store, k);
     // The crew's answers only ever come from its Confirm: it acted on the session.
     const by = outcome === 'unchanged' || outcome === 'changed' ? 'confirm' : null;
-    this._crewJournal(agent, projectId, outcome === 'proposed' && entry?.held ? 'held' : outcome, entry, by);
+    this._crewJournal(agent, projectId, outcome === 'proposed' && entry?.held ? 'held' : outcome, entry, by, key);
     this._changed();
     return { success: true };
   }
 
   /**
-   * A line in the journal for the crew, from what the renderer says of the
-   * proposal (`entry`: its kind, proposal, session tab, held reason).
+   * An event in the journal for the crew, from what the renderer says of the
+   * proposal (`entry`: its kind, proposal, session tab, held reason, and what
+   * it did). Its decision is the state's key: the Mechanic waiting on a pull
+   * request, proposing, then sending the fix, is one dossier.
    */
-  _crewJournal(agent, projectId, event, entry, by = null) {
-    A.journalAdd(this.store, {
+  _crewJournal(agent, projectId, event, entry, by = null, key = null) {
+    this.journal.append({
+      // `decisionKey`: a decision the crew names without settling a state (`seen`).
+      decisionId: key || entry?.decisionKey ? `crew:${key || entry.decisionKey}` : null,
       projectId, agentId: agent.id, template: agent.template, agentName: agent.name || null,
       kind: entry?.kind || agent.kinds.find((k) => A.CREW_KINDS.includes(k)) || null,
       event, proposal: entry?.proposal || null, subject: entry?.subject || null,
       tabId: entry?.tabId || null, held: entry?.held || null, by,
+      reason: entry?.reason || '',
+      // What it changed (a landing: tickets, tabs, worktrees, branches, stacks), kept to be told and undone.
+      effects: entry?.effects || null,
     });
   }
 
@@ -578,10 +662,10 @@ class AutopilotService {
    * The crew saw something to do but waits (the Mechanic, for a session at
    * work to rest): only a journal line, so the user can tell it is on it.
    */
-  crewWaiting({ projectId, agentId, entry = null }) {
+  crewWaiting({ projectId, agentId, key = null, entry = null }) {
     const agent = this._crewAgent(projectId, agentId, entry?.kind || null);
     if (!agent) return { success: false, error: 'No crew agent here' };
-    this._crewJournal(agent, projectId, 'waiting', entry);
+    this._crewJournal(agent, projectId, 'waiting', entry, null, key);
     this._changed();
     return { success: true };
   }
@@ -595,7 +679,7 @@ class AutopilotService {
     const agent = this._crewAgent(projectId, agentId, entry?.kind || null);
     if (!agent) return { success: false, error: 'No crew agent here' };
     if (key) A.markSeen(this.store, key);
-    this._crewJournal(agent, projectId, 'notified', entry);
+    this._crewJournal(agent, projectId, 'notified', entry, null, key);
     this._changed();
     return { success: true };
   }
@@ -606,9 +690,40 @@ class AutopilotService {
     if (!agent || !A.CREW_KINDS.includes(kind)) return { success: false, error: 'No crew agent here' };
     A.logHandled(this.store, { projectId, agentId, template: agent.template, agentName: agent.name || null, kind, proposal });
     for (const k of [key, ...(Array.isArray(seenKeys) ? seenKeys : [])]) if (k) A.markSeen(this.store, k);
-    this._crewJournal(agent, projectId, 'handled', { ...(entry || {}), kind, proposal });
+    this._crewJournal(agent, projectId, 'handled', { ...(entry || {}), kind, proposal }, null, key);
     this._changed();
     return { success: true };
+  }
+
+  // ── The journal ────────────────────────────────────────────────────────────
+
+  /** Every event kept and the tabs' labels: the renderer's first read. */
+  journalList() {
+    return { success: true, ...this.journal.list() };
+  }
+
+  /** A tab's name and topic, as the renderer sees it: a closed session stays named. */
+  journalLabel(args = {}) {
+    return { success: true, written: this.journal.label(args) };
+  }
+
+  /**
+   * The user sent a correction about a decision from its dossier (renderer
+   * services/AutopilotRedirect.js): an event on that decision, saying to whom
+   * and what. The decision must be one the journal holds.
+   * @param {{ decisionId: string, note: string, target?: string, tabId?: string, reopened?: boolean }} args
+   */
+  journalRedirected({ decisionId, note, target = '', tabId = null, reopened = false } = {}) {
+    const last = this.journal.lastOf(decisionId);
+    if (!last) return { success: false, error: 'No such decision in the journal' };
+    if (typeof note !== 'string' || !note.trim()) return { success: false, error: 'A correction needs some text' };
+    const e = this.journal.append({
+      decisionId, projectId: last.projectId, agentId: last.agentId, template: last.template, agentName: last.agentName,
+      kind: last.kind, event: 'redirected', subject: last.subject, tabId: last.tabId, by: 'user',
+      // A session reopened to hear it is a tab the correction opened.
+      note, target, effects: reopened && tabId ? { tabs: [{ tabId, opened: true }] } : null,
+    });
+    return e ? { success: true } : { success: false, error: 'Not written' };
   }
 
   /** "Not now" on the AUTO suggestion: it comes back after another run of answers taken as proposed. */
@@ -691,6 +806,33 @@ class AutopilotService {
     if (this._saveTimer) this.saveNow();
     this.chat?.setPermissionObserver(null);
   }
+}
+
+/** Events that end a decision: what it changed is written with them. */
+const CLOSING_EVENTS = ['unchanged', 'changed', 'handled'];
+
+/**
+ * Prompts the session's Timeline reads from the transcript (a question, a
+ * plan, an action asked of the user): not written as permissions too.
+ */
+function isTranscribed(toolName) {
+  return toolName === 'AskUserQuestion' || toolName === 'ExitPlanMode' || require('../../shared/user-action').isUserActionTool(toolName);
+}
+
+/** A permission prompt in a line: the tool, and what it would act on. */
+function promptSubject(toolName, input) {
+  const i = input && typeof input === 'object' ? input : {};
+  const on = i.command || i.file_path || i.path || i.url || i.pattern || i.description || '';
+  const name = String(toolName || '').replace(/^mcp__[^_]+(?:_[^_]+)*__/, '');
+  const line = String(on).split('\n')[0].trim();
+  return (line ? `${name}: ${line}` : name).slice(0, 200);
+}
+
+/** What the prompt would do, in full enough to read back. */
+function promptDetail(input) {
+  if (!input || typeof input !== 'object') return '';
+  if (typeof input.command === 'string') return input.command.slice(0, 1200);
+  try { return JSON.stringify(input, null, 2).slice(0, 1200); } catch { return ''; }
 }
 
 /** A proposal as the renderer gets it: no input beyond what it shows. */

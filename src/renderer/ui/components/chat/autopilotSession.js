@@ -29,6 +29,7 @@ const { t } = require('../../../i18n');
 const { escapeHtml } = require('../../../utils');
 const A = require('../../../../shared/autopilot');
 const { autopilotState } = require('../../../state/autopilot.state');
+const journal = require('../../../state/autopilotJournal.state');
 const { companionSvg } = require('../companion');
 const { suggestionHtml, handleSuggestionClick, agentLabel, proposalSummary, remoteRowHtml } = require('./autopilotSuggestion');
 
@@ -65,8 +66,9 @@ const api = () => window.electron_api?.autopilot;
  * @param {HTMLElement} deps.chipEl in the footer: the agents on duty
  * @param {() => any} deps.getTerminalId
  * @param {(text: string) => void} [deps.onNotice] a line in the conversation
+ * @param {() => void} [deps.onOpenJournal] show this session's dossiers (the side panel's Agents section)
  */
-function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () => {} }) {
+function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () => {}, onOpenJournal = null }) {
   const crew = () => require('../../../services/AutopilotCrew');
   const terminals = () => require('../../../state/terminals.state');
   const mountedAt = Date.now();
@@ -103,7 +105,7 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
     const data = td();
     const { store } = autopilotState.get();
     const { pack, agents, onShift } = packOf(store, projectIdOf(data));
-    const lines = data?.tabId ? A.journalFor(store, { tabId: data.tabId, limit: 20 }) : [];
+    const lines = data?.tabId ? journal.eventsForTab(data.tabId, 20) : [];
     const key = `${onShift}|${pack.map((a) => `${a.id}:${a.enabled ? 1 : 0}:${a.mode}`).join(',')}|${lines.length}|${lines[0]?.at || 0}`;
     if (key === lastChip) return;
     lastChip = key;
@@ -141,7 +143,7 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
     const data = td();
     const { store } = autopilotState.get();
     const { pack, onShift } = packOf(store, projectIdOf(data));
-    const lines = data?.tabId ? A.journalFor(store, { tabId: data.tabId, limit: 20 }) : [];
+    const lines = data?.tabId ? journal.eventsForTab(data.tabId, 5) : [];
     const Journal = require('../AutopilotJournal');
     // A redraw follows every switch: keep the keyboard where it was.
     const focused = popover.contains(document.activeElement) ? document.activeElement : null;
@@ -153,7 +155,8 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
       <div class="chat-autopilot-pop-head">${escapeHtml(t('autopilot.session.forThisSession'))}</div>
       ${lines.length
         ? `<ol class="ap-journal-list">${lines.map((e) => `<li class="ap-journal-row" data-event="${escapeHtml(e.event)}"><span class="ap-journal-who">${companionSvg({ template: e.template, id: e.agentId, size: 16, state: e.event === 'waiting' ? 'asleep' : 'awake' })}</span><span class="ap-journal-body"><span class="ap-journal-line"><b>${escapeHtml(agentLabel(e))}</b> ${escapeHtml(t(`autopilot.journal.event.${e.event}`))}<span class="ap-journal-what">${escapeHtml(Journal.whatText(e))}</span></span>${e.subject ? `<span class="ap-journal-subject">${escapeHtml(e.subject)}</span>` : ''}</span><span></span><time class="ap-journal-when">${escapeHtml(new Date(e.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))}</time></li>`).join('')}</ol>`
-        : `<div class="ap-journal-empty">${escapeHtml(t('autopilot.session.nothingYet'))}</div>`}`;
+        : `<div class="ap-journal-empty">${escapeHtml(t('autopilot.session.nothingYet'))}</div>`}
+      ${onOpenJournal ? `<button type="button" class="chat-autopilot-pop-all">${escapeHtml(t('autopilot.session.allDecisions'))}</button>` : ''}`;
     if (refocus?.cls) {
       const row = refocus.agentId ? [...popover.querySelectorAll('[data-agent-id]')].find((el) => el.dataset.agentId === refocus.agentId) : popover;
       row?.getElementsByClassName(refocus.cls)[0]?.focus();
@@ -163,6 +166,7 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
   /** The pack is the project's: a switch here is the Cockpit's switch for that project. */
   function onPopClick(e) {
     if (e.target.closest('.chat-autopilot-pop-shift')) { api()?.setShift(true); return; }
+    if (e.target.closest('.chat-autopilot-pop-all')) { closePopover(); onOpenJournal?.(); return; }
     const mode = e.target.closest('.autopilot-mode');
     const agentId = mode?.closest('[data-agent-id]')?.dataset.agentId;
     const projectId = projectIdOf(td());
@@ -210,7 +214,7 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
     const data = td();
     const { store } = autopilotState.get();
     if (!data?.tabId || !store) return;
-    for (const e of A.journalFor(store, { tabId: data.tabId, limit: 10 }).reverse()) {
+    for (const e of journal.eventsForTab(data.tabId, 10).reverse()) {
       const key = `${e.at}|${e.agentId}|${e.event}`;
       if (e.at < mountedAt || said.has(key) || !noticed(e)) continue;
       said.add(key);
@@ -230,7 +234,7 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
     const id = getTerminalId();
     if (id == null || !data.topic) return;
     let all = null;
-    for (const e of A.journalFor(store, { limit: 30 }).reverse()) {
+    for (const e of journal.latestEvents(30).reverse()) {
       if (e.at < mountedAt || !e.tabId || e.tabId === data.tabId || !toldToPilot(e)) continue;
       const key = `led|${e.at}|${e.agentId}|${e.event}|${e.tabId}`;
       if (said.has(key)) continue;
@@ -255,6 +259,8 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
   dockEl.addEventListener('click', onDockClick);
   chipEl.addEventListener('click', onChipClick);
   const unsubscribe = autopilotState.subscribe(draw);
+  // The chip's count and the lines in the conversation follow the journal.
+  const unsubscribeJournal = journal.autopilotJournalState.subscribe(() => { if (!destroyed) { drawChip(); noticeNew(); } });
   // The dock too: a crew proposal links the sessions whose result is unread,
   // and reading one is a change of the tabs, not of the Autopilot.
   const unsubscribeTabs = terminals().terminalsState.subscribe(() => { if (!destroyed) { drawDock(); drawChip(); } });
@@ -266,6 +272,7 @@ function createAutopilotSession({ dockEl, chipEl, getTerminalId, onNotice = () =
       if (destroyed) return;
       destroyed = true;
       unsubscribe?.();
+      unsubscribeJournal?.();
       unsubscribeTabs?.();
       closePopover();
       dockEl.removeEventListener('click', onDockClick);

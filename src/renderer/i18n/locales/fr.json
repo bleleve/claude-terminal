@@ -2769,6 +2769,8 @@
       "openFailed": "Impossible d’ouvrir une session pour {keys}"
     },
     "tabTickets": "Tickets",
+    "tabTimeline": "Timeline",
+    "timelinePending": "Propositions d’agents qui t’attendent : {count}",
     "mentionTickets": "Tickets",
     "mentionTicketsNoTracker": "Aucun outil de tickets n'est connecté. Connectez-en un dans Paramètres, Tickets."
   },
@@ -5092,11 +5094,12 @@
         "proposed": "{agent} propose une correction dans « {session} » : #{number}, {state}",
         "notified": "{agent} t’a notifié pour « {session} » : #{number}, {state}",
         "sent": "{agent} a relancé « {session} » : #{number}, {state}"
-      }
+      },
+      "allDecisions": "Toutes les décisions dans l’onglet Autopilot"
     },
     "journal": {
       "title": "Journal des agents",
-      "subtitle": "Ce que chaque agent a regardé et fait, le plus récent en haut",
+      "subtitle": "Les décisions de chaque agent : ce qu’on lui a demandé, ce qu’il a proposé et pourquoi, comment ça s’est fini",
       "empty": "Rien pour l’instant : chaque agent note ici ce qu’il regarde, propose ou fait, et ce qu’il attend.",
       "open": "Ouvrir la session",
       "waitsForRest": "dès que la session sera au repos",
@@ -5111,7 +5114,80 @@
         "abstained": "n’avait rien à proposer",
         "failed": "n’a pas pu répondre",
         "waiting": "attend",
-        "notified": "t’a notifié"
+        "notified": "t’a notifié",
+        "expired": "resté sans suite",
+        "redirected": "réorientée par toi",
+        "answered": "répondue par toi"
+      },
+      "day": {
+        "today": "Aujourd’hui",
+        "yesterday": "Hier"
+      },
+      "filter": {
+        "period": "Période",
+        "search": "Chercher une question, une réponse, une raison, une PR…",
+        "reset": "Tout afficher",
+        "count": "Décisions : {count}",
+        "noMatch": "Aucune décision ne correspond à ces filtres.",
+        "more": "Voir {count} de plus"
+      },
+      "period": {
+        "1": "24 h",
+        "7": "7 jours",
+        "30": "30 jours"
+      },
+      "status": {
+        "pending": "T’attend",
+        "waiting": "Attend",
+        "accepted": "Acceptée",
+        "corrected": "Corrigée",
+        "rejected": "Écartée",
+        "auto": "Faite seule",
+        "none": "Sans proposition",
+        "notified": "Notifiée",
+        "expired": "Sans suite",
+        "answered": "Répondue",
+        "redirected": "Réorientée"
+      },
+      "by": {
+        "confirm": "sur ton accord",
+        "user": "par toi"
+      },
+      "scope": {
+        "topic": "Topic « {name} »",
+        "session": "Session « {name} »",
+        "remove": "Retirer ce filtre"
+      },
+      "closed": "fermée",
+      "dossier": {
+        "proposed": "Proposé",
+        "leftToYou": "Laissée à toi",
+        "yourAnswer": "Ta réponse",
+        "approved": "Plan validé",
+        "refused": "Plan refusé",
+        "asked": "Demandé",
+        "report": "Remontée",
+        "plan": "Plan",
+        "pr": "Pull request",
+        "sessions": "Sessions",
+        "why": "Pourquoi",
+        "noReason": "L’agent n’a pas donné de raison.",
+        "noReasonLegacy": "Non enregistré : cette décision précède le journal détaillé.",
+        "ruleHandoff": "Règle qui te la laisse",
+        "rules": "Règles données à l’agent",
+        "timeline": "Déroulé"
+      },
+      "effects": {
+        "title": "Ce qui a été changé",
+        "ticketCreated": "Ticket créé : {key}",
+        "ticketMoved": "{key} : {from} → {to}",
+        "closed": "Sessions fermées : {names}",
+        "opened": "Session ouverte : {names}",
+        "worktrees": "Worktrees retirés : {dirs}",
+        "worktreeCreated": "Worktree créé : {dirs}",
+        "branches": "Branches supprimées : {names}",
+        "stacks": "Stacks Docker arrêtées : {names}",
+        "processes": "Processus arrêtés : {count}"
       }
     },
     "land": {
@@ -5254,7 +5330,9 @@
       "report": "Remontées",
       "landed": "Topics terminés",
       "pr": "Pull requests",
-      "stalled": "Sessions à l’arrêt"
+      "stalled": "Sessions à l’arrêt",
+      "action": "Actions demandées",
+      "permission": "Autorisations"
     },
     "template": {
       "navigator": {
@@ -5294,6 +5372,82 @@
       "land": "Faire atterrir {topic}",
       "finish": "Fermer les sessions terminées de {topic}",
       "closePilot": "Fermer la pilote de {topic}"
+    },
+    "timeline": {
+      "decider": {
+        "you": "Toi",
+        "youAgainst": "Toi, contre {agent}",
+        "auto": "Agents seuls",
+        "confirm": "Agents sur ton accord",
+        "pending": "T’attend"
+      },
+      "badge": {
+        "auto": "{agent} · auto",
+        "confirm": "{agent} · sur ton accord"
+      },
+      "outcome": {
+        "allowed": "Autorisée",
+        "denied": "Refusée",
+        "question": {
+          "answered": "Répondue",
+          "refused": "Refusée",
+          "interrupted": "Coupée par la fermeture de l’app"
+        },
+        "plan": {
+          "approved": "Validé",
+          "revised": "Renvoyé à revoir",
+          "interrupted": "Coupé par la fermeture de l’app"
+        },
+        "action": {
+          "done": "Faite",
+          "cannot": "Impossible",
+          "interrupted": "Interrompue",
+          "none": "Sans réponse"
+        }
+      },
+      "multi": "Choix multiple",
+      "proposedBy": "proposé par {agent}",
+      "freeAnswer": "Réponse libre :",
+      "instructions": "Étapes",
+      "note": "Ta note",
+      "request": "Demande",
+      "reveal": "Revoir dans la conversation",
+      "search": "Chercher une question, une option, une commande…",
+      "count": "Moments : {count}",
+      "empty": "Rien pour l’instant : les questions, plans, actions et autorisations de cette session, et ce que les agents en ont décidé, apparaîtront ici.",
+      "notLoaded": "Ce moment n’est plus affiché dans la conversation : remonte l’historique pour le charger."
+    },
+    "redirect": {
+      "action": "Réorienter…",
+      "to": "Vers {name}",
+      "toClosed": "Vers {name} · fermée, elle sera reprise avant l’envoi",
+      "cantReopen": "La session est fermée et ne peut pas être reprise.",
+      "noTarget": "Plus aucune session à qui l’envoyer.",
+      "notApplied": "Seule une décision qu’un agent a appliquée peut être réorientée.",
+      "empty": "Dis ce que tu veux à la place.",
+      "placeholder": "Ce que tu veux à la place",
+      "interrupt": "L’interrompre d’abord si elle travaille",
+      "teach": "En faire aussi une règle pour {agent}",
+      "preview": "Message envoyé",
+      "send": "Envoyer",
+      "sending": "Envoi…",
+      "cancel": "Annuler",
+      "sent": "Correction envoyée à {name}",
+      "failed": "Envoi impossible : {error}",
+      "done": "Réorientée",
+      "msg": {
+        "head": "Correction de ma part sur une décision que l’Autopilot ({agent}) a prise pour moi.",
+        "question": "À la question « {question} », il a répondu : « {answer} ».",
+        "planApprove": "Il a validé ton plan : « {subject} ».",
+        "planRevise": "Il t’a demandé de revoir ton plan : « {feedback} ».",
+        "pr": "Il t’a demandé de : {action} (pull request #{number}).",
+        "reportPilot": "Il t’a transmis la remontée « {subject} ».",
+        "reportIgnore": "Il a écarté la remontée « {subject} » sans te la transmettre. La voici :",
+        "relay": "Il t’a signalé un arrêt dans le topic « {topic} » : {sessions}.",
+        "result": "Il t’a transmis ce que « {session} » a laissé : {line}",
+        "instead": "Ce que je veux à la place : {note}",
+        "undo": "Si tu as déjà avancé sur cette base, défais ce qui n’est plus valable avant de continuer."
+      }
     }
   },
   "automation": {

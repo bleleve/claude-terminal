@@ -384,9 +384,9 @@ function find(id, reportId) {
  * that is how its accuracy is counted.
  * @param {'ticket'|'pilot'|'ignore'} [decision] what the user (or the agent) did with it
  */
-function remove(id, reportId, decision = 'ignore') {
+function remove(id, reportId, decision = 'ignore', effects = null) {
   if (!drop(id, reportId)) return false;
-  settled(reportId, decision);
+  settled(reportId, decision, effects);
   return true;
 }
 
@@ -400,8 +400,9 @@ function drop(id, reportId) {
   return true;
 }
 
-function settled(reportId, decision) {
-  try { api()?.autopilot?.reportSettled?.({ requestId: `report:${reportId}`, decision }); } catch (e) { /* no Autopilot */ }
+/** `effects`: what the decision changed (a ticket filed, its session and worktree), for the journal. */
+function settled(reportId, decision, effects = null) {
+  try { api()?.autopilot?.reportSettled?.({ requestId: `report:${reportId}`, decision, ...(effects ? { effects } : {}) }); } catch (e) { /* no Autopilot */ }
 }
 
 /**
@@ -426,7 +427,8 @@ async function raise(id, entry) {
       tabId: td.tabId,
       cwd: td.cwd || td.project?.path || null,
       canTicket,
-      report: { id: entry.id, kind: entry.kind, title: entry.title, details: entry.details, head: entry.head, from: { name: entry.from.name, ticket: entry.from.ticket } },
+      // `from.tabId`: the session that raised it, whose Timeline shows the decision too.
+      report: { id: entry.id, kind: entry.kind, title: entry.title, details: entry.details, head: entry.head, from: { name: entry.from.name, ticket: entry.from.ticket, tabId: entry.from.tabId || null } },
     });
   } catch (e) { /* no Autopilot */ }
 }
@@ -786,7 +788,13 @@ async function openSession(id, reportId, { containerId: picked = null } = {}) {
       e.filed = filed;
       throw e;
     }
-    remove(id, reportId, 'ticket');
+    // What the journal keeps of it: the ticket filed, the session and the worktree it opened.
+    const opened = launched?.id != null ? terminals().getTerminal(launched.id) : null;
+    remove(id, reportId, 'ticket', {
+      tickets: [{ key: filed.key, connectionId: filed.connectionId, ref: filed.ref, title: filed.title, created: true }],
+      tabs: opened?.tabId ? [{ tabId: String(opened.tabId), name: opened.name || null, cwd: launched.dir || null, topicId: td.topic?.id || null, topicName: td.topic?.name || null, opened: true }] : [],
+      worktrees: launched?.dir ? [{ dir: launched.dir, branch: launched.branch || null, projectPath: project?.path || null, created: true }] : [],
+    });
     return { issue: issue || { key: filed.key, ref: filed.ref, title: filed.title }, ...launched };
   } finally {
     setStep(reportId, null);

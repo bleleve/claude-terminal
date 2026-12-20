@@ -65,6 +65,7 @@ const { createIdleHibernation, hibernateDelayMs } = require('./chat/idleHibernat
 const { createWarmCompaction, planSend: planIdleSend, idleFor, isMainApiCall, isIdleCompactCommand, bypassesGuard, IDLE_COMPACT_COMMAND } = require('./chat/idleCompact');
 const { createSessionBrief } = require('./chat/sessionBrief');
 const { createSidePanel } = require('./chat/sidePanel');
+const { createTimelineTab } = require('./chat/timelineTab');
 const { createSideGit } = require('./chat/sideGit');
 const { createSideTickets } = require('./chat/sideTickets');
 
@@ -328,6 +329,10 @@ class ChatView extends BaseComponent {
     <div class="chat-view">
       <div class="chat-tabbar" hidden>
         <button class="chat-tab active" data-tab="conversation">${escapeHtml(t('chat.tabConversation') || 'Conversation')}</button>
+        <button class="chat-tab" data-tab="timeline" hidden>
+          <span class="chat-tab-label">${escapeHtml(t('chat.tabTimeline'))}</span>
+          <span class="chat-tab-badge attention" data-badge="timeline" hidden>0</span>
+        </button>
         <button class="chat-tab" data-tab="changes">
           <span class="chat-tab-label">${escapeHtml(t('chat.tabChanges') || 'Changes')}</span>
           <span class="chat-tab-badge" data-badge="changes" hidden>0</span>
@@ -438,6 +443,8 @@ class ChatView extends BaseComponent {
       <div class="chat-changes-panel" hidden></div>
       <div class="session-git-panel" hidden></div>
       <div class="session-tickets-panel" hidden></div>
+      <!-- Every moment this session needed a decision, and who took it (chat/timelineTab.js). -->
+      <div class="session-timeline-panel" hidden></div>
       <!-- Documents is itself a two-column screen: the list of what this
            conversation produced on the left, the preview of the selected one on
            the right. Both live inside the tab, so leaving the tab takes the
@@ -628,6 +635,21 @@ class ChatView extends BaseComponent {
   // The tickets this session works on (chat/ticketsTab.js). Shown while a
   // tracker is connected, following connects and disconnects. Keyed by the CLI session id; a new tab has none yet,
   // so it starts provisional and moves when the CLI names the session.
+  // Every moment this session needed a decision, and who took it: the user,
+  // or one of the Autopilot's agents, alone or on the user's Confirm
+  // (chat/timelineTab.js). Read from the transcript and the agents' journal.
+  const timelinePanelEl = chatView.querySelector('.session-timeline-panel');
+  const timelineTabBtn = chatView.querySelector('.chat-tab[data-tab="timeline"]');
+  const timelineTab = createTimelineTab({
+    panelEl: timelinePanelEl,
+    tabBtn: timelineTabBtn,
+    badgeEl: timelineTabBtn.querySelector('.chat-tab-badge'),
+    getTerminalId: () => terminalId,
+    getProjectPath: () => project?.path || null,
+    getCliSessionId: () => (project?.isCloud ? null : sdkSessionId || (resumeSessionId && !forkSession ? resumeSessionId : null)),
+    onReveal: (d) => revealInConversation(d),
+    onAvailable: () => { tabbarEl.hidden = false; },
+  });
   const ticketsPanelEl = chatView.querySelector('.session-tickets-panel');
   const ticketsTabBtn = chatView.querySelector('.chat-tab[data-tab="tickets"]');
   const ticketsTab = createTicketsTab({
@@ -2097,6 +2119,7 @@ class ChatView extends BaseComponent {
     chipEl: chatView.querySelector('.chat-autopilot-chip'),
     getTerminalId: () => terminalId,
     onNotice: (text) => appendSystemNotice(text),
+    onOpenJournal: () => switchChatTab('timeline'),
   });
 
   // ── Turn elapsed time (the footer's wall clock) ──
@@ -5531,6 +5554,32 @@ class ChatView extends BaseComponent {
     if (!changesPanelEl.hidden) renderChangesPanel();
   }
 
+  /**
+   * Show a Timeline moment in the conversation: its card, found by its tool
+   * call or its prompt's request id, scrolled to and flashed. One the
+   * transcript pruner has set aside, or older than what is loaded, is said
+   * rather than looked for.
+   */
+  function revealInConversation(d) {
+    switchChatTab('conversation');
+    const ids = [d?.item?.toolUseId, d?.toolUseId].filter(Boolean);
+    let el = null;
+    for (const id of ids) {
+      el = messagesEl.querySelector(`[data-tool-use-id="${CSS.escape(id)}"]`);
+      if (el) break;
+    }
+    if (!el && d?.id && !String(d.id).startsWith('item:') && !String(d.id).startsWith('crew:')) {
+      el = messagesEl.querySelector(`[data-request-id="${CSS.escape(d.id)}"]`);
+    }
+    if (!el) {
+      require('./Toast').showToast({ type: 'info', message: t('autopilot.timeline.notLoaded') });
+      return;
+    }
+    el.scrollIntoView({ block: 'center' });
+    el.classList.add('chat-flash');
+    setTimeout(() => el.classList.remove('chat-flash'), 1600);
+  }
+
   function switchChatTab(tab) {
     activeChatTab = tab;
     tabbarEl.querySelectorAll('.chat-tab').forEach((btn) => {
@@ -5543,11 +5592,14 @@ class ChatView extends BaseComponent {
     changesPanelEl.hidden = tab !== 'changes';
     gitPanelEl.hidden = tab !== 'git';
     ticketsPanelEl.hidden = tab !== 'tickets';
+    timelinePanelEl.hidden = tab !== 'timeline';
     artifactsPanelEl.hidden = tab !== 'artifacts';
     if (tab === 'git') gitTab.show();
     else gitTab.hide();
     if (tab === 'tickets') ticketsTab.show();
     else ticketsTab.hide();
+    if (tab === 'timeline') timelineTab.show();
+    else timelineTab.hide();
     if (tab === 'changes') renderChangesPanel();
     if (tab === 'artifacts') renderArtifactsPanel();
   }
@@ -7238,6 +7290,8 @@ class ChatView extends BaseComponent {
     const el = document.createElement('div');
     el.className = restored ? 'chat-question-card restored' : 'chat-question-card';
     el.dataset.requestId = requestId;
+    // The Timeline finds the card by its tool call (chat/timelineTab.js).
+    if (data.toolUseID) el.dataset.toolUseId = data.toolUseID;
     el.dataset.questions = JSON.stringify(questions);
     el.dataset.currentStep = '0';
     el.dataset.collectedAnswers = '{}';
@@ -7315,6 +7369,7 @@ class ChatView extends BaseComponent {
     const el = document.createElement('div');
     el.className = 'chat-plan-card';
     el.dataset.requestId = requestId;
+    if (data.toolUseID) el.dataset.toolUseId = data.toolUseID;
     el.dataset.toolName = toolName;
     el.dataset.toolInput = JSON.stringify(input || {});
 
@@ -7484,6 +7539,8 @@ class ChatView extends BaseComponent {
   function setStatus(state, text) {
     statusDot.className = `chat-status-dot ${state}`;
     statusTextEl.textContent = text || '';
+    // A turn that ends may have asked, answered or been answered: the Timeline reads again.
+    if (state === 'idle') timelineTab?.markStale();
 
     // Propagate to terminal tab status (blip, project list counter). Not for
     // the compaction an idle tab runs on its own: that turn leaves no result to
@@ -9884,6 +9941,7 @@ class ChatView extends BaseComponent {
   const unsubPermResolved = api.chat.onPermissionResolved((data) => {
     if (data.sessionId !== sessionId) return;
     const { requestId, reason } = data;
+    timelineTab.markStale();
     _clearPermTimers(requestId);
     // Before the card lookup: on a long conversation the card may have been
     // pruned from the DOM, and the terminal entry would then keep a
@@ -10697,6 +10755,8 @@ class ChatView extends BaseComponent {
           if (isUserActionTool(msg.toolName)) {
             const el = buildSettledActionCard(msg.toolInput || {}, toolResults.get(msg.toolUseId), renderMarkdown);
             el.classList.add('history');
+            // The Timeline leads back to it by its tool call (chat/timelineTab.js).
+            if (msg.toolUseId) el.dataset.toolUseId = msg.toolUseId;
             fragment.appendChild(el);
             continue;
           }
@@ -10708,6 +10768,7 @@ class ChatView extends BaseComponent {
             if (answers && Object.keys(answers).length) {
               const el = document.createElement('div');
               el.className = 'chat-question-card resolved history';
+              if (msg.toolUseId) el.dataset.toolUseId = msg.toolUseId;
               el.innerHTML = resolvedQuestionHtml(answers);
               fragment.appendChild(el);
             }
@@ -10923,6 +10984,7 @@ class ChatView extends BaseComponent {
       sidePanel.destroy();
       sideGit.destroy();
       sideTickets.destroy();
+      timelineTab.destroy();
       sideScreenObserver?.disconnect();
       ticketsTab.destroy();
       ticketsWiring.destroy();

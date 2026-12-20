@@ -400,21 +400,12 @@ describe('the crew', () => {
   });
 });
 
-describe('the journal', () => {
-  test('a week of lines, capped, malformed ones dropped, and what a prompt is about', () => {
-    const store = A.emptyStore();
-    const day = 24 * 60 * 60 * 1000;
-    A.journalAdd(store, { projectId: 'p', agentId: 'navigator', event: 'proposed' }, 0);
-    A.journalAdd(store, { projectId: 'p', agentId: 'navigator', event: 'handled' }, 8 * day);
-    expect(store.journal.map((e) => e.event)).toEqual(['handled']);
-    A.journalAdd(store, { projectId: 'p', agentId: 'navigator', event: 'bogus' }, 8 * day);
-    expect(store.journal).toHaveLength(1);
-    for (let i = 0; i < 450; i++) A.journalAdd(store, { projectId: 'p', agentId: 'a', event: 'waiting' }, 8 * day + i);
-    expect(store.journal).toHaveLength(400);
-    expect(A.journalFor(store, { projectId: 'p', limit: 2 })).toHaveLength(2);
+describe('what a prompt is about, and the journal lines autopilot.json still holds', () => {
+  test('a prompt in a line; older journal lines kept raw until moved to their own file', () => {
     expect(A.subjectOf('plan', { plan: '\n# Ship the tab\nthen more' })).toBe('Ship the tab');
     expect(A.subjectOf('question', { questions: [{ question: 'Which runner?' }] })).toBe('Which runner?');
-    expect(A.normalizeStore({ journal: [{ at: 1, projectId: 'p', agentId: 'a', event: 'waiting', proposal: { answers: { q: 'a' }, evil: 'x' } }] }).journal[0].proposal).toEqual({ answers: { q: 'a' } });
+    // services/AutopilotJournal.js normalizes them on the way over.
+    expect(A.normalizeStore({ journal: [{ at: 1, projectId: 'p', agentId: 'a', event: 'waiting' }, 'junk', null] }).journal).toHaveLength(1);
   });
 });
 

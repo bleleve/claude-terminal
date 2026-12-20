@@ -8495,3 +8495,40 @@ button.session-tickets-state:hover { background: var(--bg-hover); }
 .chat-autopilot-pop-shift:hover {
   border-color: var(--accent);
 }
+
+/* The session's Timeline tab (chat/timelineTab.js), laid out like Tickets. */
+.session-timeline-panel {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 60px;
+}
+
+.session-timeline-panel[hidden] { display: none; }
+
+.session-timeline-panel > * { max-width: 980px; }
+
+/* A moment the Timeline led back to: outlined a moment, no animation left running. */
+.chat-flash {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  transition: outline-color 0.4s ease;
+}
+
+.chat-autopilot-pop-all {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  cursor: pointer;
+}
+
+.chat-autopilot-pop-all:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}

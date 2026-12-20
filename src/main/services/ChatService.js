@@ -1478,6 +1478,8 @@ class ChatService {
               // The tab, so the Autopilot's journal can lead back to it.
               tabId: session?.tabId || null,
             },
+            // Ties the journal's decision to the tool call in the transcript (the session's Timeline).
+            toolUseId: options.toolUseID || null,
           });
         } catch (e) {
           console.error('[ChatService] permission observer failed:', e.message);
