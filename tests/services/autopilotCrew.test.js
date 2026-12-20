@@ -287,6 +287,20 @@ describe('finished sessions', () => {
     expect(toast.message).toContain('Branches deleted: 1');
   });
 
+  test('a session whose tab refuses to close keeps its worktree, and is said to be left open', async () => {
+    setup({ tabs: standard() });
+    TerminalManager.closeTerminal.mockImplementation((id) => { calls.push(`close ${id}`); return false; });
+    await Crew.evaluate();
+    expect(await Crew.confirm(Crew.proposalForTopic('tp1').requestId)).toBe(true);
+    // Nothing of its worktree stopped or removed under the open tab.
+    expect(calls).toEqual(['close 2']);
+    expect(api.git.worktreeRemove).not.toHaveBeenCalled();
+    const toast = Toast.showToast.mock.calls[0][0];
+    expect(toast.message).not.toContain('Sessions closed');
+    expect(toast.message).toContain('Left open: ENG-12 Address form');
+    expect(toast.message).toContain('Kept: acme-eng-12');
+  });
+
   test('a branch git will not delete is kept and said; a worktree with changes or in use is left alone', async () => {
     overviews.s2 = session([ws('/code/acme-eng-12', 41), ws('/code/acme-eng-12b', 43, { dirty: { ...clean, unstaged: 1 } }), ws('/code/acme-shared', 44)]);
     api.git.deleteBranch.mockResolvedValue({ success: false, error: "error: the branch 'feat/41' is not fully merged" });

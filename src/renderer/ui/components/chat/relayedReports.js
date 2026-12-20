@@ -28,7 +28,10 @@
  *   The hold is lifted: fix F1 to F3 in one round, report when CI is green.
  *   </session-message>
  *
- * `sender` is "pilot" when it comes from the pilot of the receiver's topic,
+ * `sender` is "agent" for what one of the Autopilot's agents sends a session
+ * (the Mechanic's fix for its pull request, `from` naming the agent), so
+ * neither the session nor the user takes it for the user's own words;
+ * "pilot" when it comes from the pilot of the receiver's topic,
  * or from the session of that topic that opened the receiver there and leads
  * it (terminal/topics.js leads), "session" for any other session (one of the
  * pilot's own, or a session the app cannot name). The lead's frame adds
@@ -48,6 +51,8 @@
 
 const TAG = 'pilot-report';
 const MESSAGE_TAG = 'session-message';
+/** Who a message comes from: the topic's pilot, another session, or one of the Autopilot's agents. */
+const SENDERS = ['pilot', 'session', 'agent'];
 
 /** The kind as the pilot reads it, from the kind PilotReports files. */
 const KIND_NAMES = { done: 'done', ready: 'ready', question: 'question', report: 'found-work', pr: 'second-pr', stalled: 'stalled', result: 'unread-result' };
@@ -99,7 +104,7 @@ function formatReport({ kind, from, tab = '', title = '', lines = [] }) {
  */
 function formatMessage({ text, sender = 'session', from = '', tab = '', lead = false }) {
   // `sender` first: main reads a pilot's word by it (PilotGuard PILOT_FRAME).
-  const attrs = [`sender="${sender === 'pilot' ? 'pilot' : 'session'}"`];
+  const attrs = [`sender="${SENDERS.includes(sender) ? sender : 'session'}"`];
   if (sender === 'pilot' && lead) attrs.push('lead="true"');
   if (from) attrs.push(`from="${attr(from)}"`);
   if (tab) attrs.push(`tab="${attr(tab)}"`);
@@ -152,7 +157,8 @@ function parseRelayed(text) {
     const at = attrsOf(attrs);
     if (tag === MESSAGE_TAG) {
       const pilot = at.sender === 'pilot';
-      reports.push({ kind: 'message', sender: pilot ? 'pilot' : 'session', ...(pilot && at.lead === 'true' ? { lead: true } : {}), from: at.from || '', title: '', body: unneutralise(body.trim()) });
+      const sender = SENDERS.includes(at.sender) ? at.sender : 'session';
+      reports.push({ kind: 'message', sender, ...(pilot && at.lead === 'true' ? { lead: true } : {}), from: at.from || '', title: '', body: unneutralise(body.trim()) });
     } else {
       reports.push({ kind: KIND_OF[at.kind] || 'report', from: at.from || '', title: at.title || '', body: unneutralise(body.trim()) });
     }
@@ -193,7 +199,7 @@ const TALLY_ORDER = ['question', 'stalled', 'pr', 'report', 'ready', 'done'];
 function reportHtml(r, { escapeHtml, renderMarkdown, t }, { showFrom = true } = {}) {
   const message = r.kind === 'message';
   // A lead's message reads as the session that opened this one, not "Pilot".
-  const label = message ? t(`pilotReports.relayed.${r.lead ? 'lead' : r.sender === 'pilot' ? 'pilot' : 'session'}`) : t(`pilotReports.relayed.${r.kind}`);
+  const label = message ? t(`pilotReports.relayed.${r.lead ? 'lead' : SENDERS.includes(r.sender) ? r.sender : 'session'}`) : t(`pilotReports.relayed.${r.kind}`);
   return `<details class="chat-relayed-report" data-kind="${escapeHtml(r.kind)}"${message ? ` data-sender="${escapeHtml(r.sender || 'session')}" open` : ''}><summary>`
     + INCOMING_ICON
     + `<span class="chat-relayed-kind">${escapeHtml(label)}</span>`

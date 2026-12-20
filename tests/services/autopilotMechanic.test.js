@@ -84,7 +84,11 @@ describe('the Mechanic', () => {
     expect(api.autopilot.crewRecord).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'mechanic', outcome: 'proposed', key: p.requestId }));
 
     expect(await Crew.confirm(p.requestId)).toBe(true);
-    expect(TerminalManager.sendToTab).toHaveBeenCalledWith('tab-1', p.plan.prompt, { background: true });
+    // Framed as the Autopilot's: sent bare, it read as the user's own message.
+    expect(TerminalManager.sendToTab).toHaveBeenCalledWith('tab-1', expect.stringContaining(p.plan.prompt), { background: true });
+    const sent = TerminalManager.sendToTab.mock.calls.at(-1)[1];
+    expect(sent.startsWith('<session-message sender="agent" from="Mechanic">\n')).toBe(true);
+    expect(require('../../src/renderer/ui/components/chat/relayedReports').parseRelayed(sent)).toEqual([expect.objectContaining({ kind: 'message', sender: 'agent', from: 'Mechanic', body: p.plan.prompt.trim() })]);
     expect(api.autopilot.crewRecord).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'p1', agentId: 'mechanic', outcome: 'unchanged', key: p.requestId }));
     expect(Crew.proposalForPr('https://github.com/o/r/pull/212')).toBeNull();
   });
