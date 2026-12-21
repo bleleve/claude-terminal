@@ -271,15 +271,23 @@ const SH = findSh();
     return Promise.race([promise, late]).finally(() => clearTimeout(timer));
   };
 
+  /** What the stand-in wrote, or null while it has written nothing. */
+  const read = (file) => { try { return fs.readFileSync(file, 'utf8').trim(); } catch { return null; } };
+
   test('the end of ssh\'s stdin ends the watcher on the host', async () => {
-    const marker = toShPath(path.join(dir, 'marker'));
+    const markerFile = path.join(dir, 'marker');
+    const marker = toShPath(markerFile);
     const { child, exited } = run(`trap 'echo killed > "${marker}"; exit 0' TERM; echo ready > "${marker}"; while :; do sleep 1; done`);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    // Wait for the stand-in to say it is up, not for a fixed time: on a busy
+    // machine sh can take longer than any delay to reach the trap, and a TERM
+    // that lands before it kills the stand-in without a word.
+    for (let i = 0; i < 100 && read(markerFile) !== 'ready'; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(read(markerFile)).toBe('ready');
     expect(await within(exited, 200)).toBe('still running');
     child.stdin.end();
     expect(await within(exited, 5000)).not.toBe('still running');
-    expect(fs.readFileSync(path.join(dir, 'marker'), 'utf8').trim()).toBe('killed');
-  }, 10000);
+    expect(read(markerFile)).toBe('killed');
+  }, 15000);
 
   test('a watcher that stops on its own still ends the script, with its status', async () => {
     const { child, exited } = run('exit 3');
