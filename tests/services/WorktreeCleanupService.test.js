@@ -37,6 +37,15 @@ describe('processes', () => {
     expect(await cleanup.processesIn(DIR)).toEqual([{ pid: 101, command: 'node' }, { pid: 102, command: 'vite' }]);
   });
 
+  test('on macOS, lsof is told not to stat the mount points, so a hung network share cannot stall it', async () => {
+    const mac = fakeRun([['lsof', { ok: true, stdout: LSOF }]]);
+    await createWorktreeCleanup({ run: mac.run, platform: 'darwin' }).processesIn(DIR);
+    expect(mac.calls).toEqual(['lsof -b -w -n -P +c 0 -d cwd -F pcn']);
+    const linux = fakeRun([['lsof', { ok: true, stdout: LSOF }]]);
+    await createWorktreeCleanup({ run: linux.run, platform: 'linux' }).processesIn(DIR);
+    expect(linux.calls).toEqual(['lsof -w -n -P +c 0 -d cwd -F pcn']);
+  });
+
   test('asked TERM, then KILL for those still there after the grace', async () => {
     const { run } = fakeRun([['lsof', { ok: true, stdout: LSOF }]]);
     const kill = jest.fn();

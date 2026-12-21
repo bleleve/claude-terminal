@@ -73,7 +73,14 @@ function createWorktreeCleanup({ run = defaultRun, kill = (pid, sig) => process.
   async function processesIn(dir) {
     if (platform === 'win32' || !safeDir(dir)) return [];
     // One line per field: p<pid>, c<command>, f<fd>, n<path>. -d cwd keeps the cwd only.
-    const res = await run('lsof', ['-w', '-n', '-P', '+c', '0', '-d', 'cwd', '-F', 'pcn']);
+    // -b on macOS: lsof stat()s and readlink()s every mount point first, and a
+    // network share that stopped answering (OrbStack's NFS mount does) holds
+    // each call 15 s. Two of them outlast the run's timeout, lsof is killed and
+    // nothing is found. On macOS the cwd paths come from the kernel either
+    // way, so the listing is the same. Linux lsof builds them otherwise, and
+    // -b is only known to keep them here.
+    const args = ['-w', '-n', '-P', '+c', '0', '-d', 'cwd', '-F', 'pcn'];
+    const res = await run('lsof', platform === 'darwin' ? ['-b', ...args] : args);
     if (!res.stdout) return [];
     const forms = formsOf(dir);
     const found = [];
