@@ -40,6 +40,13 @@ test('the transcript gives each question with every option and what was picked, 
   expect(read()).toHaveLength(3); // the Bash call is no decision point
 });
 
+test('the undated copies the CLI logs of its requests do not replace the decision', () => {
+  const c = T.createCollector();
+  for (const l of transcript) c.onLine(l);
+  c.onLine(line({ type: 'api-request-blob', sessionId: 's', hash: 'h', message: JSON.parse(transcript[1]).message }));
+  expect(c.result()).toEqual(read());
+});
+
 test('a multiple choice picks each label it holds; what is left is a free answer', () => {
   const q = { multiSelect: true, options: [{ label: 'Lint' }, { label: 'Types' }, { label: 'E2E' }] };
   expect(T.pickedOptions(q, 'Lint, E2E')).toEqual({ picked: ['Lint', 'E2E'], other: '' });

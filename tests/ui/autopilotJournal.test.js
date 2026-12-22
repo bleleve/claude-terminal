@@ -172,6 +172,19 @@ describe('a session\'s Timeline', () => {
     expect(TM.sendToTab).toHaveBeenCalledWith('tab-7', expect.stringContaining('Use Vitest'), { background: true });
   });
 
+  test('says it is reading, not that there is nothing, while the transcripts load', () => {
+    events([]);
+    let loading = true;
+    const el = host();
+    const mounted = Journal.mount(el, { scope: 'session', getTab: () => ({ tabId: 'tab-7' }), timeline: { getItems: () => [], isLoading: () => loading } });
+    const text = () => el.querySelector('.ap-jd-empty').textContent;
+    const reading = text();
+    loading = false;
+    mounted.redraw();
+    expect(reading).toBe('Loading...');
+    expect(text()).not.toBe(reading);
+  });
+
   test('filters by kind and by who decided; a moment leads back to the conversation', () => {
     events([]);
     const onReveal = jest.fn();

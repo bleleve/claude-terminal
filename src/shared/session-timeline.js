@@ -92,7 +92,10 @@ function createCollector() {
     if (!asks && !answers) return;
     let obj;
     try { obj = JSON.parse(line); } catch { return; }
-    const content = obj?.message?.content;
+    // The CLI also logs undated copies of messages (`api-request-blob`): one
+    // read as the message itself would replace a decision with a blank, 1970 one.
+    if (obj?.type !== 'assistant' && obj?.type !== 'user') return;
+    const content = obj.message?.content;
     if (!Array.isArray(content)) return;
     const at = lineTime(obj);
     for (const block of content) {

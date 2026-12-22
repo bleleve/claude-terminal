@@ -130,17 +130,18 @@ function createTimelineTab({ panelEl, tabBtn, badgeEl, getTerminalId, getProject
   return {
     show() {
       shown = true;
+      // Before drawing: a long conversation takes seconds to read, and says so.
+      if (stale || itemsFor !== (getCliSessionId?.() || null)) load();
       if (!mounted) {
         mounted = require('../AutopilotJournal').mount(panelEl, {
           scope: 'session',
           getTab: tab,
           isActive: visible,
-          timeline: { getItems: () => items, onReveal },
+          timeline: { getItems: () => items, isLoading: () => !!loading, onReveal },
         });
       } else {
         mounted.redraw();
       }
-      if (stale || itemsFor !== (getCliSessionId?.() || null)) load();
     },
     hide() {
       shown = false;
