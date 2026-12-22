@@ -20,7 +20,7 @@ jest.mock('os', () => ({
 
 global.__CT_TMP_HOME__ = TMP_HOME;
 
-const { loadSessionHistory, parseSessionReplay } = require('../../src/main/ipc/claude.ipc');
+const { loadSessionHistory, parseSessionReplay, parseSessionDecisions } = require('../../src/main/ipc/claude.ipc');
 
 const PROJECT_PATH = '/tmp/demo-project';
 const SESSION_ID = '11111111-2222-3333-4444-555555555555';
@@ -507,5 +507,44 @@ describe('parseSessionReplay', () => {
     const { steps, summary } = await parseSessionReplay(PROJECT_PATH, 'does-not-exist');
     expect(steps).toEqual([]);
     expect(summary.totalSteps).toBe(0);
+  });
+});
+
+describe('parseSessionDecisions', () => {
+  const seed = (id) => ({ type: 'user', timestamp: '2026-12-22T10:00:00Z', message: { role: 'user', content: `go on\n\n<context-handoff previous-session="${id}" tokens="400000" reason="account">\nnote\n\nS\n</context-handoff>` } });
+  const asks = (id, at) => ({ type: 'assistant', timestamp: at, message: { content: [{ type: 'tool_use', id, name: 'ExitPlanMode', input: { plan: `# ${id}` } }] } });
+  const approves = (id, at) => ({ type: 'user', timestamp: at, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'approved' }] } });
+  const write = (id, ...lines) => {
+    fs.mkdirSync(sessionsDir(), { recursive: true });
+    fs.writeFileSync(path.join(sessionsDir(), `${id}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+  };
+
+  test('goes back through every session the conversation was carried over from', async () => {
+    write('dec-a', asks('plan-a', '2026-12-20T10:00:00Z'), approves('plan-a', '2026-12-20T10:01:00Z'), asks('plan-cut', '2026-12-20T10:02:00Z'));
+    write('dec-b', seed('dec-a'), asks('plan-b', '2026-12-21T10:00:00Z'), approves('plan-b', '2026-12-21T10:01:00Z'));
+    write('dec-c', seed('dec-b'), asks('plan-c', '2026-12-22T10:00:00Z'));
+
+    const { items, sessions } = await parseSessionDecisions(PROJECT_PATH, 'dec-c');
+    expect(sessions).toEqual(['dec-c', 'dec-b', 'dec-a']);
+    // What the switch cut off waits for nobody any more; the live session's still does.
+    expect(items.map((i) => [i.toolUseId, i.outcome])).toEqual([
+      ['plan-a', 'approved'], ['plan-cut', 'interrupted'], ['plan-b', 'approved'], ['plan-c', undefined],
+    ]);
+  });
+
+  test('an earlier session is read again when its transcript changed', async () => {
+    write('dec-d', asks('plan-d', '2026-12-20T10:00:00Z'));
+    write('dec-e', seed('dec-d'));
+    expect((await parseSessionDecisions(PROJECT_PATH, 'dec-e')).items).toMatchObject([{ outcome: 'interrupted' }]);
+    write('dec-d', asks('plan-d', '2026-12-20T10:00:00Z'), approves('plan-d', '2026-12-20T10:01:00Z'));
+    expect((await parseSessionDecisions(PROJECT_PATH, 'dec-e')).items).toMatchObject([{ outcome: 'approved' }]);
+  });
+
+  test('stops at a transcript that is gone, and at a loop', async () => {
+    write('dec-f', seed('dec-gone'), asks('plan-f', '2026-12-22T10:00:00Z'));
+    expect((await parseSessionDecisions(PROJECT_PATH, 'dec-f')).sessions).toEqual(['dec-f']);
+    write('dec-g', seed('dec-h'));
+    write('dec-h', seed('dec-g'));
+    expect((await parseSessionDecisions(PROJECT_PATH, 'dec-g')).sessions).toEqual(['dec-g', 'dec-h']);
   });
 });

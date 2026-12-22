@@ -1317,20 +1317,67 @@ async function parseSessionReplay(projectPath, sessionId, options = {}) {
  * they ended. One streaming pass; only the lines that may hold one are parsed.
  * A remote project's transcript is not read here: its Timeline shows the
  * agents' decisions alone.
- * @returns {Promise<Array>} oldest first
+ *
+ * A conversation carried over on a summary (an account switch, a full context,
+ * a long idle) goes on in a new session, whose transcript names the one before
+ * it: each is read in turn, so the Timeline is the conversation's and not only
+ * its last session's.
+ * @returns {Promise<{ items: Array, sessions: string[] }>} `items` oldest
+ *   first; `sessions` the ids they were read from, newest first
  */
 async function parseSessionDecisions(projectPath, sessionId) {
-  if (!sessionId || isRemotePath(projectPath)) return [];
-  const filePath = await resolveSessionFileInProject(projectPath, sessionId);
-  if (!filePath) return [];
+  const sessions = [];
+  let items = [];
+  if (!sessionId || isRemotePath(projectPath)) return { items, sessions };
+  let filePath = await resolveSessionFileInProject(projectPath, sessionId);
+  let id = sessionId;
+  while (filePath) {
+    const read = sessions.length ? await readEarlierDecisions(filePath) : await readDecisions(filePath);
+    sessions.push(id);
+    items = [...read.items, ...items];
+    id = read.previous;
+    if (!id || sessions.includes(id) || sessions.length >= MAX_CARRIED_SESSIONS) break;
+    // By its name only: the CLI deletes old transcripts, and looking for a
+    // missing one through the index would re-read every directory each time.
+    filePath = await namedSessionFile([path.dirname(filePath), ...listProjectSessionDirs(projectPath).map(source => source.dir)], id);
+  }
+  return { items, sessions };
+}
+
+/** One transcript's decision points, and the session it continues if any. */
+function readDecisions(filePath) {
   const collector = require('../../shared/session-timeline').createCollector();
   return new Promise((resolve) => {
+    const done = () => resolve({ items: collector.result(), previous: collector.previous() });
     const stream = fs.createReadStream(filePath, { encoding: 'utf8' });
     const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
     rl.on('line', (line) => collector.onLine(line));
-    rl.on('close', () => resolve(collector.result()));
-    rl.on('error', () => resolve(collector.result()));
+    rl.on('close', done);
+    rl.on('error', done);
   });
+}
+
+const MAX_CARRIED_SESSIONS = 50;
+const EARLIER_DECISIONS_MAX = 100;
+/** filePath -> { stamp, read }: an earlier session is over, and its transcript can be large. */
+const _earlierDecisions = new Map();
+
+/** readDecisions for a session the conversation has left, read again only if its file changed. */
+async function readEarlierDecisions(filePath) {
+  let stamp = null;
+  try {
+    const stat = await fs.promises.stat(filePath);
+    stamp = `${stat.size}:${stat.mtimeMs}`;
+  } catch { return { items: [], previous: null }; }
+  const cached = _earlierDecisions.get(filePath);
+  if (cached?.stamp === stamp) return cached.read;
+  const { items, previous } = await readDecisions(filePath);
+  // Nobody can answer there any more: what was left open was cut off.
+  const read = { items: items.map((item) => (item.outcome ? item : { ...item, outcome: 'interrupted' })), previous };
+  _earlierDecisions.delete(filePath);
+  _earlierDecisions.set(filePath, { stamp, read });
+  if (_earlierDecisions.size > EARLIER_DECISIONS_MAX) _earlierDecisions.delete(_earlierDecisions.keys().next().value);
+  return read;
 }
 
 /**
@@ -1754,6 +1801,18 @@ async function resolveSessionFile(sessionsDir, sessionId) {
   return inThisDir();
 }
 
+/** The transcript named after `sessionId` in one of `dirs`, or null. */
+async function namedSessionFile(dirs, sessionId) {
+  for (const dir of dirs) {
+    const direct = path.join(dir, `${sessionId}.jsonl`);
+    try {
+      await fs.promises.access(direct);
+      return direct;
+    } catch { /* keep looking */ }
+  }
+  return null;
+}
+
 /**
  * Resolve a session's transcript anywhere in the project — its own directory or
  * one of its worktrees'. Every read path uses this, so a session that moved into
@@ -1772,13 +1831,8 @@ async function resolveSessionFileInProject(projectPath, sessionId) {
   // built: `resolveSessionFile` rebuilds a directory's index when it misses,
   // and paying that for every worktree of a large repository is minutes of I/O
   // on the path that reports "session not found".
-  for (const dir of dirs) {
-    const direct = path.join(dir, `${sessionId}.jsonl`);
-    try {
-      await fs.promises.access(direct);
-      return direct;
-    } catch { /* keep looking */ }
-  }
+  const named = await namedSessionFile(dirs, sessionId);
+  if (named) return named;
 
   // A renamed or forked transcript only carries the id inside, so fall back to
   // the index. Each directory is scanned at most once and the result is reused.
@@ -2592,10 +2646,10 @@ function registerClaudeHandlers() {
   // The decision points of a session, for its Timeline tab
   ipcMain.handle('claude-session-decisions', async (event, { projectPath, sessionId }) => {
     try {
-      return { success: true, items: await parseSessionDecisions(projectPath, sessionId) };
+      return { success: true, ...(await parseSessionDecisions(projectPath, sessionId)) };
     } catch (err) {
       console.error('[claude-session-decisions] Error:', err.message);
-      return { success: false, error: err.message, items: [] };
+      return { success: false, error: err.message, items: [], sessions: [] };
     }
   });
 

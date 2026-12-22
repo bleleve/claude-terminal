@@ -40,6 +40,13 @@ test('the transcript gives each question with every option and what was picked, 
   expect(read()).toHaveLength(3); // the Bash call is no decision point
 });
 
+test('the undated copies the CLI logs of its requests do not replace the decision', () => {
+  const c = T.createCollector();
+  for (const l of transcript) c.onLine(l);
+  c.onLine(line({ type: 'api-request-blob', sessionId: 's', hash: 'h', message: JSON.parse(transcript[1]).message }));
+  expect(c.result()).toEqual(read());
+});
+
 test('a multiple choice picks each label it holds; what is left is a free answer', () => {
   const q = { multiSelect: true, options: [{ label: 'Lint' }, { label: 'Types' }, { label: 'E2E' }] };
   expect(T.pickedOptions(q, 'Lint, E2E')).toEqual({ picked: ['Lint', 'E2E'], other: '' });
@@ -75,4 +82,28 @@ test('an older dossier without the tool call is matched on its question and the 
   const list = T.timelineOf(items, decisions, { tabId: 't7' });
   expect(list.find((d) => d.kind === 'question')).toMatchObject({ id: 'legacy:1', decider: 'auto' });
   expect(list).toHaveLength(3);
+});
+
+describe('a session opened on a handoff summary names the one it continues', () => {
+  // The writer lives in the renderer: read what it really writes.
+  const { buildHandoffSeed } = require('../../src/renderer/ui/components/chat/contextHandoff');
+  const seed = (reason) => buildHandoffSeed({ text: 'go on', summary: 'S', previousSessionId: 'cli-old', tokens: 412000, reason });
+  const previousOf = (...objs) => {
+    const c = T.createCollector();
+    for (const o of objs) c.onLine(line(o));
+    return c.previous();
+  };
+
+  test.each(['account', 'context', 'idle'])('whatever the reason: %s', (reason) => {
+    expect(previousOf({ type: 'user', message: { role: 'user', content: seed(reason) } })).toBe('cli-old');
+    expect(previousOf({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: seed(reason) }] } })).toBe('cli-old');
+  });
+
+  test('only its opening prompt counts, not a summary quoted later on', () => {
+    expect(previousOf(
+      { type: 'user', message: { role: 'user', content: 'go' } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'ok' }] } },
+      { type: 'user', message: { role: 'user', content: seed('account') } },
+    )).toBeNull();
+  });
 });

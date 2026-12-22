@@ -34,6 +34,9 @@ const DECIDERS = ['you', 'auto', 'confirm', 'pending'];
 const MATCH_WINDOW_MS = 10 * 60 * 1000;
 const ITEMS_MAX = 500;
 const PLAN_MAX = 6000;
+/** The opening prompt of a session that continues another one (chat/contextHandoff.js buildHandoffSeed). */
+const HANDOFF_MARK = '<context-handoff previous-session=';
+const HANDOFF_SEED = /<context-handoff previous-session="([A-Za-z0-9_-]+)" tokens="\d+"(?: reason="[a-z]+")?>\n/;
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -58,12 +61,29 @@ function actionOutcome(text) {
  * The transcript reader: fed one line at a time, it keeps the decision
  * points only. A line is parsed only when it may hold one: a tool_use of a
  * tool that asks the user, or the result of one already seen.
+ *
+ * `previous()` is the session this one continues, when it opened on a handoff
+ * summary (an account switch, a full context, a long idle): the decisions
+ * made before that are in the other transcript.
  */
 function createCollector() {
   const items = new Map();
   const waiting = new Set();
+  let previous = null;
+  let opening = true;
+  function readSeed(line) {
+    // Only the opening prompt: the same tag further down is a quote of one.
+    if (line.includes('"type":"assistant"')) { opening = false; return; }
+    if (!line.includes(HANDOFF_MARK)) return;
+    let obj;
+    try { obj = JSON.parse(line); } catch { return; }
+    if (obj?.type !== 'user') return;
+    const seed = resultText(obj.message).match(HANDOFF_SEED);
+    if (seed) { previous = seed[1]; opening = false; }
+  }
   function onLine(line) {
     if (typeof line !== 'string' || !line) return;
+    if (opening) readSeed(line);
     const asks = line.includes(QUESTION_TOOL) || line.includes(PLAN_TOOL) || line.includes('request_user_action');
     let answers = false;
     if (!asks && waiting.size && line.includes('tool_result')) {
@@ -72,7 +92,10 @@ function createCollector() {
     if (!asks && !answers) return;
     let obj;
     try { obj = JSON.parse(line); } catch { return; }
-    const content = obj?.message?.content;
+    // The CLI also logs undated copies of messages (`api-request-blob`): one
+    // read as the message itself would replace a decision with a blank, 1970 one.
+    if (obj?.type !== 'assistant' && obj?.type !== 'user') return;
+    const content = obj.message?.content;
     if (!Array.isArray(content)) return;
     const at = lineTime(obj);
     for (const block of content) {
@@ -89,7 +112,7 @@ function createCollector() {
       }
     }
   }
-  return { onLine, result: () => [...items.values()].sort((a, b) => a.at - b.at) };
+  return { onLine, result: () => [...items.values()].sort((a, b) => a.at - b.at), previous: () => previous };
 }
 
 /** A decision point from its tool_use, or null for any other tool. */

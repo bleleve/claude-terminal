@@ -153,6 +153,38 @@ describe('a session\'s Timeline', () => {
     expect(rows(el).map((r) => r.dataset.id)).toEqual(['crew:k']);
   });
 
+  test('moved to another account on a summary: the decisions of the session left behind stay, and a redirect goes to this tab', async () => {
+    events([
+      { decisionId: 'r8', agentId: 'navigator', template: 'navigator', kind: 'question', event: 'handled', subject: 'Which runner?', tabId: 'tab-old', proposal: { decision: 'answer', answers: { 'Which runner?': 'Jest' } } },
+    ]);
+    autopilotJournalState.set({ labels: { 'tab-old': { type: 'label', at: 1, tabId: 'tab-old', name: 'ENG-12', projectId: 'p1', cliSessionId: 'cli-old' } } });
+    const el = host();
+    Journal.mount(el, { scope: 'session', getTab: () => ({ tabId: 'tab-7', cliSessionId: 'cli-new', sessionIds: ['cli-new', 'cli-old'] }), timeline: { getItems: () => [] } });
+    expect(rows(el).map((r) => r.dataset.id)).toEqual(['r8']);
+    el.querySelector('.ap-jd-head').click();
+    el.querySelector('[data-action="redirect"]').click();
+    const text = el.querySelector('.ap-jd-redirect-text');
+    text.value = 'Use Vitest';
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    el.querySelector('.ap-jd-redirect-send').click();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(TM.resumeSession).not.toHaveBeenCalled();
+    expect(TM.sendToTab).toHaveBeenCalledWith('tab-7', expect.stringContaining('Use Vitest'), { background: true });
+  });
+
+  test('says it is reading, not that there is nothing, while the transcripts load', () => {
+    events([]);
+    let loading = true;
+    const el = host();
+    const mounted = Journal.mount(el, { scope: 'session', getTab: () => ({ tabId: 'tab-7' }), timeline: { getItems: () => [], isLoading: () => loading } });
+    const text = () => el.querySelector('.ap-jd-empty').textContent;
+    const reading = text();
+    loading = false;
+    mounted.redraw();
+    expect(reading).toBe('Loading...');
+    expect(text()).not.toBe(reading);
+  });
+
   test('filters by kind and by who decided; a moment leads back to the conversation', () => {
     events([]);
     const onReveal = jest.fn();

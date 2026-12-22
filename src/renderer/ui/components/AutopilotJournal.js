@@ -471,7 +471,8 @@ function listHtml(list, opts) {
  *   `isActive`: whether drawing is worth it now (a folded section, a tab in
  *   the background): a change while it is not waits for `redraw()`;
  *   `timeline`: in a session, its Timeline: `getItems()` gives the decision
- *   points read from its transcript (shared/session-timeline.js), and
+ *   points read from its transcript (shared/session-timeline.js),
+ *   `isLoading()` whether they are still being read, and
  *   `onReveal(dossier)` shows one in the conversation
  * @returns {{ dispose: () => void, redraw: () => void }}
  */
@@ -535,7 +536,11 @@ function mount(host, { scope = 'cockpit', projectId = null, getTab = null, isAct
     const tab = getTab?.() || null;
     if (!tab?.tabId) return [];
     // Every id this conversation's tab has had: a restart gives it a new one.
-    const mine = J.filterDecisions(all, { tabIds: tabIdsOfSession(String(tab.tabId), tab.cliSessionId || null) });
+    // They are all about this tab now: a redirect goes to it, and does not
+    // reopen the session an account switch left behind.
+    const tabId = String(tab.tabId);
+    const mine = J.filterDecisions(all, { tabIds: tabIdsOfSession(tabId, tab.sessionIds || tab.cliSessionId || null) })
+      .map((d) => (d.tabId === tabId ? d : { ...d, tabId }));
     return Timeline.timelineOf(timeline?.getItems?.() || [], mine, tab);
   }
 
@@ -558,7 +563,7 @@ function mount(host, { scope = 'cockpit', projectId = null, getTab = null, isAct
     const page = list.slice(0, shown);
     listEl.innerHTML = listHtml(page, { scope, expanded, now, redirectOf, reveal: scope === 'session' && !!timeline?.onReveal });
     emptyEl.hidden = !!list.length;
-    emptyEl.textContent = list.length ? '' : (scoped.length ? t('autopilot.journal.filter.noMatch') : t(scope === 'session' ? 'autopilot.timeline.empty' : 'autopilot.journal.empty'));
+    emptyEl.textContent = list.length ? '' : timeline?.isLoading?.() ? t('common.loading') : (scoped.length ? t('autopilot.journal.filter.noMatch') : t(scope === 'session' ? 'autopilot.timeline.empty' : 'autopilot.journal.empty'));
     const rest = list.length - page.length;
     moreEl.hidden = rest <= 0;
     moreEl.textContent = rest > 0 ? t('autopilot.journal.filter.more', { count: Math.min(rest, PAGE) }) : '';

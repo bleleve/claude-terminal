@@ -248,6 +248,7 @@ class ChatView extends BaseComponent {
   let currentThinkingText = '';
   let currentAssistantMsgEl = null; // tracks the current .chat-msg-assistant wrapper for UUID tagging
   let sdkSessionId = null; // real SDK session UUID (different from our internal sessionId)
+  let handedOffFrom = null; // the CLI session this tab last left on a summary, until the next one has its id
   let model = '';
   // A stored 'default' predates this menu: the CLI's alias was pickable then,
   // and the per-project select offered it too. It names no model — it stood for
@@ -656,7 +657,7 @@ class ChatView extends BaseComponent {
     badgeEl: timelineTabBtn.querySelector('.chat-tab-badge'),
     getTerminalId: () => terminalId,
     getProjectPath: () => project?.path || null,
-    getCliSessionId: () => (project?.isCloud ? null : sdkSessionId || (resumeSessionId && !forkSession ? resumeSessionId : null)),
+    getCliSessionId: () => (project?.isCloud ? null : sdkSessionId || handedOffFrom || (resumeSessionId && !forkSession ? resumeSessionId : null)),
     onReveal: (d) => revealInConversation(d),
     onAvailable: () => { tabbarEl.hidden = false; },
   });
@@ -7911,6 +7912,7 @@ class ChatView extends BaseComponent {
       const previous = sessionId;
       sessionId = null;
       sdkSessionId = null;
+      handedOffFrom = seed.previousSessionId || null;
       sessionBrief.sync();
       if (previous) api.chat.close({ sessionId: previous });
       // A mirror to claude.ai belonged to that session and ended with it
