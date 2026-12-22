@@ -22,6 +22,7 @@ const { isCliFailureText } = require('../../shared/cli-failure-text');
 const { isApiErrorMessage } = require('../../shared/api-error');
 const { isPermissionMode } = require('../../shared/permission-modes');
 const { normalizeSubagentEffort, withSubagentEffort } = require('../../shared/model-options');
+const { resolveAutoCompactWindow } = require('../../shared/auto-compact');
 const { settingsFile } = require('../utils/paths');
 
 /**
@@ -49,6 +50,31 @@ function subagentEffortSetting() {
 // loads the ssh modules.
 const isRemotePath = (value) => require('../../shared/remote-path').isRemotePath(value);
 const sshClaudeSpawnLib = () => require('../utils/sshClaudeSpawn');
+
+/**
+ * The SDK's `settingsDelivery` for a query: how its inline `settings` (the
+ * handoff's `autoCompactWindow`, the write boundary) reach the CLI. Set on
+ * every query rather than left to the SDK: unset is deprecated, a future SDK
+ * switches the default, and meanwhile an app that names its CLI
+ * (`pathToClaudeCodeExecutable`, `spawnClaudeCodeProcess`) gets a
+ * DeprecationWarning for it.
+ *
+ * `'initialize'` (over stdin, off the command line) for the bundled CLI,
+ * which is new enough by construction. A remote session runs the host's own
+ * `claude`, whatever version is installed there, so it is decided from the
+ * version the SSH handshake read (`'argv'` when it is too old or unknown).
+ *
+ * `mcpServersDelivery` is left to the SDK's default on purpose: no query here
+ * hands the CLI a stdio, SSE or HTTP server (chat sessions pass no
+ * `mcpServers`, the background helpers an empty map), and the SDK only uses
+ * that delivery when there is one, so an old remote CLI is never asked for it.
+ *
+ * @param {{claudeVersion?: string|null}|null} [remote]  prepareRemoteChat's result
+ * @returns {'initialize'|'argv'}
+ */
+function settingsDeliveryFor(remote = null) {
+  return remote ? sshClaudeSpawnLib().settingsDeliveryFor(remote.claudeVersion) : 'initialize';
+}
 
 /**
  * SDKAssistantMessageError codes that mean *this account* cannot run the turn
@@ -117,10 +143,6 @@ const MAX_TOUCHED_FILES = 200;
  * dispatch, report back) never reaches it. An explicit maxTurns still wins.
  */
 const RESTRICTED_SESSION_MAX_TURNS = 40;
-
-/** The range the CLI accepts for its `autoCompactWindow` setting (100k to 1M). */
-const AUTO_COMPACT_WINDOW_MIN = 100000;
-const AUTO_COMPACT_WINDOW_MAX = 1000000;
 
 /**
  * Note a file this session wrote, for `_sessionContext`.
@@ -273,12 +295,13 @@ function shellLookup(name, isWin) {
  * not better: with no ToolSearch tool left the CLI stops deferring MCP tools
  * and inlines all of them (213k tokens for the same title). Hence no built-in
  * tool *and* no MCP server. Settings sources are left alone, so the user's
- * auth, `env` and hooks apply exactly as before.
+ * auth, `env` and hooks apply exactly as before. Always the bundled CLI, so
+ * its settings delivery is the local one (see settingsDeliveryFor).
  *
  * A fresh object each call: the SDK owns what it is handed.
  */
 function backgroundHaikuOptions() {
-  return { tools: [], mcpServers: {}, strictMcpConfig: true };
+  return { tools: [], mcpServers: {}, strictMcpConfig: true, settingsDelivery: settingsDeliveryFor() };
 }
 
 /**
@@ -1021,6 +1044,7 @@ class ChatService {
         executable: runtime.executable,
         env: runtime.env,
         pathToClaudeCodeExecutable: getSdkCliPath(),
+        settingsDelivery: settingsDeliveryFor(remote),
         systemPrompt: systemPrompt || { type: 'preset', preset: 'claude_code' },
         settingSources: settingSources !== null ? settingSources : ['user', 'project', 'local'],
         // Hands-free sessions restrict the toolset instead of loosening
@@ -1107,16 +1131,25 @@ class ChatService {
         options.effort = effort;
       }
 
-      // Where the CLI compacts on its own (its `autoCompactWindow` setting),
-      // set by the chat's context handoff. The renderer hands each conversation
-      // over at the end of a turn; this is what bounds what it cannot reach: a
-      // subagent's window, which the CLI compacts with the same logic, and a
-      // single turn that runs far past the threshold before it ends. Passed in
-      // the flag settings layer, so it covers this session and nothing else.
-      // Outside the range the CLI accepts, nothing is set and its own default
-      // stands.
-      const compactWindow = Math.round(Number(autoCompactWindow));
-      if (compactWindow >= AUTO_COMPACT_WINDOW_MIN && compactWindow <= AUTO_COMPACT_WINDOW_MAX) {
+      // Where the CLI compacts on its own (its `autoCompactWindow` setting).
+      // Two sources, the context handoff first: the renderer hands each
+      // conversation over at the end of a turn, and the window it passes here
+      // bounds what that cannot reach (a subagent's window, which the CLI
+      // compacts with the same logic, and a single turn that runs far past the
+      // threshold before it ends). Without the handoff, the chat setting
+      // `chatAutoCompactWindow`, read at each start like the other chat
+      // settings: since CLI 2.1.334 the per-model default compacts most 1M
+      // models near 400K, and the setting is how a user moves that back to
+      // the full window or anywhere in between. Passed in the flag settings
+      // layer, so it covers this session and nothing else, and a remote CLI
+      // gets it the same way through `--settings`. With neither, or a value
+      // outside the range the CLI accepts, nothing is set and the CLI's own
+      // default stands. (shared/auto-compact.js)
+      const compactWindow = resolveAutoCompactWindow({
+        handoffWindow: autoCompactWindow,
+        setting: readAppSettings().chatAutoCompactWindow,
+      });
+      if (compactWindow !== null) {
         options.settings = { autoCompactWindow: compactWindow };
       }
 
@@ -1729,6 +1762,7 @@ class ChatService {
         executable: runtime.executable,
         env: runtime.env,
         pathToClaudeCodeExecutable: getSdkCliPath(),
+        settingsDelivery: settingsDeliveryFor(),
         // Nothing runs, so the toolset and prompt only need to be cheap to set
         // up — we abort before a single turn is ever taken. No MCP server
         // either: the catalog does not depend on one, and starting them all
@@ -1855,13 +1889,20 @@ class ChatService {
    * { categories: [{ name, tokens, color, isDeferred }], totalTokens, maxTokens,
    *   rawMaxTokens, percentage, model, memoryFiles, mcpTools, ... }
    * or null if unavailable for this session.
+   *
+   * `detail: 'summary'` asks the CLI to answer from the last response's usage
+   * without its per-category token-count calls, for a caller that only wants
+   * the totals and the compaction threshold (the chat's gauge after a turn).
+   * Anything else is the full breakdown, the SDK's default.
    */
-  async getContextUsage(sessionId) {
+  async getContextUsage(sessionId, { detail = null } = {}) {
     const session = this.sessions.get(sessionId);
     if (!session || session.isCloud) return null;
     if (!session.queryStream?.getContextUsage) return null;
     try {
-      return await session.queryStream.getContextUsage();
+      return detail === 'summary'
+        ? await session.queryStream.getContextUsage({ detail: 'summary' })
+        : await session.queryStream.getContextUsage();
     } catch (err) {
       console.error('[ChatService] getContextUsage failed:', err.message);
       return null;
@@ -1872,16 +1913,22 @@ class ChatService {
    * Rewind files to the state they were in at a specific user message.
    * @param {string} sessionId
    * @param {string} userMessageId - UUID of the user message to rewind to
-   * @returns {Promise<Object>} { canRewind, error?, filesChanged?, insertions?, deletions? }
+   * @param {{dryRun?: boolean}} [options] - dryRun previews without touching a file
+   * @returns {Promise<Object>} The SDK's RewindFilesResult, untouched:
+   *   { canRewind, error?, filesChanged?, insertions?, deletions?,
+   *     skippedLinks?, skippedForFailedBackup? }. The skipped counts are the
+   *   files the rewind leaves as they are, which the chat has to say.
    */
-  async rewindFiles(sessionId, userMessageId) {
+  async rewindFiles(sessionId, userMessageId, { dryRun = false } = {}) {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error(`Session ${sessionId} not found`);
     if (session.isCloud) throw new Error('File rewind not supported for cloud sessions');
     if (!session.queryStream?.rewindFiles) {
       throw new Error('File rewind not available');
     }
-    return session.queryStream.rewindFiles(userMessageId);
+    return dryRun
+      ? session.queryStream.rewindFiles(userMessageId, { dryRun: true })
+      : session.queryStream.rewindFiles(userMessageId);
   }
 
   /**
@@ -2155,6 +2202,14 @@ class ChatService {
             workflowName: message.workflow_name || null,
             usage: message.usage || null,
             skipTranscript: message.skip_transcript === true,
+            // Set only when a resumed process closed the task itself
+            // ('worker_restart' / 'unfinished_at_resume', SDK 0.3.355+), which
+            // lets the renderer settle the card for certain instead of
+            // guessing from the live set. task_type rides along above: with
+            // 'unfinished_at_resume' this process sent no task_started.
+            reason: typeof message.reason === 'string' ? message.reason : null,
+            // A shell command's own run time (SDK 0.3.334+), launch to exit.
+            durationMs: typeof message.duration_ms === 'number' ? message.duration_ms : null,
           });
         }
 
@@ -2729,6 +2784,7 @@ ${stderrLog || ''}`.toLowerCase();
           executable: runtime.executable,
           env: runtime.env,
           pathToClaudeCodeExecutable: getSdkCliPath(),
+          settingsDelivery: settingsDeliveryFor(),
           systemPrompt: { type: 'preset', preset: 'claude_code' },
           model: model || 'sonnet',
           skills: [skillName],
@@ -2864,6 +2920,7 @@ ${stderrLog || ''}`.toLowerCase();
         executable: runtime.executable,
         env: runtime.env,
         pathToClaudeCodeExecutable: getSdkCliPath(),
+        settingsDelivery: settingsDeliveryFor(),
         systemPrompt: systemPrompt || { type: 'preset', preset: 'claude_code' },
         settingSources: ['user', 'project', 'local'],
       };

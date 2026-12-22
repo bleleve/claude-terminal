@@ -31,6 +31,7 @@ function load(sdkPromise, accountEnv = async () => null, listAccounts = async ()
     '../../shared/permission-modes': { isPermissionMode: () => true },
     '../../shared/model-options': require('../../src/shared/model-options'),
     './PilotGuard': require('../../src/main/services/PilotGuard'),
+    '../../shared/auto-compact': require('../../src/shared/auto-compact'),
     './UserWaitGuard': require('../../src/main/services/UserWaitGuard'),
     './SessionWaitGuard': require('../../src/main/services/SessionWaitGuard'),
     // Never the machine's own session-waits.json.

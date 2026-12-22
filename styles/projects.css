@@ -324,6 +324,65 @@ body:not([data-active-tab="claude"]) .project-bar-tools {
   display: none;
 }
 
+/* The projects come first: the tools take what the tabs leave and get denser
+   until they fit (src/renderer/ui/projectBarFit.js picks the level). They used
+   to overflow to the left instead, painted over the project tabs. */
+.project-bar-tools .terminals-filter {
+  justify-content: safe flex-end;
+}
+
+/* 1. Labels dropped: each button keeps its icon and its tooltip. */
+body:not(.ct-layout-focus) .project-bar-tools.tools-compact :is(.filter-btn-changes, .filter-actions-btn) > span[data-i18n] {
+  display: none;
+}
+
+body:not(.ct-layout-focus) .project-bar-tools.tools-compact :is(.filter-btn-changes, .filter-actions-btn) {
+  padding-left: 7px;
+  padding-right: 7px;
+}
+
+body:not(.ct-layout-focus) .project-bar-tools.tools-compact #filter-branch-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 2. Arrows dropped, the branch cut shorter, tighter gaps. */
+body:not(.ct-layout-focus) .project-bar-tools.tools-minimal .terminals-filter,
+body:not(.ct-layout-focus) .project-bar-tools.tools-minimal .filter-git-actions {
+  gap: 4px;
+}
+
+body:not(.ct-layout-focus) .project-bar-tools.tools-minimal :is(.actions-arrow, .branch-arrow) {
+  display: none;
+}
+
+body:not(.ct-layout-focus) .project-bar-tools.tools-minimal #filter-branch-name {
+  max-width: 64px;
+}
+
+/* 3. Still too wide: the tools keep their minimal width and the tabs give way,
+   scrolling under a fade on the side that hides some. */
+.project-bar > .project-bar-tools.tools-starved {
+  flex: 0 0 auto;
+}
+
+.project-tabs.overflow-end {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+.project-tabs.overflow-start {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+}
+
+.project-tabs.overflow-start.overflow-end {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+
 /* ========== PROJECTS POPOVER ==========
    The full project tree on demand (search, folders, drag & drop, per-project
    menus) instead of in permanent screen space.
@@ -1700,14 +1759,15 @@ body.compact-projects .project-item:not(.active):hover {
   text-decoration: line-through;
 }
 
-/* ── Card action buttons (rename, move, pin) ──
-   One rule for the three: they are the same control with a different glyph.
+/* ── Card action buttons (rename, move, pin, archive) ──
+   One rule for the four: they are the same control with a different glyph.
 
    They stay hidden until the card is hovered, but once shown they are shown
    properly — at 0.4 opacity over --text-muted they were barely distinguishable
    from the card background, so the actions read as decoration rather than as
    buttons you can press. */
 .session-card-pin,
+.session-card-archive,
 .session-card-move,
 .session-card-rename {
   width: 28px;
@@ -1727,6 +1787,7 @@ body.compact-projects .project-item:not(.active):hover {
 }
 
 .session-card-pin svg,
+.session-card-archive svg,
 .session-card-move svg {
   width: 13px;
   height: 13px;
@@ -1742,6 +1803,7 @@ body.compact-projects .project-item:not(.active):hover {
 }
 
 .session-card:hover .session-card-pin,
+.session-card:hover .session-card-archive,
 .session-card:hover .session-card-move,
 .session-card:hover .session-card-rename {
   opacity: 1;
@@ -1749,6 +1811,7 @@ body.compact-projects .project-item:not(.active):hover {
 }
 
 .session-card-pin:hover,
+.session-card-archive:hover,
 .session-card-move:hover,
 .session-card-rename:hover {
   opacity: 1 !important;
@@ -1757,6 +1820,7 @@ body.compact-projects .project-item:not(.active):hover {
 }
 
 .session-card-pin:focus-visible,
+.session-card-archive:focus-visible,
 .session-card-move:focus-visible,
 .session-card-rename:focus-visible {
   opacity: 1;
@@ -1769,6 +1833,55 @@ body.compact-projects .project-item:not(.active):hover {
 .session-card--pinned .session-card-pin {
   opacity: 1;
   color: var(--accent);
+}
+
+/* ── Archived sessions ──
+   Only on screen once the user asked to see them, in a group of their own.
+   Dimmed rather than restyled: they are the same records, set aside, and
+   still open on a click. Hovering brings them back to full strength so the
+   one being looked for reads normally. */
+.session-card--archived {
+  opacity: 0.6;
+}
+
+.session-card--archived:hover,
+.session-card--archived:focus-within {
+  opacity: 1;
+}
+
+.sessions-archived-toggle {
+  padding: 6px 10px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.sessions-archived-toggle:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.sessions-archived-toggle.active {
+  color: var(--accent);
+  background: var(--accent-dim);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.sessions-archived-toggle:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.sessions-archived-empty {
+  margin: 24px 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
 }
 
 /* ── Move-to-project modal ── */

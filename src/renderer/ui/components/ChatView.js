@@ -6,7 +6,7 @@
 
 const { BaseComponent } = require('../../core/BaseComponent');
 const { escapeHtml, highlight } = require('../../utils');
-const { BackgroundTaskReconciler } = require('../../services/BackgroundTaskReconciler');
+const { BackgroundTaskReconciler, RESUME_REASON_TIPS, resumeReasonOf, durationOf } = require('../../services/BackgroundTaskReconciler');
 const { sanitizeColor } = require('../../utils/color');
 const { copyText } = require('../../utils/clipboard');
 const { openInEditor } = require('../../utils/editor');
@@ -37,6 +37,7 @@ const { previewPanes, showSelectedPreview } = require('./chat/questionPreview');
 const { ensureBgTaskSubscription, ensureWakeupTicker } = require('./chat/liveCards');
 const { extractResultText, parseResultJson, parseCreatedTaskId } = require('./chat/resultParsing');
 const { parseCompactReport, buildCompactReport } = require('./chat/compactReport');
+const { planRewind, rewindOutcome } = require('./chat/rewindReport');
 const { isCardFrame: isSubagentCardFrame, opensCard: opensOrphanCard, describeOrphan } = require('./chat/orphanSubagents');
 const { createContextSuggestions } = require('./chat/contextSuggestions');
 const { createFollowupChips } = require('./chat/followupChips');
@@ -57,7 +58,7 @@ const { createProjectMentions } = require('./chat/projectMentions');
 const projectFs = require('../../utils/projectFs');
 const { createTicketsTab } = require('./chat/ticketsTab');
 const { createTicketsWiring } = require('./chat/ticketsWiring');
-const { formatTokenCount, contextSummaryText, contextSummaryHtml, contextUsageRows } = require('./chat/contextUsage');
+const { formatTokenCount, contextSummaryText, contextSummaryHtml, compactionLineText, compactionLineHtml, contextUsageRows } = require('./chat/contextUsage');
 const { createContextHandoff, normalizeHandoffThreshold, autoCompactWindowFor, buildHandoffSeed, parseHandoffSeed, parseHandoffRequest } = require('./chat/contextHandoff');
 const { parseRelayed, promptText, relayedHtml } = require('./chat/relayedReports');
 const { carryWorthOffering } = require('./accountSwitchCarry');
@@ -68,6 +69,7 @@ const { createSidePanel } = require('./chat/sidePanel');
 const { createTimelineTab } = require('./chat/timelineTab');
 const { createSideGit } = require('./chat/sideGit');
 const { createSideTickets } = require('./chat/sideTickets');
+const { createSupersededTracker } = require('./chat/superseded');
 
 /** Paperclip, for the chip an attached file leaves in the composer. */
 const ATTACHMENT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>';
@@ -80,10 +82,12 @@ const { saveTerminalSessions } = require('../../services/TerminalSessionService'
 const { matchModel, resolveModelSelection, uncataloguedModelLabel, hasOneMContext, DEFAULT_ALIAS, modelFamily, modelTier, PREMIUM_EFFORT_LEVELS } = require('../../../shared/model-options');
 const { PERMISSION_MODES, permissionModeInfo, modeFromSetting, settingFromMode } = require('../../../shared/permission-modes');
 const { contextTokensFromMessage, contextTokensFromUsage, contextWindowFromResult } = require('../../../shared/context-usage');
+const { resolveAutoCompactWindow, compactionFromContextUsage, compactionPoint } = require('../../../shared/auto-compact');
 const { parseTerminalCommand } = require('../../../shared/terminal-commands');
 const { isUserActionTool, cannotMessage, readUserActionResult } = require('../../../shared/user-action');
 const { actionFromInput, settleActionCard, buildSettledActionCard, toggleActionSteps } = require('./chat/actionCard');
 const { RESTORED_PREFIX, findShutdownQuestion, answerText: interruptedAnswerText, parseAnswerText, isRestoredRequest } = require('./chat/interruptedQuestion');
+const { isCutReply, markReplyAborted } = require('./chat/abortedReply');
 const ModelCatalog = require('../../services/ModelCatalogClient');
 const Discovery = require('../../services/discovery');
 
@@ -284,6 +288,11 @@ class ChatView extends BaseComponent {
   // The window the CLI reported for the model it ran (`modelUsage`), keyed by
   // that model so a switch falls back to the estimate until the next result.
   let reportedContextWindow = { model: '', tokens: 0 };
+  // Where the CLI said it compacts (`getContextUsage()`), keyed by the session
+  // and the model it was read for: the window is per model, and a new session
+  // may have started on another compaction setting.
+  let reportedCompaction = { sessionId: null, model: '', value: null };
+  let compactionFetchBusy = false;
   const toolCards = new Map(); // content_block index -> element
   const toolInputBuffers = new Map(); // content_block index -> accumulated JSON string
   const todoToolIndices = new Map(); // block index -> { kind: 'TaskCreate'|'TaskUpdate'|'TaskList'|'TaskGet'|'TodoWrite', toolUseId }
@@ -542,6 +551,7 @@ class ChatView extends BaseComponent {
               <svg class="chat-ctx-ring" viewBox="0 0 20 20" aria-hidden="true">
                 <circle class="chat-ctx-ring-track" cx="10" cy="10" r="7"/>
                 <circle class="chat-ctx-ring-fill" cx="10" cy="10" r="7"/>
+                <circle class="chat-ctx-ring-mark" cx="10" cy="10" r="7"/>
               </svg>
               <div class="chat-context-popover" hidden></div>
             </span>
@@ -847,6 +857,10 @@ class ChatView extends BaseComponent {
   // Assigned once the scroll state exists (it needs userHasScrolled); only
   // user-triggered paths run before that, and they all guard with ?.
   let transcriptPruner = null;
+
+  // What the CLI replaced (`supersedes`): the stream's entries learn their
+  // message uuid from their frame, and the ones a later frame names go.
+  const superseded = createSupersededTracker({ messagesEl, getPruner: () => transcriptPruner });
 
   // ── Export conversation ──
 
@@ -5222,6 +5236,7 @@ class ChatView extends BaseComponent {
     currentStreamText = '';
     _streamCache = MarkdownRenderer.createStreamCache();
     currentAssistantMsgEl = el;
+    superseded.noteEntry('text', el);
     return el;
   }
 
@@ -7601,10 +7616,67 @@ class ChatView extends BaseComponent {
     statusTokens.classList.toggle('warn', ratio >= 0.75 && ratio < 0.9);
     statusTokens.classList.toggle('danger', ratio >= 0.9);
     if (ratio > 0) Discovery.report('context:usage', { ratio, used, limit });
+    // A tick on the ring where the CLI compacts on its own, when that is known
+    // and falls inside the window: since CLI 2.1.334 most 1M models compact
+    // near 400K, and a ring that reads 40% when the conversation compacts
+    // looks broken without it.
+    const point = compactionPointFor(limit);
+    const marked = !!point && point.ratio > 0 && point.ratio < 1;
+    statusTokens.classList.toggle('has-compact-mark', marked);
+    if (marked) statusTokens.style.setProperty('--ctx-compact', String(point.ratio));
+    else statusTokens.style.removeProperty('--ctx-compact');
+    const compactText = compactionLineText(point);
     statusTokens.setAttribute(
       'aria-label',
       `${t('chat.contextWindowUsage') || 'Context window'}: ${contextSummaryText(used, limit)}`
+        + (compactText ? `. ${compactText}` : '')
     );
+  }
+
+  /**
+   * Where the CLI compacts this conversation, for the gauge (see
+   * `compactionPoint` in shared/auto-compact.js): the CLI's own figure when
+   * it has given one for this session and model, else the window this app
+   * hands it (the handoff's, or the chat setting's), else nothing, since
+   * only the CLI knows where its default lands for a model.
+   */
+  function compactionPointFor(limit) {
+    const reported = reportedCompaction.sessionId === sessionId && reportedCompaction.model === model
+      ? reportedCompaction.value
+      : null;
+    const configuredWindow = resolveAutoCompactWindow({
+      handoffWindow: handoffCompactWindow(),
+      setting: getSetting('chatAutoCompactWindow'),
+    });
+    return compactionPoint({ reported, configuredWindow, limit });
+  }
+
+  /** Keep what a `getContextUsage()` answer says about compaction, if anything. */
+  function noteCompaction(usage) {
+    const value = compactionFromContextUsage(usage);
+    if (value) reportedCompaction = { sessionId, model, value };
+  }
+
+  /**
+   * Ask the session where it compacts, at the end of a turn. The summary form
+   * answers from the last response without the per-category token counts, so
+   * this costs no API call. Asked again each turn rather than once: the CLI's
+   * default may move as the conversation grows.
+   */
+  function refreshCompactionFromSession() {
+    const getContextUsage = window.electron_api?.chat?.getContextUsage;
+    if (!sessionId || compactionFetchBusy || typeof getContextUsage !== 'function') return;
+    compactionFetchBusy = true;
+    const askedFor = sessionId;
+    Promise.resolve()
+      .then(() => getContextUsage({ sessionId: askedFor, detail: 'summary' }))
+      .then(result => {
+        if (destroyed || askedFor !== sessionId || !result?.success || !result.usage) return;
+        noteCompaction(result.usage);
+        updateStatusInfo();
+      })
+      .catch(() => {})
+      .finally(() => { compactionFetchBusy = false; });
   }
 
   /** "371.3k", "1M", "820" — the compact shape the overlay reads in. */
@@ -7625,6 +7697,7 @@ class ChatView extends BaseComponent {
     // cannot disagree with what sits behind it. The CLI's own `rawMaxTokens` is
     // the autocompact window, which is a different question.
     const limit = currentContextLimit();
+    noteCompaction(usage);
 
     contextPopover.innerHTML = contextSummaryHtml(total, limit) + rows.map(row => {
       const pct = summed > 0 ? Math.min(100, (row.tokens / summed) * 100) : 0;
@@ -7634,7 +7707,7 @@ class ChatView extends BaseComponent {
           <div class="ccp-bar"><div class="ccp-fill" style="width:${pct.toFixed(1)}%"></div></div>
           <span class="ccp-value">${escapeHtml(formatTokenCount(row.tokens))}</span>
         </div>`;
-    }).join('');
+    }).join('') + compactionLineHtml(compactionPointFor(limit));
 
     // The CLI counted the window itself — that beats the last turn's usage, and
     // the ring should not keep showing a figure the overlay just corrected.
@@ -7652,7 +7725,8 @@ class ChatView extends BaseComponent {
    * number the user came for.
    */
   function showContextOverlay() {
-    contextPopover.innerHTML = contextSummaryHtml(inputTokens, currentContextLimit());
+    const limit = currentContextLimit();
+    contextPopover.innerHTML = contextSummaryHtml(inputTokens, limit) + compactionLineHtml(compactionPointFor(limit));
     contextPopover.hidden = false;
     if (!sessionId || contextUsageBusy) return;
     contextUsageBusy = true;
@@ -8322,6 +8396,8 @@ class ChatView extends BaseComponent {
 
     // System messages
     if (message.type === 'system') {
+      // A refusal fallback's end-of-turn notice names what it retracted again
+      superseded.onFrame(message);
       if (message.subtype === 'init') {
         // Clear initializing indicator (runtime resolved, SDK ready)
         if (_initSecondaryTimer) { clearTimeout(_initSecondaryTimer); _initSecondaryTimer = null; }
@@ -8408,6 +8484,8 @@ class ChatView extends BaseComponent {
             usage: message.usage || undefined,
             toolUseId: message.tool_use_id || undefined,
             endedAt: Date.now(),
+            durationMs: durationOf(message) ?? undefined,
+            resumeReason: resumeReasonOf(message) || undefined,
           });
         }
         const subInfo = message.tool_use_id ? findSubagentByParentId(message.tool_use_id) : null;
@@ -8463,6 +8541,9 @@ class ChatView extends BaseComponent {
       // frame is what the conversation came down to
       if (idleResume?.divider && frameTokens > 0) noteIdleResumeSize(frameTokens);
       handleAssistantMessage(message);
+      // After the draw: the frame claims what it drew, then takes back what
+      // it replaces (`supersedes`)
+      superseded.onFrame(message);
       logAnswer(message, frameTokens);
       return;
     }
@@ -8471,11 +8552,13 @@ class ChatView extends BaseComponent {
     // same block walker (handleAssistantMessage inspects msg.message.content).
     if (message.type === 'user') {
       handleAssistantMessage(message);
+      superseded.onFrame(message);
       return;
     }
 
     // Result — update stats. Also detect SDK errors.
     if (message.type === 'result') {
+      superseded.onFrame(message);
       // No gauge update here: `message.usage` is the turn's total across every
       // API call it made, not what occupies the window. The assistant frames
       // above carry that.
@@ -8483,6 +8566,7 @@ class ChatView extends BaseComponent {
       const reportedWindow = contextWindowFromResult(message, model);
       if (reportedWindow > 0) reportedContextWindow = { model, tokens: reportedWindow };
       updateStatusInfo();
+      refreshCompactionFromSession();
 
       // Handle SDK errors (error_during_execution, error_max_turns, etc.)
       if (message.is_error || (message.subtype && message.subtype !== 'success')) {
@@ -8605,7 +8689,9 @@ class ChatView extends BaseComponent {
           if (block.name === 'TodoWrite' || block.name === 'TaskCreate' || block.name === 'TaskUpdate' || block.name === 'TaskList' || block.name === 'TaskGet') {
             todoToolIndices.set(blockIdx, { kind: block.name, toolUseId: block.id });
           } else if (block.name === 'Task' || block.name === 'Agent') {
-            taskToolIndices.set(blockIdx, subagentInfo(appendSubagentCard(), block.id));
+            const info = subagentInfo(appendSubagentCard(), block.id);
+            taskToolIndices.set(blockIdx, info);
+            superseded.noteEntry('tool', info.card, block.id);
             setStatus('working', t('chat.subagentRunning') || 'Agent running...');
           } else if (block.name === 'mcp__claude-terminal__parallel_start_run') {
             parallelToolIndices.set(blockIdx, { toolUseId: block.id });
@@ -8617,6 +8703,7 @@ class ChatView extends BaseComponent {
             const card = appendToolCard(block.name, '');
             card.dataset.toolUseId = block.id || `fallback-${blockIdx}`;
             toolCards.set(blockIdx, card);
+            superseded.noteEntry('tool', card, block.id);
           }
           toolInputBuffers.set(blockIdx, '');
           if (block.name !== 'Task' && block.name !== 'Agent') setStatus('working', `${block.name}...`);
@@ -8656,7 +8743,7 @@ class ChatView extends BaseComponent {
         }
         // Finalize thinking block
         if (currentThinkingText) {
-          appendThinkingBlock(currentThinkingText);
+          superseded.noteEntry('thinking', appendThinkingBlock(currentThinkingText));
           currentThinkingText = '';
         }
         // Finalize tool input — parse accumulated JSON and store on card
@@ -8808,40 +8895,29 @@ class ChatView extends BaseComponent {
     if (!sessionId) return;
     btnEl.disabled = true;
     btnEl.classList.add('loading');
+    const Toast = require('./Toast');
     try {
-      const result = await api.chat.rewindFiles({ sessionId, userMessageId: userMessageUuid });
-      if (result.success && result.canRewind) {
-        const filesCount = result.filesChanged?.length || 0;
-        const details = [];
-        if (filesCount > 0) details.push(t('chat.rewindFilesCount', { count: filesCount }) || `${filesCount} file(s)`);
-        if (result.insertions) details.push(`+${result.insertions}`);
-        if (result.deletions) details.push(`-${result.deletions}`);
-        const detailText = details.length > 0 ? ` (${details.join(', ')})` : '';
-        const Toast = require('./Toast');
-        Toast.showToast({
-          message: (t('chat.rewindSuccess') || 'Files rewound successfully') + detailText,
-          type: 'success',
-          duration: 5000
-        });
-        appendSystemNotice(
-          (t('chat.rewindNotice') || 'Files rewound to this point') + detailText,
-          'command'
-        );
-      } else if (result.success && !result.canRewind) {
-        const Toast = require('./Toast');
-        Toast.showToast({
-          message: result.error || t('chat.rewindNotAvailable') || 'Cannot rewind to this point',
-          type: 'warning'
-        });
-      } else {
-        const Toast = require('./Toast');
-        Toast.showToast({
-          message: result.error || t('chat.rewindError') || 'Failed to rewind files',
-          type: 'error'
-        });
+      // Preview first: a rewind that will leave files as they are (a failed
+      // backup) asks before acting, and a refused one says the CLI's reason
+      const preview = await api.chat.rewindFiles({ sessionId, userMessageId: userMessageUuid, dryRun: true });
+      const plan = planRewind(preview, t);
+      if (plan.action === 'refuse') {
+        Toast.showToast({ message: plan.message, type: plan.type });
+        return;
       }
+      if (plan.action === 'confirm') {
+        const { showConfirm } = require('./Modal');
+        const confirmed = await showConfirm({ title: plan.title, message: plan.message, confirmLabel: plan.confirmLabel });
+        if (!confirmed) return;
+      }
+
+      const result = await api.chat.rewindFiles({ sessionId, userMessageId: userMessageUuid });
+      const outcome = rewindOutcome(result, t);
+      const toastOpts = { message: outcome.toast, type: outcome.type };
+      if (outcome.type === 'success') toastOpts.duration = 5000;
+      Toast.showToast(toastOpts);
+      if (outcome.notice) appendSystemNotice(outcome.notice, 'command');
     } catch (err) {
-      const Toast = require('./Toast');
       Toast.showToast({
         message: err.message || t('chat.rewindError') || 'Failed to rewind files',
         type: 'error'
@@ -9084,7 +9160,8 @@ class ChatView extends BaseComponent {
         : '';
       const text = errorTextForCode(msg.error, recorded);
       removeThinkingIndicator();
-      appendError(text, msg.error === 'authentication_failed' ? reconnectErrorAction() : null);
+      // Noted so a refused attempt's banner goes with it (chat/superseded.js)
+      superseded.noteEntry('error', appendError(text, msg.error === 'authentication_failed' ? reconnectErrorAction() : null));
       turnErrorShown = true;
       setStreaming(false);
       return;
@@ -9142,14 +9219,19 @@ class ChatView extends BaseComponent {
     // Fallback: render text blocks that weren't displayed by streaming.
     // Normally text is rendered via stream events, but if streaming missed them
     // (e.g., timing issues, non-streaming SDK mode), render here as safety net.
+    // The element showing the last text block, for a reply cut off mid-text
+    let lastTextEl = null;
     for (const block of content) {
       if (block.type === 'text' && block.text && !currentStreamEl) {
         // Check if this text was already rendered (by checking last assistant msg content)
         const lastAssistant = messagesEl.querySelector('.chat-msg-assistant:last-child .chat-msg-content');
         const lastText = lastAssistant?.textContent?.trim() || '';
         const blockText = block.text.trim().slice(0, 100);
-        if (!lastText || !lastText.startsWith(blockText.slice(0, 50))) {
+        if (lastText && lastText.startsWith(blockText.slice(0, 50))) {
+          lastTextEl = lastAssistant.closest('.chat-msg-assistant');
+        } else {
           const el = document.createElement('div');
+          lastTextEl = el;
           el.className = 'chat-msg chat-msg-assistant';
           el.dataset.serializable = '1';
           el.innerHTML = `<div class="chat-msg-content">${renderMarkdown(block.text)}</div>`;
@@ -9157,11 +9239,19 @@ class ChatView extends BaseComponent {
           MarkdownRenderer.postProcess(el.querySelector('.chat-msg-content'));
           harvestArtifacts(el.querySelector('.chat-msg-content'));
           messagesEl.appendChild(el);
+          superseded.noteEntry('text', el);
           conversationHistory.push({ role: 'assistant', content: block.text });
           turnHadAssistantContent = true;
           scrollToBottom();
         }
       }
+    }
+
+    // A reply an interrupt or a broken stream cut off (SDK `aborted`): without
+    // a mark it reads as complete even when it ends mid-word. While it was
+    // streaming, the bubble it streamed into is the one to mark.
+    if (isCutReply(msg)) {
+      markReplyAborted(lastTextEl || currentAssistantMsgEl, { t, escapeHtml });
     }
 
     let hasToolUse = false;
@@ -10141,9 +10231,15 @@ class ChatView extends BaseComponent {
       const end = live ? Date.now() : (task.endedAt || Date.now());
       // Seconds, which is what `fmtDur` counts in. The identically named
       // export from utils/format counts milliseconds and reads these as "0m".
-      const secs = Math.max(0, Math.round((end - task.startedAt) / 1000));
+      // A finished shell task carries its command's own run time, which the
+      // clock here cannot know (it only starts at task_started).
+      const ranMs = live ? null : durationOf(task);
+      const secs = ranMs !== null
+        ? Math.round(ranMs / 1000)
+        : Math.max(0, Math.round((end - task.startedAt) / 1000));
       const tokens = taskTokens(task.usage);
       const desc = task.description || taskTypeLabel(task);
+      const resumeTip = task.resumeReason && RESUME_REASON_TIPS[task.resumeReason];
       return `
         <div class="chat-task-row ${escapeHtml(task.status)}" data-task-id="${escapeHtml(task.taskId)}">
           <span class="chat-task-row-status" aria-hidden="true">${TASK_STATUS_GLYPHS[task.status] || TASK_STATUS_GLYPHS.ended}</span>
@@ -10152,6 +10248,7 @@ class ChatView extends BaseComponent {
             <div class="chat-task-row-meta">
               <span class="chat-task-row-type">${escapeHtml(taskTypeLabel(task))}</span>
               ${tokens ? `<span class="chat-task-row-tokens">${escapeHtml(tokens)}</span>` : ''}
+              ${resumeTip ? `<span class="chat-task-row-resume" title="${escapeHtml(t(resumeTip))}">${escapeHtml(t('tasks.closedAtResume'))}</span>` : ''}
               <span class="chat-task-row-time">${escapeHtml(fmtDur(secs))}</span>
             </div>
           </div>
@@ -10296,10 +10393,20 @@ class ChatView extends BaseComponent {
    * @param {'completed'|'failed'|'stopped'|'ended'} status `ended` is the
    *   backstop outcome: the task is gone from the live set, but no bookend said
    *   how it finished, so the card must not claim success.
+   * @param {string|null} [resumeReason] set when a resumed process closed the
+   *   task itself; the card says so, since "stopped" alone reads as if someone
+   *   pressed Stop.
    */
-  function settleTaskCard(card, status) {
+  function settleTaskCard(card, status, resumeReason = null) {
     card.classList.remove('running', 'stopping');
     card.classList.add('done', status);
+    if (resumeReason && !card.querySelector('.chat-task-resume-note')) {
+      const note = document.createElement('span');
+      note.className = 'chat-task-resume-note';
+      note.textContent = t('tasks.closedAtResume');
+      note.title = t(RESUME_REASON_TIPS[resumeReason]);
+      card.querySelector('.chat-task-label')?.after(note);
+    }
     const stopBtn = card.querySelector('.chat-task-stop');
     if (stopBtn) stopBtn.remove();
     const spinner = card.querySelector('.chat-task-spinner');
@@ -10339,8 +10446,13 @@ class ChatView extends BaseComponent {
       requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'end' }));
     } else if (data.phase === 'ended' && card) {
       // The bookend won the race — cancel the backstop and use its real status.
+      // A bookend with a resume reason is the CLI closing a task it found
+      // unfinished, which settles the card just as surely. With no card
+      // (a task of a previous process) nothing is drawn: the registry settles
+      // its row if it has one, and a card born now would be a duplicate of
+      // the launch the transcript already shows.
       taskReconciler.cancel(taskId);
-      settleTaskCard(card, data.status || 'completed');
+      settleTaskCard(card, data.status || 'completed', resumeReasonOf(data));
     }
   });
   unsubscribers.push(unsubTask);
@@ -10720,6 +10832,8 @@ class ChatView extends BaseComponent {
           el.dataset.serializable = '1';
           el.innerHTML = `<div class="chat-msg-content">${renderMarkdown(msg.text)}</div>`;
           injectInlineImages(el);
+          // Cut off by an interrupt or a broken stream (chat/abortedReply.js)
+          if (msg.aborted) markReplyAborted(el, { t, escapeHtml });
           // Add fork button if message has a UUID (from session JSONL)
           if (msg.uuid && onForkSession) {
             el.dataset.messageUuid = msg.uuid;
@@ -10979,6 +11093,7 @@ class ChatView extends BaseComponent {
       // Persist whatever the debounce was still holding, before the view goes.
       artifactRegistry.flush();
       transcriptPruner?.destroy();
+      superseded.destroy();
       gitTab.destroy();
       sessionBrief.destroy();
       sidePanel.destroy();
