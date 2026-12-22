@@ -118,14 +118,16 @@ function decisions() {
  * of the app; its label keeps the CLI session id, which does not change, so
  * the decisions made about it before a restart are still its own.
  * @param {string|null} tabId the tab's id now
- * @param {string|null} cliSessionId its conversation's
+ * @param {string|string[]|null} cliSessionId its conversation's; several when
+ *   it was carried over from one session to the next on a summary
  * @returns {string[]}
  */
 function tabIdsOfSession(tabId, cliSessionId) {
   const ids = new Set(tabId ? [String(tabId)] : []);
-  if (cliSessionId) {
+  const sessions = [cliSessionId].flat().filter(Boolean);
+  if (sessions.length) {
     for (const label of Object.values(autopilotJournalState.get().labels || {})) {
-      if (label?.cliSessionId === cliSessionId) ids.add(label.tabId);
+      if (sessions.includes(label?.cliSessionId)) ids.add(label.tabId);
     }
   }
   return [...ids];

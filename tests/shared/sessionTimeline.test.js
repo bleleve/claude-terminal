@@ -76,3 +76,27 @@ test('an older dossier without the tool call is matched on its question and the 
   expect(list.find((d) => d.kind === 'question')).toMatchObject({ id: 'legacy:1', decider: 'auto' });
   expect(list).toHaveLength(3);
 });
+
+describe('a session opened on a handoff summary names the one it continues', () => {
+  // The writer lives in the renderer: read what it really writes.
+  const { buildHandoffSeed } = require('../../src/renderer/ui/components/chat/contextHandoff');
+  const seed = (reason) => buildHandoffSeed({ text: 'go on', summary: 'S', previousSessionId: 'cli-old', tokens: 412000, reason });
+  const previousOf = (...objs) => {
+    const c = T.createCollector();
+    for (const o of objs) c.onLine(line(o));
+    return c.previous();
+  };
+
+  test.each(['account', 'context', 'idle'])('whatever the reason: %s', (reason) => {
+    expect(previousOf({ type: 'user', message: { role: 'user', content: seed(reason) } })).toBe('cli-old');
+    expect(previousOf({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: seed(reason) }] } })).toBe('cli-old');
+  });
+
+  test('only its opening prompt counts, not a summary quoted later on', () => {
+    expect(previousOf(
+      { type: 'user', message: { role: 'user', content: 'go' } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'ok' }] } },
+      { type: 'user', message: { role: 'user', content: seed('account') } },
+    )).toBeNull();
+  });
+});

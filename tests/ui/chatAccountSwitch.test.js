@@ -273,6 +273,19 @@ describe('chat account switch', () => {
     expect(seed).toMatchObject({ text: 'carry on', reason: 'account', previousSessionId: 'real-uuid-1' });
   });
 
+  it('keeps the conversation\'s Timeline while the new session waits for its first message', async () => {
+    giveSessionId();
+    await fillContext(400000);
+    await view.switchAccount('acc-team', { carry: 'summary' });
+    listeners.onMessage({ sessionId, message: { type: 'result', subtype: 'success', result: 'S' } });
+    await flush();
+    calls.length = 0;
+    wrapper.querySelector('.chat-tab[data-tab="timeline"]').click();
+    await flush();
+    const [read] = calls.filter(c => c.method === 'sessionDecisions');
+    expect(read?.args[0]).toMatchObject({ sessionId: 'real-uuid-1' });
+  });
+
   it('after a limit, has the new account write the summary and picks the cut-off turn up from it', async () => {
     giveSessionId();
     await fillContext(600000);

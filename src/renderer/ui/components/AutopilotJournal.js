@@ -535,7 +535,11 @@ function mount(host, { scope = 'cockpit', projectId = null, getTab = null, isAct
     const tab = getTab?.() || null;
     if (!tab?.tabId) return [];
     // Every id this conversation's tab has had: a restart gives it a new one.
-    const mine = J.filterDecisions(all, { tabIds: tabIdsOfSession(String(tab.tabId), tab.cliSessionId || null) });
+    // They are all about this tab now: a redirect goes to it, and does not
+    // reopen the session an account switch left behind.
+    const tabId = String(tab.tabId);
+    const mine = J.filterDecisions(all, { tabIds: tabIdsOfSession(tabId, tab.sessionIds || tab.cliSessionId || null) })
+      .map((d) => (d.tabId === tabId ? d : { ...d, tabId }));
     return Timeline.timelineOf(timeline?.getItems?.() || [], mine, tab);
   }
 

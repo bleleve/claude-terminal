@@ -14,6 +14,10 @@
  *     Mechanic's fixes, the Ground crew's landing, the reports it raised to
  *     its pilot.
  *
+ * A conversation carried over on a summary (an account switch, a full context,
+ * a long idle) spans several sessions: main reads them all, and the agents'
+ * decisions are looked up under each of their ids.
+ *
  * The transcript is read when the tab is first opened, and again once a turn
  * ends or a prompt is answered while it shows; a change while another tab
  * shows waits for this one to come back. Its badge counts the agents'
@@ -47,6 +51,8 @@ function createTimelineTab({ panelEl, tabBtn, badgeEl, getTerminalId, getProject
   /** The transcript's moments, for the session id they were read from. */
   let items = [];
   let itemsFor = null;
+  /** Every CLI session the conversation went through, as main found them. */
+  let sessions = [];
   let stale = true;
   let loading = null;
   let reloadTimer = null;
@@ -56,7 +62,9 @@ function createTimelineTab({ panelEl, tabBtn, badgeEl, getTerminalId, getProject
     if (id == null) return null;
     try {
       const td = require('../../../state/terminals.state').getTerminal(id);
-      return td?.tabId ? { tabId: String(td.tabId), cliSessionId: td.claudeSessionId || getCliSessionId?.() || null, topic: td.topic || null, name: td.name || null, projectId: td.parentProjectId || td.project?.id || null } : null;
+      if (!td?.tabId) return null;
+      const cliSessionId = td.claudeSessionId || getCliSessionId?.() || null;
+      return { tabId: String(td.tabId), cliSessionId, sessionIds: [cliSessionId, ...sessions].filter(Boolean), topic: td.topic || null, name: td.name || null, projectId: td.parentProjectId || td.project?.id || null };
     } catch (e) {
       return null;
     }
@@ -66,13 +74,14 @@ function createTimelineTab({ panelEl, tabBtn, badgeEl, getTerminalId, getProject
 
   async function load() {
     const sessionId = getCliSessionId?.() || null;
-    if (!sessionId) { items = []; itemsFor = null; stale = false; return; }
+    if (!sessionId) { items = []; sessions = []; itemsFor = null; stale = false; return; }
     if (loading) return loading;
     loading = (async () => {
       try {
         const res = await window.electron_api?.claude?.sessionDecisions?.({ projectPath: getProjectPath?.() || null, sessionId });
         if (!destroyed && res?.success !== false) {
           items = Array.isArray(res?.items) ? res.items : [];
+          sessions = Array.isArray(res?.sessions) ? res.sessions : [];
           itemsFor = sessionId;
           stale = false;
         }
@@ -98,7 +107,7 @@ function createTimelineTab({ panelEl, tabBtn, badgeEl, getTerminalId, getProject
   function update() {
     if (destroyed) return;
     const current = tab();
-    const mine = current ? J.filterDecisions(journal.decisions(), { tabIds: journal.tabIdsOfSession(current.tabId, current.cliSessionId) }) : [];
+    const mine = current ? J.filterDecisions(journal.decisions(), { tabIds: journal.tabIdsOfSession(current.tabId, current.sessionIds) }) : [];
     const has = mine.length > 0 || !!getCliSessionId?.();
     if (has && !available) {
       available = true;
