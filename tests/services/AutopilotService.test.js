@@ -230,6 +230,21 @@ describe('AUTO', () => {
     expect(service.state().proposals[0].held).toEqual({ reason: 'gate', gate: 'secrets' });
   });
 
+  test('a gate word on an option it turned down holds nothing', async () => {
+    const q = 'Main is red since the update. What do I do?';
+    const input = { questions: [{ question: q, options: [
+      { label: 'Repair on the new version', description: 'A small PR.' },
+      { label: 'Go back to the old one', description: 'The security alerts come back.' },
+    ] }] };
+    service.destroy();
+    service = makeService({ answer: { decision: 'answer', answers: [{ question: q, answer: 'Repair on the new version' }], gate: 'none', reason: 'r' } });
+    auto(service);
+    ask(service, 'r3', 'AskUserQuestion', input);
+    await flush();
+    expect(chat.resolvePermission).toHaveBeenCalledWith('r3', { behavior: 'allow', updatedInput: { questions: input.questions, answers: { [q]: 'Repair on the new version' } } }, { auto: true });
+    expect(service.state().proposals).toEqual([]);
+  });
+
   test('past its hourly cap an agent waits for the user', async () => {
     auto(service);
     // (A is the module's)

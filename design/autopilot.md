@@ -75,7 +75,10 @@ Taken from the same autopilot, and kept whatever the agent:
   guards, either enough: the agent names the gate its answer touches (the
   proposal schema requires it), and the words of the prompt and of the
   answer are checked against each gate's (`GATE_WORDS`), whole words only so
-  "design tokens" or "author" pass. A false alarm costs one click.
+  "design tokens" or "author" pass. A false alarm costs one click. Of a
+  question, both guards judge what it asks and the option taken: an option
+  turned down does nothing, and "the security alerts come back" on one held
+  answers that had nothing to do with security.
 - **Once per state.** Nothing is asked twice of a session that has not
   moved since; the Mechanic asks once per head commit.
 - **Lessons learned.** A dismissed proposal leaves a toast offering to teach
