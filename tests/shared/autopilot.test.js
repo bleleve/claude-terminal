@@ -262,6 +262,52 @@ describe('what keeps AUTO from answering alone', () => {
     expect(A.gateOf('question', reply, { answers: { 'Post this reply?': 'Post as is' } })).toBe('secrets');
   });
 
+  describe('a question is judged on what it asks and on the option taken', () => {
+    const red = { questions: [{ question: 'Main is red since the library update. What do I do?', options: [
+      { label: 'Repair on the new version (Recommended)', description: 'A small PR regenerates the catalogue.' },
+      { label: 'Go back to the old version', description: 'The security alerts come back.' },
+    ] }] };
+    const gate = (input, answers) => A.gateOf('question', input, { decision: 'answer', answers });
+
+    test('the words of an option turned down hold nothing; taken, they do', () => {
+      const q = red.questions[0].question;
+      expect(gate(red, { [q]: 'Repair on the new version (Recommended)' })).toBeNull();
+      expect(gate(red, { [q]: 'Go back to the old version' })).toBe('security');
+    });
+
+    test('the question itself counts, whatever the option taken', () => {
+      const input = { questions: [{ question: 'Rotate the leaked credentials now?', options: [{ label: 'Yes' }, { label: 'Later' }] }] };
+      expect(gate(input, { [input.questions[0].question]: 'Later' })).toBe('secrets');
+    });
+
+    test('a free answer rules no option out', () => {
+      expect(gate(red, { [red.questions[0].question]: 'The second one, but tomorrow' })).toBe('security');
+    });
+
+    test('several chosen: each of them counts, a label with a comma included', () => {
+      const input = { questions: [{ question: 'What goes in?', multiSelect: true, options: [
+        { label: 'Docs' },
+        { label: 'Tables, indexes', description: 'Needs a migration.' },
+        { label: 'Login page', description: 'OAuth.' },
+      ] }] };
+      expect(gate(input, { 'What goes in?': 'Docs' })).toBeNull();
+      expect(gate(input, { 'What goes in?': 'Docs, Tables, indexes' })).toBe('migration');
+    });
+
+    test('one question of several is enough', () => {
+      const other = { question: 'Which runner?', options: [{ label: 'Jest' }] };
+      const input = { questions: [other, ...red.questions] };
+      expect(gate(input, { 'Which runner?': 'Jest', [red.questions[0].question]: 'Go back to the old version' })).toBe('security');
+    });
+
+    test('the agent is told the same, for a question only', () => {
+      const agent = A.normalizeAgent({ id: 'navigator', template: 'navigator' });
+      const line = 'An option you did not take does not count';
+      expect(A.buildPrompt({ agent, kind: 'question', input: red, history: [] })).toContain(line);
+      expect(A.buildPrompt({ agent, kind: 'plan', input: { plan: 'x' }, history: [] })).not.toContain(line);
+    });
+  });
+
   test('ordinary work passes: the words are whole words, not fragments', () => {
     for (const plan of ['Add a signup form, keep Jest', 'Rename the design tokens', 'Update the author field', 'Fix the plugin loader']) {
       expect({ plan, gate: A.gateOf('plan', { plan }, { decision: 'approve' }) }).toEqual({ plan, gate: null });
